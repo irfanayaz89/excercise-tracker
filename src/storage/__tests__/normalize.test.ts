@@ -1,9 +1,35 @@
 /// <reference types="jest" />
 /** Stored settings and profiles from older builds, or damaged ones, load sensibly. */
-import { normalizeProfile } from '../profile';
+import { aimFor, normalizeProfile } from '../profile';
 import { normalizeSettings, targetFor } from '../settings';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
+
+describe('intro answers in the profile', () => {
+  test('older profiles get empty answers and the Steady plan', () => {
+    const p = normalizeProfile({ aim: 'lose-fat', weightKg: 80 })!;
+    expect(p).toMatchObject({ phoneHours: null, feel: [], bodyNow: null, bodyTarget: null, tier: 'steady' });
+  });
+
+  test('bad or out-of-range answers are dropped or bounded', () => {
+    const p = normalizeProfile({ phoneHours: 40, feel: ['foggy', 'nope', 'foggy'], bodyNow: 'huge', bodyTarget: 'leaner', tier: 'x' })!;
+    expect(p.phoneHours).toBe(16);
+    expect(p.feel).toEqual(['foggy']);
+    expect(p.bodyNow).toBeNull();
+    expect(p.bodyTarget).toBe('leaner');
+    expect(p.tier).toBe('steady');
+  });
+
+  test('a body direction picks the goal; none keeps it about screen time', () => {
+    expect([aimFor('leaner'), aimFor('stronger'), aimFor('fitter'), aimFor('move'), aimFor(null)]).toEqual([
+      'lose-fat',
+      'get-stronger',
+      'stay-active',
+      'less-screen',
+      'less-screen',
+    ]);
+  });
+});
 
 describe('targets per exercise', () => {
   test('older settings (one shared target) still give every exercise that target', () => {

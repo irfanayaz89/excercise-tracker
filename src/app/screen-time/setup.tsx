@@ -1,19 +1,24 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime } from '../../../modules/screen-time/src';
 import { countLabel, pickApps, selectionProblem } from '@/screentime/edit';
 import { DEFAULT_STRICT_DAYS, describeLock, LOCK_PRESETS, startStrict } from '@/screentime/rules';
 import { availability, getScreenTime, markSetUp, saveRules, screenTimeNow, syncScreenTime } from '@/screentime/store';
-import { formatMin } from '@/screentime/summary';
+import { formatMin, tierText } from '@/screentime/summary';
+import { applyTier, FEELS, TIERS, type Feel, type Tier } from '@/screentime/tiers';
 import type { LockTime, ScreenTimeRules, Strictness } from '@/screentime/types';
+import { EXERCISE_IDS } from '@/engine/exercises';
+import type { Exercise } from '@/engine/types';
 import { Body, Button, Chip, Display, Label, Mono, Strong } from '@/ui/primitives';
 import { color, radius, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 type Step = 'why' | 'access' | 'blocked' | 'allowed' | 'limit' | 'locks' | 'strictness' | 'done';
-const STEPS: Step[] = ['why', 'access', 'blocked', 'allowed', 'limit', 'locks', 'strictness', 'done'];
+const ALL_STEPS: Step[] = ['why', 'access', 'blocked', 'allowed', 'limit', 'locks', 'strictness', 'done'];
+/** Coming from the intro, its answers already set the why, the limit, the lock times and the strictness. */
+const FROM_INTRO: Step[] = ['access', 'blocked', 'allowed', 'done'];
 
 const LIMITS: [number | null, string][] = [
   [30, '30 min'],
@@ -34,11 +39,21 @@ export default function ScreenTimeSetup() {
   const guard = useTapGuard();
   const st = getScreenTime();
   const reconnect = st.meta.setUp;
-  const [step, setStep] = useState<Step>(reconnect ? 'access' : 'why');
-  const [rules, setRules] = useState<ScreenTimeRules>(() => ({
-    ...st.rules,
-    lockTimes: st.rules.lockTimes.length ? st.rules.lockTimes : [{ id: 'lock-sleep', ...LOCK_PRESETS[0] }],
-  }));
+  // The intro's plan: how tough, what scrolling does to you, and the exercise to start with after.
+  const params = useLocalSearchParams<{ tier?: string; feel?: string; then?: string }>();
+  const tier = !reconnect && TIERS.includes(params.tier as Tier) ? (params.tier as Tier) : null;
+  const feel = (params.feel ?? '').split(',').filter((f): f is Feel => FEELS.includes(f as Feel));
+  const then = EXERCISE_IDS.includes(params.then as Exercise) ? (params.then as Exercise) : null;
+  const STEPS = useMemo(() => (tier ? FROM_INTRO : ALL_STEPS), [tier]);
+  const [step, setStep] = useState<Step>(reconnect ? 'access' : STEPS[0]);
+  const [rules, setRules] = useState<ScreenTimeRules>(() =>
+    tier
+      ? applyTier(st.rules, tier, feel)
+      : {
+          ...st.rules,
+          lockTimes: st.rules.lockTimes.length ? st.rules.lockTimes : [{ id: 'lock-sleep', ...LOCK_PRESETS[0] }],
+        },
+  );
   const [access, setAccess] = useState(availability());
   const [busy, setBusy] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
@@ -96,7 +111,9 @@ export default function ScreenTimeSetup() {
           rules.strictness === 'strict' ? startStrict(rules, now, DEFAULT_STRICT_DAYS) : { ...rules, strictUntil: null, pending: null },
         );
         markSetUp(pickedBlocked);
-        router.replace('/screen-time');
+        // From the intro, the first set comes next: earning the first minutes is the point.
+        if (then) router.replace({ pathname: '/exercise/[id]', params: { id: then } });
+        else router.replace('/screen-time');
       }, 0),
     );
   };
@@ -313,7 +330,10 @@ export default function ScreenTimeSetup() {
           <Summary label="Always allowed" value={countLabel(rules.allowed)} />
           <Summary label="Daily limit" value={rules.dailyLimitMin === null ? 'None' : formatMin(rules.dailyLimitMin)} />
           <Summary label="Lock times" value={rules.lockTimes.length ? rules.lockTimes.map(describeLock).join('\n') : 'None'} />
-          <Summary label="Earning" value={`Up to ${formatMin(rules.earning.dailyCapMin)} a day · 10 push-ups earn 15 min, 20 earn 30`} />
+          <Summary
+            label="Earning"
+            value={`Up to ${formatMin(rules.earning.dailyCapMin)} a day · ${tierText(rules.earning.rates.pushup, rules.earning.milestoneMin, 'push-ups')}`}
+          />
           <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
           <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
         </Block>

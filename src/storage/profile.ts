@@ -1,6 +1,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useCallback, useEffect, useState } from 'react';
 import { PACES, type Activity, type Body, type Pace, type Sex } from '@/fitness/energy';
+import { FEELS, TIERS, type Feel, type Tier } from '@/screentime/tiers';
 
 /** What the user wants out of the app; it shapes the goal and Home. */
 export type Aim = 'lose-fat' | 'get-stronger' | 'stay-active' | 'less-screen';
@@ -10,6 +11,17 @@ export type Why = 'energy' | 'health' | 'confidence' | 'sport' | 'mood' | 'focus
 export const WHYS: Why[] = ['energy', 'health', 'confidence', 'sport', 'mood', 'focus'];
 
 export type Units = 'metric' | 'imperial';
+
+/** How the user sees their body now (optional, never shown back as a judgement). */
+export type BodyNow = 'slim' | 'average' | 'athletic' | 'strong' | 'larger';
+export const BODY_NOW: BodyNow[] = ['slim', 'average', 'athletic', 'strong', 'larger'];
+/** Where they want to go: a direction, not a body. It picks the fitness goal. */
+export type BodyTarget = 'leaner' | 'stronger' | 'fitter' | 'move';
+export const BODY_TARGETS: BodyTarget[] = ['leaner', 'stronger', 'fitter', 'move'];
+
+/** The fitness goal a body direction leads to; no direction keeps the plan about screen time. */
+export const aimFor = (t: BodyTarget | null): Aim =>
+  t === 'leaner' ? 'lose-fat' : t === 'stronger' ? 'get-stronger' : t === 'fitter' ? 'stay-active' : 'less-screen';
 
 /** Strength goal: a number of strict reps in one set of push-ups or pull-ups. */
 export interface RepGoal {
@@ -49,6 +61,14 @@ export interface Profile {
   muscular: boolean;
   /** Waist at the navel, relaxed, for a body-fat estimate (optional). */
   waistCm: number | null;
+  /** Hours a day the phone is in hand, as the user guessed it in the intro (null: not sure). */
+  phoneHours: number | null;
+  /** What they notice after scrolling. */
+  feel: Feel[];
+  bodyNow: BodyNow | null;
+  bodyTarget: BodyTarget | null;
+  /** How tough the screen-time plan is. */
+  tier: Tier;
 }
 
 const KEY = 'profile.v1';
@@ -61,6 +81,7 @@ export const LIMITS = {
   days: [2, 7],
   reps: [1, 100],
   waistCm: [50, 200],
+  phoneHours: [0, 16],
 } as const;
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
@@ -87,6 +108,11 @@ export function defaultProfile(now = Date.now()): Profile {
     why: [],
     muscular: false,
     waistCm: null,
+    phoneHours: null,
+    feel: [],
+    bodyNow: null,
+    bodyTarget: null,
+    tier: 'steady',
   };
 }
 
@@ -128,6 +154,11 @@ export function normalizeProfile(raw: unknown): Profile | null {
     why: Array.isArray(o.why) ? [...new Set(o.why.filter((w): w is Why => WHYS.includes(w as Why)))] : [],
     muscular: o.muscular === true,
     waistCm: typeof o.waistCm === 'number' && Number.isFinite(o.waistCm) ? clamp(o.waistCm, LIMITS.waistCm) : null,
+    phoneHours: typeof o.phoneHours === 'number' && Number.isFinite(o.phoneHours) ? clamp(o.phoneHours, LIMITS.phoneHours) : null,
+    feel: Array.isArray(o.feel) ? [...new Set(o.feel.filter((f): f is Feel => FEELS.includes(f as Feel)))] : [],
+    bodyNow: BODY_NOW.includes(o.bodyNow as BodyNow) ? (o.bodyNow as BodyNow) : null,
+    bodyTarget: BODY_TARGETS.includes(o.bodyTarget as BodyTarget) ? (o.bodyTarget as BodyTarget) : null,
+    tier: TIERS.includes(o.tier as Tier) ? (o.tier as Tier) : 'steady',
   };
 }
 
