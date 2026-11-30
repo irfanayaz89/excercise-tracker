@@ -13,6 +13,7 @@ import {
   UsageSection,
 } from '@/features/screentime/ScreenTimeExtras';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
+import { focusActive } from '@/screentime/focus';
 import {
   cancelPending,
   coreOf,
@@ -95,6 +96,7 @@ export default function ScreenTimeScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const { rules, decision: d, today, now } = st;
   const mode = effectiveStrictness(rules, now);
+  const keyLockOn = st.focus?.kind === 'key' && focusActive(st.focus, now);
   const { show } = useLocalSearchParams<{ show?: string }>();
   const pane: Pane = PANES.includes(show as Pane) ? (show as Pane) : 'main';
 
@@ -291,7 +293,9 @@ export default function ScreenTimeScreen() {
             hint={
               mode === 'strict' && rules.strictUntil
                 ? `Strict until ${formatClock(deviceZone, rules.strictUntil, now)}`
-                : `${STRICTNESS[mode].label} · key lock`
+                : keyLockOn
+                  ? `${STRICTNESS[mode].label} · key lock on`
+                  : STRICTNESS[mode].label
             }
             onPress={guard(() => open('strictness'))}
           />

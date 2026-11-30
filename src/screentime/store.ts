@@ -278,7 +278,11 @@ export interface SyncResult {
  * Take in what the native side saw, bring the rules up to date, save, and send
  * a fresh plan. Safe to call any time; does nothing native where unsupported.
  */
-export function syncScreenTime(now = screenTimeNow()): SyncResult {
+/**
+ * `freshPick`: the blocked apps were just picked again. An expiry the phone noted before that was about the
+ * old list (iOS can also post one while access is first granted), so it's dropped rather than shown.
+ */
+export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}): SyncResult {
   const s = getScreenTime();
   let rules = clearOldSkips(deviceZone, applyPending(s.rules, now, s.focus), now);
   let today = rollDay(deviceZone, s.days[0] ?? null, now);
@@ -338,7 +342,7 @@ export function syncScreenTime(now = screenTimeNow()): SyncResult {
       today = mergeReport(deviceZone, today, report, now);
       openEarn = report?.openEarn === true;
       openScan = report?.openScan === true;
-      if (report?.tokensExpired) meta.tokensExpired = true;
+      if (report?.tokensExpired && !freshPick) meta.tokensExpired = true;
       // The phone's report was taken above: save it before sending the plan, so a failed send can't lose it.
       publish(build(normalizeRules(rules), withToday(pastDays, today), meta, s.problems, focus, now));
       try {
@@ -437,7 +441,7 @@ export function repairBlocked(picked: Selection): boolean {
   const s = getScreenTime();
   if (!s.meta.tokensExpired) return false;
   publish({ ...s, rules: { ...s.rules, blocked: picked }, meta: { ...s.meta, tokensExpired: false } });
-  syncScreenTime();
+  syncScreenTime(screenTimeNow(), { freshPick: true });
   return true;
 }
 
@@ -450,10 +454,15 @@ export function saveRules(rules: ScreenTimeRules) {
   syncScreenTime();
 }
 
-export function markSetUp() {
+/**
+ * Setup is done: switch Screen Time on. `pickedBlocked` says the blocked apps were picked again during
+ * setup, which replaces any expired app list; a list kept from before still needs picking again.
+ */
+export function markSetUp(pickedBlocked = false) {
   const s = getScreenTime();
-  publish({ ...s, meta: { ...s.meta, setUp: true, permissionLost: false } });
-  syncScreenTime();
+  const tokensExpired = s.meta.tokensExpired && !pickedBlocked;
+  publish({ ...s, meta: { ...s.meta, setUp: true, permissionLost: false, tokensExpired } });
+  syncScreenTime(screenTimeNow(), { freshPick: pickedBlocked });
 }
 
 /** "Turn off" is waiting to apply: when it does, Screen Time is switched off fully (see syncScreenTime). */

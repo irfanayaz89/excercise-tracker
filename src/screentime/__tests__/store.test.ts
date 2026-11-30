@@ -342,6 +342,49 @@ describe('workout focus and protection gaps', () => {
     expect(st.repairBlocked({ apps: [], categories: [], domains: [] })).toBe(false);
   });
 
+  it('setting up again clears an expired list only when the blocked apps were picked again', () => {
+    const st = setUp();
+    const now = Date.now();
+    mockPhone.report = { ...emptyReport(now), tokensExpired: true };
+    st.syncScreenTime(now);
+    st.turnOff();
+    // Turning off doesn't fix the stored lists: they're still expired.
+    expect(st.getScreenTime().meta.tokensExpired).toBe(true);
+    // Set up again keeping the old list: still asks to pick again.
+    st.markSetUp();
+    expect(st.getScreenTime().meta.tokensExpired).toBe(true);
+    st.turnOff();
+    // Set up again with a fresh pick: the warning goes, even when the phone noted an expiry during setup
+    // (it reports that on the very sync that turns Screen Time on).
+    st.saveRules({ ...st.getScreenTime().rules, blocked: { apps: ['tok-new'], categories: [], domains: [] } });
+    mockPhone.report = { ...emptyReport(now), tokensExpired: true };
+    st.markSetUp(true);
+    expect(st.getScreenTime().meta.tokensExpired).toBe(false);
+    expect(load().getScreenTime().meta.tokensExpired).toBe(false);
+    // A later expiry still shows.
+    mockPhone.report = { ...emptyReport(now), tokensExpired: true };
+    st.syncScreenTime(now);
+    expect(st.getScreenTime().meta.tokensExpired).toBe(true);
+  });
+
+  it('a first setup ignores an expiry the phone noted before the apps were picked', () => {
+    const st = load();
+    st.saveRules({ ...st.getScreenTime().rules, blocked: BLOCKED, dailyLimitMin: 60, lockTimes: [] });
+    mockPhone.report = { ...emptyReport(Date.now()), tokensExpired: true };
+    st.markSetUp(true);
+    expect(st.getScreenTime().meta.tokensExpired).toBe(false);
+  });
+
+  it('picking again from the warning sticks even if the phone still holds the old notice', () => {
+    const st = setUp();
+    const now = Date.now();
+    mockPhone.report = { ...emptyReport(now), tokensExpired: true };
+    st.syncScreenTime(now);
+    mockPhone.report = { ...emptyReport(now), tokensExpired: true };
+    expect(st.repairBlocked({ apps: ['tok-new'], categories: [], domains: [] })).toBe(true);
+    expect(st.getScreenTime().meta.tokensExpired).toBe(false);
+  });
+
   it('the focus choice on the exercise screen is remembered', () => {
     const st = setUp();
     st.setFocusChoice(30);
