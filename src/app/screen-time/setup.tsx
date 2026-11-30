@@ -44,6 +44,7 @@ export default function ScreenTimeSetup() {
   const [pickError, setPickError] = useState<string | null>(null);
   // The blocked apps were picked in this setup (not kept from before): that replaces an expired list.
   const [pickedBlocked, setPickedBlocked] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [batteryOk, setBatteryOk] = useState(() => ScreenTime?.batteryUnrestricted?.() ?? false);
   const [asked, setAsked] = useState(false);
   // Android grants access in Settings screens: check again when the user comes back.
@@ -84,12 +85,20 @@ export default function ScreenTimeSetup() {
   };
 
   const finish = () => {
-    const now = screenTimeNow();
-    saveRules(
-      rules.strictness === 'strict' ? startStrict(rules, now, DEFAULT_STRICT_DAYS) : { ...rules, strictUntil: null, pending: null },
+    if (finishing) return;
+    setFinishing(true);
+    // Turning on sets up iPhone's schedules, which can take a few seconds and holds up the screen:
+    // let "Turning on…" show first.
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        const now = screenTimeNow();
+        saveRules(
+          rules.strictness === 'strict' ? startStrict(rules, now, DEFAULT_STRICT_DAYS) : { ...rules, strictUntil: null, pending: null },
+        );
+        markSetUp(pickedBlocked);
+        router.replace('/screen-time');
+      }, 0),
     );
-    markSetUp(pickedBlocked);
-    router.replace('/screen-time');
   };
 
   const toggleLock = (preset: Omit<LockTime, 'id'>) => {
@@ -306,7 +315,7 @@ export default function ScreenTimeSetup() {
           <Summary label="Lock times" value={rules.lockTimes.length ? rules.lockTimes.map(describeLock).join('\n') : 'None'} />
           <Summary label="Earning" value={`Up to ${formatMin(rules.earning.dailyCapMin)} a day · 10 push-ups earn 15 min, 20 earn 30`} />
           <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
-          <Button label="Turn on" size="lg" onPress={finish} />
+          <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
         </Block>
       )}
     </ScrollView>

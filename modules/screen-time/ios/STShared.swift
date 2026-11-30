@@ -937,19 +937,55 @@ enum STShared {
     return d >= 0 && d < 10_000
   }
 
-  /// (Re)start every schedule. Apple allows 20 per app:
+  /// The day and lock-edge schedules running now, by name, with the minutes of the day they run
+  /// ("start-end"). A sync leaves an unchanged one running: each start is a slow call into iOS's
+  /// tracking agent (seconds each on the Simulator), and the app syncs on every launch.
+  static var startedSchedules: [String: String] {
+    get { (defaults?.dictionary(forKey: "st.schedules") as? [String: String]) ?? [:] }
+    set { defaults?.set(newValue, forKey: "st.schedules") }
+  }
+
+  /// Make the schedules match the plan. Apple allows 20 per app:
   /// day + limit + earned + wake + next (5) + 2 per lock time (at most 7) = 19.
   /// Per-app limits add events to the "limit" schedule, not schedules of their own.
-  /// `rearmLimit` false keeps the running limit monitoring: restarting it would forget the use
-  /// counted since its last 15-minute step (see limitArmCurrent).
+  /// The day and lock-edge schedules are only stopped and started when they changed, or when iOS
+  /// no longer runs them. `rearmLimit` false keeps the running limit monitoring: restarting it
+  /// would forget the use counted since its last 15-minute step (see limitArmCurrent).
   static func scheduleAll(rearmLimit: Bool = true) -> [String] {
     locked(busy: [busyError]) {
       var errors: [String] = []
       let center = DeviceActivityCenter()
+      // Run by armNext, earned time and the limit monitoring, which manage them themselves.
       let keep = ["st.earned", "st.wake", "st.next"] + (rearmLimit ? [] : ["st.limit"])
       if rearmLimit { markRestart("st.limit") }
-      // (Older builds also ran "st.unlock", "st.focus" and "st.pass": armNext covers them now.)
-      center.stopMonitoring(center.activities.filter { $0.rawValue.hasPrefix("st.") && !keep.contains($0.rawValue) })
+      // What should run. The day schedule has no events: it only wakes the monitor at midnight to
+      // start the new day. Lock times only need to wake the extension at their start and end;
+      // reapply() decides what's blocked. Each edge gets a 15-minute schedule (Apple's minimum)
+      // that begins at the edge, or ends at it when that would run past midnight, so no schedule
+      // ever has to cross midnight (which day-of-week rules and short windows can't express).
+      // These follow the phone clock (and its time zone); armNext also wakes at each edge by the
+      // trusted clock.
+      var want: [(name: String, label: String, start: Int, end: Int)] = []
+      if let p = plan {
+        want.append(("st.day", "day", 0, 24 * 60 - 1))
+        for l in p.locks where l.enabled {
+          for (i, edge) in [l.startMin, l.endMin].enumerated() {
+            let window = edge + 15 <= 24 * 60 - 1 ? (edge, edge + 15) : (edge - 15, edge)
+            want.append(("st.edge.\(l.id).\(i)", "lock \(l.name) \(i)", window.0, window.1))
+          }
+        }
+      }
+      let spec = { (start: Int, end: Int) in "\(start)-\(end)" }
+      let running = Set(center.activities.map(\.rawValue).filter { $0.hasPrefix("st.") })
+      var started = startedSchedules.filter { running.contains($0.key) }
+      let wanted = Dictionary(want.map { ($0.name, spec($0.start, $0.end)) }, uniquingKeysWith: { a, _ in a })
+      // Stop what's no longer wanted or changed (older builds also ran "st.unlock", "st.focus" and
+      // "st.pass": armNext covers them now).
+      let stale = running.filter { !keep.contains($0) && (wanted[$0] == nil || started[$0] != wanted[$0]) }
+      // Never with an empty list: stopMonitoring([]) stops every schedule, the kept ones too.
+      if !stale.isEmpty { center.stopMonitoring(stale.map { DeviceActivityName($0) }) }
+      stale.forEach { started[$0] = nil }
+      defer { startedSchedules = started }
       guard #available(iOS 17.4, *) else { return ["Screen Time needs iOS 17.4 or later"] }
       guard let p = plan else { return errors }
       // The limit before the day: once "st.day" starts, the monitor's start callback looks for
@@ -959,26 +995,14 @@ enum STShared {
         let used = p.day == dayKey(now()) ? (p.usedMin ?? 0) : 0
         if let e = armLimit(used: used, rearms: 0) { errors.append(e) }
       }
-      // The day schedule has no events: it only wakes the monitor at midnight to start the new day.
-      do {
-        try center.startMonitoring(
-          DeviceActivityName("st.day"),
-          during: DeviceActivitySchedule(intervalStart: comps(0), intervalEnd: comps(23 * 60 + 59, second: 59), repeats: true))
-      } catch { errors.append("day: \(error)") }
-      // Lock times only need to wake the extension at their start and end; reapply() decides
-      // what's blocked. Each edge gets a 15-minute schedule (Apple's minimum) that begins
-      // at the edge, or ends at it when that would run past midnight, so no schedule ever
-      // has to cross midnight (which day-of-week rules and short windows can't express).
-      // These follow the phone clock; armNext also wakes at each edge by the trusted clock.
-      for l in p.locks where l.enabled {
-        for (i, edge) in [l.startMin, l.endMin].enumerated() {
-          let window = edge + 15 <= 24 * 60 - 1 ? (edge, edge + 15) : (edge - 15, edge)
-          do {
-            try center.startMonitoring(
-              DeviceActivityName("st.edge.\(l.id).\(i)"),
-              during: DeviceActivitySchedule(intervalStart: comps(window.0), intervalEnd: comps(window.1), repeats: true))
-          } catch { errors.append("lock \(l.name) \(i): \(error)") }
-        }
+      for w in want where started[w.name] == nil {
+        // The day ends at 23:59:59, the last second a repeating schedule can reach.
+        let end = w.name == "st.day" ? comps(w.end, second: 59) : comps(w.end)
+        do {
+          try center.startMonitoring(
+            DeviceActivityName(w.name), during: DeviceActivitySchedule(intervalStart: comps(w.start), intervalEnd: end, repeats: true))
+          started[w.name] = spec(w.start, w.end)
+        } catch { errors.append("\(w.label): \(error)") }
       }
       // Focus, unlock and pass ends are woken by armNext, from the reapply that follows.
       return errors
@@ -1236,6 +1260,7 @@ enum STShared {
       markRestart("st.earned")
       let center = DeviceActivityCenter()
       center.stopMonitoring(center.activities.filter { $0.rawValue.hasPrefix("st.") })
+      startedSchedules = [:]
       updateState { $0.earnedArmed = false }
       unblockAll()
     }
