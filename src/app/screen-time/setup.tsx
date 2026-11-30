@@ -42,6 +42,8 @@ export default function ScreenTimeSetup() {
   const [access, setAccess] = useState(availability());
   const [busy, setBusy] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
+  // The blocked apps were picked in this setup (not kept from before): that replaces an expired list.
+  const [pickedBlocked, setPickedBlocked] = useState(false);
   const [batteryOk, setBatteryOk] = useState(() => ScreenTime?.batteryUnrestricted?.() ?? false);
   const [asked, setAsked] = useState(false);
   // Android grants access in Settings screens: check again when the user comes back.
@@ -86,7 +88,7 @@ export default function ScreenTimeSetup() {
     saveRules(
       rules.strictness === 'strict' ? startStrict(rules, now, DEFAULT_STRICT_DAYS) : { ...rules, strictUntil: null, pending: null },
     );
-    markSetUp();
+    markSetUp(pickedBlocked);
     router.replace('/screen-time');
   };
 
@@ -190,7 +192,9 @@ export default function ScreenTimeSetup() {
               if (!picked) return;
               const bad = selectionProblem(picked);
               setPickError(bad);
-              if (!bad) set({ blocked: picked });
+              if (bad) return;
+              set({ blocked: picked });
+              setPickedBlocked(true);
             })}
           />
           {pickError && (
