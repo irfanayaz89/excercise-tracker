@@ -645,13 +645,17 @@ enum STShared {
   static func block(_ name: String, _ sel: FamilyActivitySelection, allowed: FamilyActivitySelection?) {
     let s = store(name)
     let keep = allowed?.applicationTokens ?? []
+    let keepSites = allowed?.webDomainTokens ?? []
     let apps = sel.applicationTokens.subtracting(keep)
+    // Always-allowed sites come out of the list too, as apps do (and as Android does): a store can
+    // only add shields, so another store can never open a site this one shields.
+    let sites = sel.webDomainTokens.subtracting(keepSites)
     // Over 50 apps a store may keep fewer than it was given (Apple's cap): don't count those.
     noteShielded(name, apps.count <= 50 ? apps.count : 0)
     s.shield.applications = apps.isEmpty ? nil : apps
     s.shield.applicationCategories = sel.categoryTokens.isEmpty ? nil : .specific(sel.categoryTokens, except: keep)
-    s.shield.webDomains = sel.webDomainTokens.isEmpty ? nil : sel.webDomainTokens
-    s.shield.webDomainCategories = sel.categoryTokens.isEmpty ? nil : .specific(sel.categoryTokens, except: allowed?.webDomainTokens ?? [])
+    s.shield.webDomains = sites.isEmpty ? nil : sites
+    s.shield.webDomainCategories = sel.categoryTokens.isEmpty ? nil : .specific(sel.categoryTokens, except: keepSites)
   }
 
   static func unblock(_ name: String) {
