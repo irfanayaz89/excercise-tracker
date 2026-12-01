@@ -14,7 +14,9 @@ import { useSettings, type Experience, type Settings } from '@/storage/settings'
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
 import { useScreenTime } from '@/screentime/store';
-import { applyTheme, color, scheme, space, themePref, type, type ThemePref } from '@/ui/theme';
+import { applyTheme, applyThemeName, color, radius, scheme, space, themeName, themePref, type, type ThemePref } from '@/ui/theme';
+import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
+import { Canvas, LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -118,6 +120,7 @@ export default function SettingsScreen() {
             void applyTheme(v as ThemePref, '/settings');
           }}
         />
+        <ThemePicker />
       </Section>
 
       <Section title="Camera">
@@ -291,9 +294,87 @@ export default function SettingsScreen() {
   );
 }
 
+/** A theme's gradient card in small, behind the preview's two lines of "text". */
+function Swatch({ colors }: { colors: [string, string] }) {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  return (
+    <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {size.w > 0 && (
+        <Canvas style={{ width: size.w, height: size.h }}>
+          <RoundedRect x={0} y={0} width={size.w} height={size.h} r={10}>
+            <LinearGradient start={vec(0, 0)} end={vec(size.w, size.h)} colors={colors} />
+          </RoundedRect>
+        </Canvas>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The colour theme: four tiles, each a small preview in its own colours (light or dark, as the
+ * app is now). Picking one restarts the app into it, like the light and dark choice above.
+ */
+function ThemePicker() {
+  const [picked, setPicked] = useState<ThemeName>(themeName);
+  return (
+    <View style={styles.themes}>
+      <Strong size={type.note}>Colour theme</Strong>
+      <View style={styles.themeGrid} accessibilityRole="radiogroup" accessibilityLabel="Colour theme">
+        {THEME_NAMES.map((name, i) => {
+          const t = THEMES[name];
+          const p = scheme === 'light' ? t.light : t.dark;
+          const on = picked === name;
+          return (
+            <Pressable
+              key={name}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={`Theme ${i + 1}, ${t.title}: ${t.detail}`}
+              onPress={() => {
+                setPicked(name);
+                void applyThemeName(name, '/settings');
+              }}
+              style={({ pressed }) => [
+                styles.themeTile,
+                { backgroundColor: p.ground, borderColor: on ? color.vialText : p.line },
+                on && styles.themeTileOn,
+                pressed && { transform: [{ scale: 0.97 }] },
+              ]}
+            >
+              <View style={styles.themeCard}>
+                <Swatch colors={p.feature} />
+                <View style={[styles.themeBar, { backgroundColor: p.onFeature, width: '62%' }]} />
+                <View style={[styles.themeBar, { backgroundColor: p.onFeatureMuted, width: '38%' }]} />
+              </View>
+              <View style={styles.themeFoot}>
+                <View style={[styles.themeDot, { backgroundColor: p.vial }]} />
+                <Body size={type.note} style={{ color: p.chalk, flex: 1 }} numberOfLines={1}>
+                  {`${i + 1}  ${t.title}`}
+                </Body>
+              </View>
+              <Body size={type.caption} style={{ color: p.muted }} numberOfLines={2}>
+                {t.detail}
+              </Body>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   // Like the other rows: text never touches the card's edge.
   dataPad: { padding: space.lg, gap: space.md },
+  // The section already pads its sides, like every row in it.
+  themes: { paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
+  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  themeTile: { width: '47%', flexGrow: 1, borderRadius: 18, borderWidth: 1, padding: space.md, gap: space.sm },
+  themeTileOn: { borderWidth: 2 },
+  themeCard: { height: 46, borderRadius: 10, padding: space.sm, gap: 5, justifyContent: 'center', overflow: 'hidden' },
+  themeBar: { height: 5, borderRadius: radius.pill },
+  themeFoot: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  themeDot: { width: 12, height: 12, borderRadius: 6 },
   devRow: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: {

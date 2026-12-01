@@ -14,8 +14,8 @@ import { ScreenTimeHero } from '@/features/screentime/ScreenTimeCard';
 import { ZERO_KCAL } from '@/fitness/energy';
 import { daysSinceLastSet, setsKcal, weekStreak } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
-import { useScreenTimeTick } from '@/screentime/store';
-import { dayBudget, formatClock, formatMin, nextLock } from '@/screentime/summary';
+import { useScreenTimeTick, currentLadder } from '@/screentime/store';
+import { dayBudget, formatClock, formatMin, nextLock, workText } from '@/screentime/summary';
 import { deviceZone } from '@/screentime/time';
 import { activeDays, countSessions, dailyTotals, listSessions, listSessionsSince, type SessionRow } from '@/storage/history';
 import { useProfile } from '@/storage/profile';
@@ -130,7 +130,9 @@ export default function Today() {
   const now = new Date();
   const ex = settings.exercise;
   const next = screenOn ? nextLock(deviceZone, st.rules, st.now) : null;
-  const capLeft = Math.max(0, st.rules.earning.dailyCapMin - st.today.earnedMin);
+  // The next hour of the ladder: "+1 h" while there's one left today.
+  const ladder = currentLadder(st);
+  const earnOpen = st.rules.earning.enabled && !ladder.full;
   const last = rows[0];
 
   return (
@@ -189,8 +191,14 @@ export default function Today() {
               <ActionTile
                 accent
                 onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: ex } }))}
-                label={screenOn ? `Earn time with ${EXERCISES[ex].label}` : `Start ${EXERCISES[ex].label}`}
-                badge={screenOn && st.rules.earning.enabled && capLeft > 0 ? `+${Math.min(15, capLeft)} min` : undefined}
+                label={
+                  screenOn && earnOpen
+                    ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${workText(st.rules.earning.rates[ex], ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)}`
+                    : screenOn
+                      ? `Earn time with ${EXERCISES[ex].label}`
+                      : `Start ${EXERCISES[ex].label}`
+                }
+                badge={screenOn && earnOpen ? `+${formatMin(st.rules.earning.stepMin)}` : undefined}
                 icon={<ExerciseGlyph exercise={ex} size={40} />}
                 title={screenOn ? `Earn\ntime` : `Start\n${EXERCISES[ex].label.toLowerCase()}`}
               />
@@ -290,6 +298,17 @@ export default function Today() {
                   {showScreen ? 'in blocked apps, last 7 days' : 'reps, last 7 days'}
                 </Text>
               </View>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="See all stats, by week and month"
+                onPress={guard(() => router.navigate('/stats'))}
+                hitSlop={8}
+                style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
+              >
+                <Text style={[styles.moreText, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
+                  See all stats
+                </Text>
+              </Pressable>
             </FeatureCard>
 
             {/* Today's minutes, one dot each. */}
@@ -564,6 +583,8 @@ const styles = StyleSheet.create({
   cardTitle: { fontFamily: font.bodySemi, fontSize: 20 },
   cardBig: { fontFamily: font.display, fontSize: 40, lineHeight: 46 },
   cardSub: { fontFamily: font.body, fontSize: type.note },
+  more: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  moreText: { fontFamily: font.bodySemi, fontSize: type.detail, textDecorationLine: 'underline' },
   segment: { flexDirection: 'row', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)', padding: 3 },
   segBtn: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, minHeight: 34, justifyContent: 'center' },
   segText: { fontFamily: font.bodySemi, fontSize: type.caption },

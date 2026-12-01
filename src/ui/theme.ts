@@ -1,6 +1,7 @@
 import { reloadAppAsync } from 'expo';
 import Storage from 'expo-sqlite/kv-store';
 import { themeChanges } from './themeChoice';
+import { isThemeName, THEMES, type ThemeName } from './themes';
 import { Appearance } from 'react-native';
 
 /**
@@ -53,83 +54,26 @@ export interface Palette {
   dusk: string;
 }
 
-const DARK: Palette = {
-  ground: '#0C1A1D',
-  ground2: '#10232714',
-  surface: '#132A2F',
-  raised: '#1A363C',
-  line: '#24464D',
-  lineSoft: '#1C3A40',
-  chalk: '#EEF1EA',
-  chalk2: '#C9D3CE',
-  muted: '#8BA5A8',
-  faint: '#5E7C80',
-  vial: '#F3D64B',
-  vialInk: '#1D1A05',
-  vialText: '#F3D64B',
-  good: '#4FD69C',
-  goodSoft: '#4FD69C22',
-  cue: '#F5A83B',
-  cueSoft: '#F5A83B22',
-  fault: '#FF6B5B',
-  faultSoft: '#FF6B5B22',
-  scrim: 'rgba(8, 20, 23, 0.55)',
-  scrimStrong: 'rgba(8, 20, 23, 0.82)',
-  glow: ['rgba(243, 214, 75, 0.30)', 'rgba(63, 184, 196, 0.30)', 'rgba(139, 134, 240, 0.32)'],
-  glass: 'rgba(238, 241, 234, 0.06)',
-  glassLine: 'rgba(238, 241, 234, 0.10)',
-  feature: ['#1E4A52', '#4F4C9E'],
-  onFeature: '#F4F6F1',
-  onFeatureMuted: 'rgba(244, 246, 241, 0.72)',
-  dusk: '#A9A6F5',
-};
+const THEME_NAME_KEY = 'theme.palette.v1';
 
-const LIGHT: Palette = {
-  ground: '#EEF1EA',
-  ground2: 'rgba(12, 26, 29, 0.04)',
-  surface: '#E2E8E1',
-  raised: '#D6DED7',
-  line: '#AFBDB8',
-  lineSoft: '#C8D2CD',
-  chalk: '#0C1A1D',
-  chalk2: '#253C41',
-  muted: '#4A6166',
-  faint: '#667B7F',
-  vial: '#F0CC33',
-  vialInk: '#1D1A05',
-  vialText: '#755A00',
-  good: '#1C7A52',
-  goodSoft: '#1C7A5222',
-  cue: '#9A5600',
-  cueSoft: '#9A560022',
-  fault: '#B93224',
-  faultSoft: '#B9322422',
-  scrim: 'rgba(12, 26, 29, 0.35)',
-  scrimStrong: 'rgba(12, 26, 29, 0.72)',
-  glow: ['rgba(255, 196, 120, 0.55)', 'rgba(120, 210, 205, 0.45)', 'rgba(150, 146, 240, 0.45)'],
-  glass: 'rgba(255, 255, 255, 0.72)',
-  glassLine: 'rgba(255, 255, 255, 0.95)',
-  // Deep enough that white text on it reads clearly (5.8:1 and 6.3:1).
-  feature: ['#2F6E77', '#5651C2'],
-  onFeature: '#FFFFFF',
-  onFeatureMuted: 'rgba(255, 255, 255, 0.82)',
-  dusk: '#6A65D8',
-};
+function readThemeName(): ThemeName {
+  try {
+    const v = Storage.getItemSync(THEME_NAME_KEY);
+    return isThemeName(v) ? v : 'classic';
+  } catch {
+    return 'classic';
+  }
+}
 
-/** Move: the workout. Always this, whatever the phone's theme: it's read from the floor. */
-export const move: Palette = DARK;
+/** The colour theme this launch uses (Settings › Look). Read once at start, like light or dark. */
+export const themeName: ThemeName = readThemeName();
+const theme = THEMES[themeName];
 
-/** Still: focus, locks and the blocked screen. A quieter night ground. */
-export const still: Palette = {
-  ...DARK,
-  ground: '#081316',
-  surface: '#0D1D21',
-  raised: '#13282D',
-  line: '#24403F',
-  lineSoft: '#18302F',
-  // Calmer than Move: violet and teal only, no yellow.
-  glow: ['rgba(139, 134, 240, 0.26)', 'rgba(63, 184, 196, 0.20)', 'rgba(139, 134, 240, 0.16)'],
-};
+/** Move: the workout. Always the theme's dark version, whatever the phone's setting: it's read from the floor. */
+export const move: Palette = theme.dark;
+
+/** Still: focus, locks and the blocked screen. A quieter night ground in the theme's colours. */
+export const still: Palette = { ...theme.dark, ...theme.still };
 
 export type ThemePref = 'system' | 'light' | 'dark';
 const THEME_KEY = 'theme.v1';
@@ -206,6 +150,16 @@ export async function applyTheme(p: ThemePref, returnTo: string): Promise<void> 
   if (themeChanges(p, scheme, systemScheme())) await restartForTheme(returnTo);
 }
 
+/** Saves a colour theme and, if it isn't the one on screen, restarts the app into it. */
+export async function applyThemeName(name: ThemeName, returnTo: string): Promise<void> {
+  try {
+    Storage.setItemSync(THEME_NAME_KEY, name);
+  } catch {
+    return;
+  }
+  if (name !== themeName) await restartForTheme(returnTo);
+}
+
 /** The choice saved now (it can differ from `themePref`, which is what this launch started with). */
 export function savedThemePref(): ThemePref {
   return readPref();
@@ -230,7 +184,7 @@ function takeReload(): string | null {
 export const themeRestart: string | null = takeReload();
 
 /** The app's colours for this launch. */
-export const color: Palette = scheme === 'light' ? LIGHT : DARK;
+export const color: Palette = scheme === 'light' ? theme.light : theme.dark;
 
 export const font = {
   /** Anybody at fixed widths (made from the variable font in assets/fonts). */

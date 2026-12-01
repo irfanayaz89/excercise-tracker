@@ -3,7 +3,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { color, still } from '@/ui/theme';
 
 /**
- * Three tabs on the system tab bar (Liquid Glass on iOS 26 and later): Today, Train and Focus.
+ * Four tabs on the system tab bar (Liquid Glass on iOS 26 and later): Today, Train, Stats and Focus.
  * Live sets, summaries, the intro, Screen Time setup and Settings open above the tabs.
  */
 export default function TabLayout() {
@@ -18,6 +18,10 @@ export default function TabLayout() {
       <NativeTabs.Trigger name="train">
         <NativeTabs.Trigger.Label>Train</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="figure.strengthtraining.functional" md="fitness_center" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="stats">
+        <NativeTabs.Trigger.Label>Stats</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'chart.bar', selected: 'chart.bar.fill' }} md="insights" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="screen-time">
         <NativeTabs.Trigger.Label>Focus</NativeTabs.Trigger.Label>
