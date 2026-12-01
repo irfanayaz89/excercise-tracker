@@ -1,7 +1,8 @@
 import { EXERCISE_IDS } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { activeOccurrence, addDays, lockLengthMin, nextMidnight, occurrences, parseHHMM, type Zone } from './time';
-import type { AppLimit, EarningRules, Focus, LockTime, PauseRules, Rate, RulesCore, ScreenTimeRules, Selection, Strictness } from './types';
+import { linkCategories, mainList, MAX_CATEGORIES } from './categories';
+import type { AppCategory, AppLimit, EarningRules, Focus, LockTime, PauseRules, Rate, RulesCore, ScreenTimeRules, Selection, Strictness } from './types';
 
 /**
  * Apple monitors at most 20 schedules per app. Lock times use 2 each (start and end);
@@ -61,6 +62,8 @@ export const DEFAULT_RULES: ScreenTimeRules = {
   version: 1,
   blocked: EMPTY_SELECTION,
   allowed: EMPTY_SELECTION,
+  categories: [],
+  blockedCats: [],
   dailyLimitMin: 60,
   lockTimes: [],
   // A 60 min base, then an hour at a time for exercise that doubles each hour: easy to earn some
@@ -133,6 +136,7 @@ function lockTime(v: unknown): LockTime | null {
     earnable: o.earnable === true,
     enabled: o.enabled !== false,
     skipDate: typeof o.skipDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.skipDate) ? o.skipDate : null,
+    ...(typeof o.catId === 'string' && o.catId ? { catId: o.catId } : {}),
   };
   return lockProblem(lock) ? null : lock;
 }
@@ -147,8 +151,16 @@ function appLimit(v: unknown): AppLimit | null {
     dailyMin: num(o.dailyMin, 1, 24 * 60),
     opensPerDay: num(o.opensPerDay, 1, 500),
     enabled: o.enabled !== false,
+    ...(typeof o.catId === 'string' && o.catId ? { catId: o.catId } : {}),
   };
-  return appLimitProblem(l) ? null : l;
+  // A limit linked to a category gets its apps when linked (core()), and is checked after that.
+  return appLimitProblem(l) && !l.catId ? null : l;
+}
+
+function category(v: unknown): AppCategory | null {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  if (!o || typeof o.id !== 'string' || !o.id) return null;
+  return { id: o.id, name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 30) : 'Category', apps: selection(o.apps) };
 }
 
 function pause(v: unknown): PauseRules {
@@ -185,9 +197,16 @@ function earning(v: unknown): EarningRules {
 
 function core(o: Record<string, unknown>): RulesCore {
   const limit = o.dailyLimitMin === null ? null : num(o.dailyLimitMin, 0, 24 * 60);
-  return {
+  const seen = new Set<string>();
+  const categories = (Array.isArray(o.categories) ? o.categories.map(category) : [])
+    .filter((x): x is AppCategory => x !== null && !seen.has(x.id) && !!seen.add(x.id))
+    .slice(0, MAX_CATEGORIES);
+  // Every rule that uses a category is brought in step with it (and links to deleted ones dropped).
+  const linked = linkCategories({
     blocked: selection(o.blocked),
     allowed: selection(o.allowed),
+    categories,
+    blockedCats: strings(o.blockedCats),
     dailyLimitMin: o.dailyLimitMin === null ? null : (limit ?? DEFAULT_RULES.dailyLimitMin),
     lockTimes: (Array.isArray(o.lockTimes) ? o.lockTimes.map(lockTime).filter((l): l is LockTime => l !== null) : []).slice(
       0,
@@ -201,7 +220,8 @@ function core(o: Record<string, unknown>): RulesCore {
     ),
     pause: pause(o.pause),
     silenceNotifications: o.silenceNotifications === true,
-  };
+  });
+  return { ...linked, appLimits: linked.appLimits.filter((l) => appLimitProblem(l) === null) };
 }
 
 /**
@@ -321,7 +341,8 @@ const asSet = (s: Selection) =>
  * gives back a minute is loosening.
  */
 export function loosens(prev: RulesCore, next: RulesCore): boolean {
-  if (!subset(asSet(prev.blocked), asSet(next.blocked))) return true;
+  // The blocked list in force: its own apps and every always-blocked category.
+  if (!subset(asSet(mainList(prev)), asSet(mainList(next)))) return true;
   if (!subset(asSet(next.allowed), asSet(prev.allowed))) return true;
   if (prev.dailyLimitMin !== null && (next.dailyLimitMin === null || next.dailyLimitMin > prev.dailyLimitMin)) return true;
   // Minutes the main apps are locked, and minutes everything is locked, compared separately: moving a
@@ -390,6 +411,8 @@ export function coreOf(r: ScreenTimeRules): RulesCore {
   return {
     blocked: r.blocked,
     allowed: r.allowed,
+    categories: r.categories,
+    blockedCats: r.blockedCats,
     dailyLimitMin: r.dailyLimitMin,
     lockTimes: r.lockTimes,
     earning: r.earning,
@@ -432,7 +455,10 @@ export function requestChange(zone: Zone, r: ScreenTimeRules, nextIn: RulesCore,
   if (
     nextIn.lockTimes.some((l) => lockProblem(l) !== null) ||
     nextIn.lockTimes.length > MAX_LOCK_TIMES ||
-    (nextIn.appLimits ?? []).some((l) => appLimitProblem(l) !== null) ||
+    // Judged once linked: a limit that uses a category gets its apps from it.
+    linkCategories({ ...nextIn, appLimits: nextIn.appLimits ?? [], categories: nextIn.categories ?? [] }).appLimits.some(
+      (l) => appLimitProblem(l) !== null,
+    ) ||
     (nextIn.appLimits ?? []).length > MAX_APP_LIMITS
   ) {
     return { result: 'refused', rules: r, reason: 'invalid' };
@@ -454,7 +480,7 @@ export function requestChange(zone: Zone, r: ScreenTimeRules, nextIn: RulesCore,
   if (mode === 'nudge') return { result: 'applied', rules: { ...r, ...next, strictUntil: null, pending: null }, cancelledPending: false };
   if (mode === 'strict') {
     if (next.strictness !== 'strict') return { result: 'refused', rules: r, reason: 'strict-off-early' };
-    if (!subset(asSet(prev.blocked), asSet(next.blocked))) return { result: 'refused', rules: r, reason: 'strict-remove-apps' };
+    if (!subset(asSet(mainList(prev)), asSet(mainList(next)))) return { result: 'refused', rules: r, reason: 'strict-remove-apps' };
     if (touchesRunningLock(zone, prev, next, now)) return { result: 'refused', rules: r, reason: 'strict-running-lock' };
     const effectiveAt = now + STRICT_WAIT_MS;
     return { result: 'scheduled', rules: { ...r, pending: { effectiveAt, next } }, effectiveAt, replacedPending: r.pending !== null };

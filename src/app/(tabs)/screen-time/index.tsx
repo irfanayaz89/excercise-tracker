@@ -16,6 +16,7 @@ import {
   PauseSection,
   UsageSection,
 } from '@/features/screentime/ScreenTimeExtras';
+import { appCapProblem, MAX_CATEGORIES, usesOf } from '@/screentime/categories';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
 import { focusActive } from '@/screentime/focus';
 import {
@@ -25,6 +26,7 @@ import {
   effectiveStrictness,
   EMPTY_SELECTION,
   LOCK_PRESETS,
+  MAX_APPS,
   endStrictEarly,
   MAX_LOCK_TIMES,
   skipNext,
@@ -152,6 +154,8 @@ function ScreenTimeScreenBody() {
   }
 
   const limit = rules.dailyLimitMin;
+  const blockedCatNames = rules.categories.filter((c) => rules.blockedCats.includes(c.id)).map((c) => c.name);
+  const capProblem = appCapProblem(rules, MAX_APPS, Platform.OS);
   const pendingAt = rules.pending?.effectiveAt ?? null;
   const lost = st.meta.permissionLost || st.availability === 'needs-permission';
   const unsupported = st.meta.setUp && st.availability === 'unsupported';
@@ -368,7 +372,11 @@ function ScreenTimeScreenBody() {
           <Section title="Apps">
             <LinkRow
               label="Blocked apps"
-              hint="Blocked during lock times and once the daily limit is used up."
+              hint={
+                blockedCatNames.length
+                  ? `Blocked during lock times and once the daily limit is used up. Plus ${blockedCatNames.join(', ')}.`
+                  : 'Blocked during lock times and once the daily limit is used up.'
+              }
               value={countLabel(rules.blocked)}
               onPress={guard(async () => {
                 const picked = await pickApps('Blocked apps', getScreenTime().rules.blocked);
@@ -391,6 +399,39 @@ function ScreenTimeScreenBody() {
                 else change({ allowed: picked });
               })}
             />
+          </Section>
+
+          <Section title="Your categories">
+            <View style={styles.pad}>
+              <Body tone="muted" size={type.caption}>
+                Name a group of apps once, like Social or Chat, then block it, give it a limit or use it in a lock time. Edit it once and
+                every rule that uses it follows.
+              </Body>
+            </View>
+            {rules.categories.map((c) => {
+              const uses = usesOf(rules, c.id);
+              return (
+                <LinkRow
+                  key={c.id}
+                  label={c.name}
+                  hint={`${countLabel(c.apps)}${uses.length ? ` · ${uses.join(', ')}` : ' · not used yet'}`}
+                  onPress={guard(() => router.push({ pathname: '/screen-time/category/[id]', params: { id: c.id } }))}
+                />
+              );
+            })}
+            {rules.categories.length < MAX_CATEGORIES && (
+              <LinkRow
+                label="Add a category"
+                onPress={guard(() => router.push({ pathname: '/screen-time/category/[id]', params: { id: 'new' } }))}
+              />
+            )}
+            {capProblem && (
+              <View style={styles.pad}>
+                <Body tone="cue" size={type.caption}>
+                  {capProblem}
+                </Body>
+              </View>
+            )}
           </Section>
 
           <Section title="Daily limit">

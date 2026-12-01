@@ -19,6 +19,18 @@ export interface Selection {
 
 export type Strictness = 'nudge' | 'standard' | 'strict';
 
+/**
+ * A named list of apps, categories and sites the user makes once ("Social", "Chat") and then uses
+ * in any rule: always blocked, an app limit, a lock time. Rules that use one keep a linked copy of
+ * its apps (`catId`), refreshed whenever it changes, so the rest of the app and the phone only ever
+ * see plain lists.
+ */
+export interface AppCategory {
+  id: string;
+  name: string;
+  apps: Selection;
+}
+
 /** A recurring window when apps can't be opened at all (plan §2). */
 export interface LockTime {
   id: string;
@@ -35,6 +47,8 @@ export interface LockTime {
   enabled: boolean;
   /** Local date "YYYY-MM-DD" of a skipped occurrence (the one starting that day). */
   skipDate: string | null;
+  /** Its own list is a category's (kept in step with it). */
+  catId?: string;
 }
 
 /** Minutes earned per unit of work, per exercise (plan §4). */
@@ -75,6 +89,8 @@ export interface AppLimit {
   /** Opens a day (null = no limit). Android only: iPhone can't count opens. */
   opensPerDay: number | null;
   enabled: boolean;
+  /** Its apps are a category's (kept in step with it). */
+  catId?: string;
 }
 
 /** A pause before a blocked app opens outside lock times and limits (a speed bump, not a block). */
@@ -86,8 +102,13 @@ export interface PauseRules {
 
 /** The part of the rules a change can affect (pending changes store a full copy of it). */
 export interface RulesCore {
+  /** The apps picked straight into the blocked list. The list in force also has `blockedCats` (see mainList). */
   blocked: Selection;
   allowed: Selection;
+  /** The user's own categories (at most MAX_CATEGORIES). */
+  categories: AppCategory[];
+  /** Categories that are always part of the blocked list. */
+  blockedCats: string[];
   /** null = no daily limit (lock times only). */
   dailyLimitMin: number | null;
   lockTimes: LockTime[];

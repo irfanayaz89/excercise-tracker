@@ -4,9 +4,11 @@ import { GlowScroll } from '@/features/today/Surfaces';
 import { useState } from 'react';
 import { Alert, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
-import { appLimitProblem, EMPTY_SELECTION, MAX_APP_LIMITS } from '@/screentime/rules';
+import { appLimitProblem, EMPTY_SELECTION, MAX_APP_LIMITS, MAX_APPS } from '@/screentime/rules';
 import { getScreenTime } from '@/screentime/store';
 import type { AppLimit } from '@/screentime/types';
+import { CategoryChoice } from '@/features/screentime/CategoryChoice';
+import { appCapProblem, linkCategories } from '@/screentime/categories';
 import { Body, Button, Chip, Display } from '@/ui/primitives';
 import { Section, ToggleRow } from '@/ui/rows';
 import { still as color, font, space, type } from '@/ui/theme';
@@ -58,9 +60,15 @@ function AppLimitEditorBody() {
   const [message, setMessage] = useState<string | null>(null);
   const set = (patch: Partial<AppLimit>) => setLimit((l) => ({ ...l, ...patch }));
   const problem = appLimitProblem(limit);
+  const categories = getScreenTime().rules.categories;
+  const linked = categories.find((c) => c.id === limit.catId);
 
   const commit = (appLimits: AppLimit[]) => {
-    const res = changeRules({ ...editBase(), appLimits });
+    const next = { ...editBase(), appLimits };
+    // iPhone's single-app cap may be shared by every list: check them all before saving.
+    const cap = appCapProblem(linkCategories(next), MAX_APPS, Platform.OS);
+    if (cap) return setMessage(cap);
+    const res = changeRules(next);
     if (res.result === 'applied') router.back();
     else setMessage(describeChange(res));
   };
@@ -85,23 +93,36 @@ function AppLimitEditorBody() {
 
       <Section title="Apps">
         <View style={styles.pad}>
-          <Body tone="muted" size={type.caption}>
-            {countLabel(limit.apps) === 'None picked'
-              ? 'One app or a group, like Instagram, or Instagram and TikTok together.'
-              : countLabel(limit.apps)}
-          </Body>
-          <Button
-            size="sm"
-            variant="ghost"
-            label="Pick apps"
-            onPress={guard(async () => {
-              const picked = await pickApps(limit.name || 'App limit', limit.apps);
-              if (!picked) return;
-              const bad = selectionProblem(picked);
-              if (bad) setMessage(bad);
-              else set({ apps: picked });
-            })}
+          <CategoryChoice
+            categories={categories}
+            value={limit.catId}
+            onChange={(c) =>
+              c
+                ? set({ catId: c.id, apps: c.apps, name: limit.name.trim() ? limit.name : c.name })
+                : setLimit(({ catId: _off, ...l }) => ({ ...l, apps: EMPTY_SELECTION }))
+            }
           />
+          <Body tone="muted" size={type.caption}>
+            {linked
+              ? `Follows ${linked.name}: ${countLabel(limit.apps)}. Edit the category to change its apps.`
+              : countLabel(limit.apps) === 'None picked'
+                ? 'One app or a group, like Instagram, or Instagram and TikTok together.'
+                : countLabel(limit.apps)}
+          </Body>
+          {!linked && (
+            <Button
+              size="sm"
+              variant="ghost"
+              label="Pick apps"
+              onPress={guard(async () => {
+                const picked = await pickApps(limit.name || 'App limit', limit.apps);
+                if (!picked) return;
+                const bad = selectionProblem(picked);
+                if (bad) setMessage(bad);
+                else set({ apps: picked });
+              })}
+            />
+          )}
         </View>
       </Section>
 

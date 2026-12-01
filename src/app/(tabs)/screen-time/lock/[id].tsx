@@ -2,13 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
-import { describeLock, EMPTY_SELECTION, LOCK_PRESETS, lockProblem, MAX_LOCK_TIMES } from '@/screentime/rules';
+import { describeLock, EMPTY_SELECTION, LOCK_PRESETS, lockProblem, MAX_LOCK_TIMES, MAX_APPS } from '@/screentime/rules';
 import { getScreenTime } from '@/screentime/store';
 import { lockLengthMin, parseHHMM } from '@/screentime/time';
 import { formatMin } from '@/screentime/summary';
 import type { LockTime } from '@/screentime/types';
+import { CategoryChoice } from '@/features/screentime/CategoryChoice';
+import { appCapProblem, linkCategories } from '@/screentime/categories';
 import { Body, Button, Chip, Display, Label, Mono, Strong } from '@/ui/primitives';
 import { Section } from '@/ui/rows';
 import { still as color, font, space, type } from '@/ui/theme';
@@ -43,12 +45,21 @@ function LockEditorBody() {
   const noEarnHere = lock.apps === 'all' && !earnableHere({ earnable: true, apps: 'all' });
   const len = lockLengthMin(lock);
   const set = (patch: Partial<LockTime>) => setLock((l) => ({ ...l, ...patch }));
+  /** Back to the blocked apps, everything, or a list of its own: no longer following a category. */
+  const setOwn = (apps: LockTime['apps']) =>
+    setLock(({ catId: _off, ...l }) => ({ ...l, apps }));
+  const categories = getScreenTime().rules.categories;
+  const linked = categories.find((c) => c.id === lock.catId);
 
   const save = () => {
     const rules = getScreenTime().rules;
     if (isNew && rules.lockTimes.length >= MAX_LOCK_TIMES) return setMessage(`Up to ${MAX_LOCK_TIMES} lock times.`);
     const lockTimes = isNew ? [...rules.lockTimes, lock] : rules.lockTimes.map((l) => (l.id === lock.id ? lock : l));
-    const res = changeRules({ ...editBase(), lockTimes });
+    const next = { ...editBase(), lockTimes };
+    // iPhone's single-app cap may be shared by every list: check them all before saving.
+    const cap = appCapProblem(linkCategories(next), MAX_APPS, Platform.OS);
+    if (cap) return setMessage(cap);
+    const res = changeRules(next);
     if (res.result === 'applied') router.back();
     else setMessage(describeChange(res));
   };
@@ -128,22 +139,29 @@ function LockEditorBody() {
       <Section title="Apps">
         <View style={styles.pad}>
           <View style={styles.chips}>
-            <Chip label="My blocked apps" selected={lock.apps === 'main'} onPress={() => set({ apps: 'main' })} />
-            <Chip label="Everything" selected={lock.apps === 'all'} onPress={() => set({ apps: 'all' })} />
+            <Chip label="My blocked apps" selected={lock.apps === 'main'} onPress={() => setOwn('main')} />
+            <Chip label="Everything" selected={lock.apps === 'all'} onPress={() => setOwn('all')} />
             <Chip
               label="Its own list"
-              selected={lock.apps !== 'main' && lock.apps !== 'all'}
-              onPress={() => (lock.apps === 'main' || lock.apps === 'all' ? set({ apps: EMPTY_SELECTION }) : undefined)}
+              selected={lock.apps !== 'main' && lock.apps !== 'all' && !linked}
+              onPress={() => (lock.apps === 'main' || lock.apps === 'all' || linked ? setOwn(EMPTY_SELECTION) : undefined)}
             />
           </View>
+          <CategoryChoice
+            categories={categories}
+            value={lock.catId}
+            onChange={(c) => (c ? set({ catId: c.id, apps: c.apps }) : setOwn(EMPTY_SELECTION))}
+          />
           <Body tone="muted" size={type.caption}>
             {lock.apps === 'main'
               ? 'Locks the same apps as the daily limit.'
               : lock.apps === 'all'
                 ? 'Locks every app except your always-allowed ones (and what the phone needs, like calls).'
-                : `Locks its own list: ${countLabel(lock.apps)}.`}
+                : linked
+                  ? `Locks ${linked.name}: ${countLabel(lock.apps)}. Edit the category to change its apps.`
+                  : `Locks its own list: ${countLabel(lock.apps)}.`}
           </Body>
-          {lock.apps !== 'main' && lock.apps !== 'all' && (
+          {lock.apps !== 'main' && lock.apps !== 'all' && !linked && (
             <Button
               size="sm"
               variant="ghost"

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { SessionSummary } from '@/engine/session';
 import { ScreenTime } from '../../modules/screen-time/src';
 import { decide, rollDay, takeUnlock as takeUnlockRule } from './decide';
+import { mainList } from './categories';
 import { adapt, parseAdapt, type AdaptState, type SuggestionKind } from './adapt';
 import { earnFromSet, todayLadder, type EarnResult, type Ladder } from './earn';
 import {
@@ -304,9 +305,9 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
   if (meta.turnOffPending && !rules.pending) {
     meta.turnOffPending = false;
     const empty =
-      !rules.blocked.apps.length &&
-      !rules.blocked.categories.length &&
-      !rules.blocked.domains.length &&
+      !mainList(rules).apps.length &&
+      !mainList(rules).categories.length &&
+      !mainList(rules).domains.length &&
       !rules.lockTimes.length &&
       rules.dailyLimitMin === null &&
       !rules.appLimits.length;

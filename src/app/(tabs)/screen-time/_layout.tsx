@@ -14,6 +14,7 @@ export default function FocusStack() {
       {/* In the order Expo Router reads the files, so the navigator's route list never changes under it. */}
       <Stack.Screen name="index" />
       <Stack.Screen name="apps" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="category/[id]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="limit/[id]" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="lock/[id]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
