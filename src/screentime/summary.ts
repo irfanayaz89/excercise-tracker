@@ -95,32 +95,37 @@ export function summarizeDays(rules: ScreenTimeRules, days: DayLog[]): DaySummar
   }));
 }
 
-/** A rate in words: "2.5 min per clean rep" or "10 min per minute in good form". */
-export function rateText(r: { perCleanRep?: number; per10s?: number }): string {
-  const n = (v: number) => String(Math.round(v * 100) / 100);
-  return r.per10s !== undefined ? `${n(r.per10s * 6)} min per minute in good form` : `${n(r.perCleanRep ?? 0)} min per clean rep`;
+/**
+ * An amount of work in one exercise's terms: "20 push-ups", "8 pull-ups", "a 2 min plank".
+ * Rates are push-up equivalents per clean rep (or per 10 s in good form), so this is the work
+ * the ladder asks for, said the way you'd do it.
+ */
+export function workText(r: { perCleanRep?: number; per10s?: number }, pe: number, unit: string): string {
+  if (r.per10s !== undefined) {
+    const s = r.per10s > 0 ? Math.ceil((pe / r.per10s) * 10) : 0;
+    const m = Math.floor(s / 60);
+    const rest = s % 60;
+    const time = m === 0 ? `${s} s` : rest === 0 ? `${m} min` : `${m} min ${rest} s`;
+    return `a ${time} ${unit}`;
+  }
+  const n = r.perCleanRep ? Math.ceil(pe / r.perCleanRep - 1e-9) : 0;
+  return `${n} ${unit}`;
 }
 
+/** "1st", "2nd", "3rd", "4th". */
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+
 /**
- * The milestone tiers in words, for one exercise: "10 push-ups 15 min · 20 push-ups 30 min",
- * "60 s 15 min · 120 s 30 min". Each milestone is a number of push-up equivalents.
+ * The ladder in push-ups, one line per step: "1st hour: 10 push-ups · 2nd hour: 20 push-ups · …".
+ * Joined with " · " so plan rows can put each on its own line.
  */
-export function tierText(
-  r: { perCleanRep?: number; per10s?: number },
-  milestoneMin: number,
-  unit: string,
-  milestones: readonly number[] = [10, 20],
-): string {
-  const parts = milestones.map((pe, i) => {
-    const minutes = pe + milestoneMin * (i + 1);
-    if (r.per10s !== undefined) {
-      const s = r.per10s > 0 ? Math.ceil((pe / r.per10s) * 10) : 0;
-      return `${s} s: ${minutes} min`;
-    }
-    const n = r.perCleanRep ? Math.ceil(pe / r.perCleanRep) : 0;
-    return `${n} ${unit}: ${minutes} min`;
-  });
-  return parts.join(' · ');
+export function ladderText(rules: ScreenTimeRules, steps = 3): string {
+  const e = rules.earning;
+  const most = Math.max(1, Math.min(steps, Math.floor(e.dailyCapMin / e.stepMin)));
+  const what = e.stepMin === 60 ? 'hour' : formatMin(e.stepMin);
+  return Array.from({ length: most }, (_, i) => `${ordinal(i + 1)} ${what}: ${workText(e.rates.pushup, e.firstStepPe * 2 ** i, 'push-ups')}`).join(
+    ' · ',
+  );
 }
 
 /** "1h20", "45m", "2h": the big time-left figure on Home. */

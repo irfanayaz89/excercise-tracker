@@ -265,8 +265,11 @@ export function mergeReport(zone: Zone, logIn: DayLog, report: NativeReport | nu
   const appUsed = most(log.appUsed, report.appUsed);
   const appOpens = most(log.appOpens, report.appOpens);
   const pauses = Math.max(log.pauses ?? 0, report.pauses ?? 0);
+  // The first time today the limit was seen used up (adaptive strictness looks for early mornings).
+  const limitAt = log.limitAt ?? (report.limitReached ? now : undefined);
   return {
     ...log,
+    ...(limitAt !== undefined ? { limitAt } : {}),
     usedMin,
     earnedUsedMin,
     unlocks,

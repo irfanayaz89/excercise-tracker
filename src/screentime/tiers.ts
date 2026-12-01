@@ -29,7 +29,7 @@ export interface TierPlan {
 export const TIER_PLANS: Record<Tier, TierPlan> = {
   gentle: {
     title: 'Gentle',
-    detail: '1 h 30 min free a day, and reps earn more. Easy to keep up.',
+    detail: '1 h 30 min free a day, then 7 push-ups for an extra hour. Easy to keep up.',
     dailyLimitMin: 90,
     minPerPushup: 1.5,
     strictness: 'nudge',
@@ -37,7 +37,7 @@ export const TIER_PLANS: Record<Tier, TierPlan> = {
   },
   steady: {
     title: 'Steady',
-    detail: '1 h free a day, 1 minute for each push-up. The usual pick.',
+    detail: '1 h free a day, then 10 push-ups for an extra hour. The usual pick.',
     dailyLimitMin: 60,
     minPerPushup: 1,
     strictness: 'standard',
@@ -45,7 +45,7 @@ export const TIER_PLANS: Record<Tier, TierPlan> = {
   },
   committed: {
     title: 'Committed',
-    detail: '30 min free a day, twice the reps for the same minutes, Strict for 7 days.',
+    detail: '30 min free a day, then 20 push-ups for an extra hour, and Strict for 7 days.',
     dailyLimitMin: 30,
     minPerPushup: 0.5,
     strictness: 'strict',

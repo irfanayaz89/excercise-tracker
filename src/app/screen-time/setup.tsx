@@ -6,7 +6,7 @@ import { ScreenTime } from '../../../modules/screen-time/src';
 import { countLabel, pickApps, selectionProblem } from '@/screentime/edit';
 import { DEFAULT_STRICT_DAYS, describeLock, LOCK_PRESETS, startStrict } from '@/screentime/rules';
 import { availability, getScreenTime, markSetUp, saveRules, screenTimeNow, syncScreenTime } from '@/screentime/store';
-import { formatMin, tierText } from '@/screentime/summary';
+import { formatMin, ladderText } from '@/screentime/summary';
 import { applyTier, FEELS, TIERS, type Feel, type Tier } from '@/screentime/tiers';
 import type { LockTime, ScreenTimeRules, Strictness } from '@/screentime/types';
 import { EXERCISE_IDS } from '@/engine/exercises';
@@ -347,7 +347,7 @@ export default function ScreenTimeSetup() {
               <Summary label="Lock times" value={rules.lockTimes.length ? rules.lockTimes.map(describeLock).join('\n') : 'None'} />
               <Summary
                 label="Earning"
-                value={[`Up to ${formatMin(rules.earning.dailyCapMin)} a day`, ...tierText(rules.earning.rates.pushup, rules.earning.milestoneMin, 'push-ups').split(' · ')].join('\n')}
+                value={[...ladderText(rules).split(' · '), `Up to ${formatMin(rules.earning.dailyCapMin)} a day`].join('\n')}
               />
               <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
             </Glass>

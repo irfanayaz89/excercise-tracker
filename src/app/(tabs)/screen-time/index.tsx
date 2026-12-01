@@ -24,6 +24,7 @@ import {
   describeLock,
   effectiveStrictness,
   EMPTY_SELECTION,
+  LOCK_PRESETS,
   endStrictEarly,
   MAX_LOCK_TIMES,
   skipNext,
@@ -35,6 +36,7 @@ import {
 import {
   endFocusNow,
   getScreenTime,
+  hideSuggestion,
   markTurnOffPending,
   repairBlocked,
   saveRules,
@@ -44,7 +46,9 @@ import {
   useScreenTimeTick,
   type ScreenTimeState,
 } from '@/screentime/store';
-import { formatClock, formatMin, rateText, summarizeDays } from '@/screentime/summary';
+import { formatClock, formatMin, summarizeDays, workText } from '@/screentime/summary';
+import { maxSteps, priceAt, stepPrice } from '@/screentime/earn';
+import type { Suggestion } from '@/screentime/adapt';
 import { deviceZone } from '@/screentime/time';
 import type { ChangeResult } from '@/screentime/rules';
 import type { RulesCore, Strictness } from '@/screentime/types';
@@ -65,7 +69,8 @@ const LIMITS: [number | null, string][] = [
   [120, '2 h'],
   [180, '3 h'],
 ];
-const CAPS = [30, 60, 90, 120];
+/** The day's most, in whole steps of the ladder. */
+const CAPS = [60, 120, 180, 240];
 
 const STRICTNESS: Record<Strictness, { label: string; hint: string }> = {
   nudge: { label: 'Nudge', hint: 'Changes apply at once and the blocked screen offers "1 more minute" three times a day.' },
@@ -282,6 +287,7 @@ function ScreenTimeScreenBody() {
           {rules.earning.enabled && (
             <Button label="Earn time" onPress={guard(() => router.push('/earn'))} disabled={today.earnedMin >= rules.earning.dailyCapMin} />
           )}
+          <ThisWeek st={st} change={change} />
           {(d.blocked || d.ownLocks.length > 0 || d.limitBlocks.length > 0) && (d.emergency.available || d.oneMore.available) && (
             <Button
               variant="ghost"
@@ -551,6 +557,9 @@ function ScreenTimeScreenBody() {
 
 function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Partial<RulesCore>) => void }) {
   const e = st.rules.earning;
+  const learned = st.meta.adapt?.day === st.today.day ? st.meta.adapt : null;
+  // Today's price for the first hour, right now (learned offset, late-night step included).
+  const firstNow = priceAt(st.rules, learned, 0, st.now);
   return (
     // The page is titled "Earning": no second heading saying the same.
     <Section>
@@ -558,7 +567,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
         <View style={{ flex: 1, gap: 2 }}>
           <Strong>Earn time with exercise</Strong>
           <Body tone="muted" size={type.caption}>
-            Finished sets add minutes for today. Earned time ends at midnight.
+            Once your daily limit is used, exercise opens an hour at a time. Earned time ends at midnight.
           </Body>
         </View>
         <Switch
@@ -573,20 +582,36 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
       </View>
       {e.enabled && (
         <View style={styles.pad}>
-          {EXERCISE_IDS.map((x) => {
-            const r = e.rates[x];
-            return (
-              <View key={x} style={styles.rateRow}>
-                <Body size={type.note}>{EXERCISES[x].label}</Body>
-                <Mono size={type.small} tone="muted">
-                  {r.per10s !== undefined ? rateText(r) : `${rateText(r)} · ${r.perFlaggedRep} flagged`}
-                </Mono>
-              </View>
-            );
-          })}
+          <Strong size={type.note}>{firstNow === e.firstStepPe ? 'The first hour takes' : 'Today the first hour takes'}</Strong>
+          {EXERCISE_IDS.map((x) => (
+            <View key={x} style={styles.rateRow}>
+              <Body size={type.note}>{EXERCISES[x].label}</Body>
+              <Mono size={type.small} tone="muted">
+                {workText(e.rates[x], firstNow, EXERCISES[x].unit)}
+              </Mono>
+            </View>
+          ))}
           <Body size={type.caption} tone="muted">
-            {`A set earns ${formatMin(e.milestoneMin)} more at 10 and again at 20 push-up equivalents (10 push-ups 15 min, 20 push-ups 30 min), up to ${e.setCapPe} a set. First set of the day +${formatMin(e.firstSetMin)}, coming back after a break +${formatMin(e.comebackMin)}. After ${formatMin(e.fullRateMin)} earned in a day, sets earn half until the daily most.`}
+            {`Each hour after takes twice the work of the one before (${Array.from({ length: maxSteps(st.rules) }, (_, i) => stepPrice(st.rules, i)).join(', ')} push-ups), and work carries over from set to set. Flagged reps count half.`}
           </Body>
+          <Rule style={{ marginVertical: space.sm }} />
+          <View style={styles.adaptRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Strong size={type.note}>Adapt to my patterns</Strong>
+              <Body tone="muted" size={type.caption}>
+                Looks at your last two weeks on this phone. Heavy days or late nights make the first extra hour cost more (up to
+                two steps); calm days bring it back down, and a week inside your free time makes it cheaper. Your free time never
+                changes.
+              </Body>
+            </View>
+            <Switch
+              value={e.adaptive}
+              onValueChange={(v) => change({ earning: { ...editBase().earning, adaptive: v } })}
+              trackColor={{ false: color.raised, true: color.vial }}
+              thumbColor={e.adaptive ? color.vialInk : color.chalk2}
+              accessibilityLabel="Adapt to my patterns"
+            />
+          </View>
           <Rule style={{ marginVertical: space.sm }} />
           <Strong size={type.note}>Most you can earn a day</Strong>
           <View style={styles.chips}>
@@ -595,9 +620,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
                 key={c}
                 label={formatMin(c)}
                 selected={e.dailyCapMin === c}
-                onPress={() =>
-                  change({ earning: { ...editBase().earning, dailyCapMin: c, fullRateMin: Math.min(editBase().earning.fullRateMin, c) } })
-                }
+                onPress={() => change({ earning: { ...editBase().earning, dailyCapMin: c } })}
               />
             ))}
           </View>
@@ -748,6 +771,47 @@ function HistorySection({ st }: { st: ScreenTimeState }) {
   );
 }
 
+/**
+ * What the last two weeks changed, in a sentence each, and changes worth making (only ever on a
+ * tap). Hidden when there's nothing to say.
+ */
+function ThisWeek({ st, change }: { st: ScreenTimeState; change: (p: Partial<RulesCore>) => void }) {
+  const learned = st.meta.adapt?.day === st.today.day ? st.meta.adapt : null;
+  if (!learned || (!learned.reasons.length && !learned.suggestions.length)) return null;
+  const act = (s: Suggestion) => {
+    if (s.kind === 'unlocks') return open('rules');
+    if (s.kind === 'lower-limit' && s.minutes) return change({ dailyLimitMin: s.minutes });
+    if (s.kind === 'morning-lock') {
+      const preset = LOCK_PRESETS.find((l) => l.name === 'Morning');
+      if (preset) change({ lockTimes: [...editBase().lockTimes, { ...preset, id: `lock-morning-${editBase().lockTimes.length + 1}` }] });
+    }
+  };
+  return (
+    <Glass style={styles.week}>
+      <Strong>This week</Strong>
+      {learned.reasons.map((r) => (
+        <Body key={r} tone="muted" size={type.note}>
+          {r}
+        </Body>
+      ))}
+      {learned.suggestions.map((s) => (
+        <View key={s.kind} style={{ gap: space.sm }}>
+          <Rule />
+          <Body size={type.note}>{s.text}</Body>
+          <View style={styles.chips}>
+            <Chip
+              label={s.kind === 'unlocks' ? 'See lock times' : s.kind === 'lower-limit' ? `Set ${formatMin(s.minutes ?? 0)}` : 'Add Morning lock'}
+              selected
+              onPress={() => act(s)}
+            />
+            <Chip label="Not now" selected={false} onPress={() => hideSuggestion(s.kind)} />
+          </View>
+        </View>
+      ))}
+    </Glass>
+  );
+}
+
 function Header({ pane = 'main' }: { pane?: Pane }) {
   // The main pane is the Focus tab itself: nothing to leave. A part goes back to it (or, opened
   // from a link with nothing behind it, replaces itself with it).
@@ -818,6 +882,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.fault,
   },
+  week: { gap: space.sm },
+  adaptRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   note: { gap: space.sm, padding: space.lg, borderRadius: 22, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
 });
 

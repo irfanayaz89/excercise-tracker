@@ -1,14 +1,15 @@
 /// <reference types="jest" />
 /**
- * Earning time from finished sets (plan §4): rates per exercise, flagged reps
- * worth less, the daily cap, and the sets that must never earn.
+ * Earning time from finished sets: each set's work in push-up equivalents, then the ladder. Once
+ * the daily limit is used, an hour costs 10 push-ups, the next 20, then 40 and 80: the same work
+ * whether it's done in one set or several, up to the day's most, and never for a demo.
  */
 import type { SessionSummary } from '@/engine/session';
 import { freshDay } from '../decide';
-import { earnFromSet, setPe, setWorth } from '../earn';
+import { earnFromSet, ladderFor, setPe, stepPrice, todayLadder } from '../earn';
 import { london, rules, T } from './helpers';
 
-/** Base minutes for a set: its push-up equivalents, rounded down (before milestones and bonuses). */
+/** A set's work in whole push-up equivalents. */
 const minutesFor = (...a: Parameters<typeof setPe>) => Math.floor(setPe(...a) + 1e-9);
 
 const NOW = T(london, '2026-11-18 12:00');
@@ -41,8 +42,8 @@ const hold = (exercise: SessionSummary['exercise'], goodMs: number): SessionSumm
 });
 const r = rules();
 
-describe('minutes per set', () => {
-  it('push-ups: 1 min per clean rep, ½ per flagged rep (rounded down)', () => {
+describe('work per set, in push-up equivalents', () => {
+  it('push-ups: 1 per clean rep, ½ per flagged rep', () => {
     expect(minutesFor(r, reps('pushup', 20, 20))).toBe(20);
     expect(minutesFor(r, reps('pushup', 20, 15))).toBe(17);
     expect(minutesFor(r, reps('pushup', 3, 0))).toBe(1);
@@ -55,14 +56,14 @@ describe('minutes per set', () => {
     expect(minutesFor(r, reps('crunch', 10, 6))).toBe(3);
   });
 
-  it('planks and side planks: 1 min per 6 s in good form (a 60 s plank ≈ 10 push-ups)', () => {
+  it('planks and side planks: 1 per 6 s in good form (a 60 s plank ≈ 10 push-ups)', () => {
     expect(minutesFor(r, hold('plank', 60_000))).toBe(10);
     expect(minutesFor(r, hold('plank', 5_999))).toBe(0);
     expect(minutesFor(r, hold('plank', 6_000))).toBe(1);
     expect(minutesFor(r, hold('sidePlank', 45_000))).toBe(7);
   });
 
-  it('a plank seen head-on earns half: the camera cannot see the hips sag', () => {
+  it('a plank seen head-on counts half: the camera cannot see the hips sag', () => {
     expect(minutesFor(r, { ...hold('plank', 60_000), view: 'front' })).toBe(5);
     expect(minutesFor(r, { ...hold('plank', 60_000), view: 'side' })).toBe(10);
   });
@@ -71,72 +72,77 @@ describe('minutes per set', () => {
     expect(minutesFor(r, { ...base, totalReps: 5, cleanReps: 5 })).toBe(5);
   });
 
-  it('nothing done earns nothing', () => {
+  it('nothing done is no work', () => {
     expect(minutesFor(r, reps('pushup', 0, 0))).toBe(0);
     expect(minutesFor(r, hold('plank', 0))).toBe(0);
   });
 });
 
-describe('set tiers: 1 min per push-up equivalent plus milestones', () => {
-  const w = (summary: SessionSummary, earnedToday = 0, extra: { firstOfDay?: boolean; cameBack?: boolean } = {}) =>
-    setWorth(r, summary, { earnedToday, ...extra });
-
-  it('10 push-ups earn 15 min and 20 earn 30', () => {
-    expect(w(reps('pushup', 10, 10))).toMatchObject({ minutes: 15, bonus: 5, halfRate: false });
-    expect(w(reps('pushup', 20, 20)).minutes).toBe(30);
-    expect(w(reps('pushup', 9, 9)).minutes).toBe(9);
+describe('the ladder: each hour takes twice the work of the one before', () => {
+  it('an hour costs 10, then 20, 40 and 80 push-up equivalents', () => {
+    expect([0, 1, 2, 3].map((n) => stepPrice(r, n))).toEqual([10, 20, 40, 80]);
   });
 
-  it('other exercises reach the same milestones in push-up equivalents', () => {
-    expect(w(reps('pullup', 4, 4)).minutes).toBe(15); // 10 PE
-    expect(w(reps('pullup', 8, 8)).minutes).toBe(30); // 20 PE
-    expect(w(reps('crunch', 25, 25)).minutes).toBe(15);
-    expect(w(hold('plank', 60_000)).minutes).toBe(15);
-    expect(w(hold('plank', 120_000)).minutes).toBe(30);
+  it('a day’s work climbs the steps, and what is left counts towards the next', () => {
+    expect(ladderFor(r, 0)).toEqual({ steps: 0, donePe: 0, pricePe: 10, full: false });
+    expect(ladderFor(r, 9)).toEqual({ steps: 0, donePe: 9, pricePe: 10, full: false });
+    expect(ladderFor(r, 10)).toEqual({ steps: 1, donePe: 0, pricePe: 20, full: false });
+    expect(ladderFor(r, 25)).toEqual({ steps: 1, donePe: 15, pricePe: 20, full: false });
+    expect(ladderFor(r, 30)).toEqual({ steps: 2, donePe: 0, pricePe: 40, full: false });
+    expect(ladderFor(r, 70)).toEqual({ steps: 3, donePe: 0, pricePe: 80, full: false });
   });
 
-  it('a set is paid for at most 40 push-up equivalents (milestones still count)', () => {
-    const roomy = rules({ earning: { ...r.earning, fullRateMin: 120, dailyCapMin: 120 } });
-    expect(setWorth(roomy, reps('pushup', 50, 50), { earnedToday: 0 }).minutes).toBe(50);
-    expect(setWorth(roomy, reps('pushup', 80, 80), { earnedToday: 0 }).minutes).toBe(50);
+  it('the day’s most (4 h by default) ends the ladder: 150 push-ups in all', () => {
+    expect(ladderFor(r, 149)).toMatchObject({ steps: 3, full: false });
+    expect(ladderFor(r, 150)).toEqual({ steps: 4, donePe: 0, pricePe: 0, full: true });
+    expect(ladderFor(r, 1000)).toMatchObject({ steps: 4, full: true });
   });
 
-  it('splitting a set gains nothing: 2 × 10 pays the same as 1 × 20, and 4 × 5 less', () => {
-    const two = w(reps('pushup', 10, 10)).minutes + w(reps('pushup', 10, 10), 15).minutes;
-    expect(two).toBe(w(reps('pushup', 20, 20)).minutes);
-    const four = [0, 5, 10, 15].reduce((n, earned) => n + w(reps('pushup', 5, 5), earned).minutes, 0);
-    expect(four).toBeLessThan(two);
+  it('a lower most stops the ladder sooner', () => {
+    const two = rules({ earning: { ...r.earning, dailyCapMin: 120 } });
+    expect(ladderFor(two, 30)).toMatchObject({ steps: 2, full: true });
   });
 
-  it('the first real set of the day earns +3, and coming back after a break +5 more', () => {
-    expect(w(reps('pushup', 10, 10), 0, { firstOfDay: true }).minutes).toBe(18);
-    expect(w(reps('pushup', 10, 10), 0, { firstOfDay: true, cameBack: true }).minutes).toBe(23);
-    // A token set of 3 earns no day bonus.
-    expect(w(reps('pushup', 3, 3), 0, { firstOfDay: true, cameBack: true }).minutes).toBe(3);
-  });
-
-  it('past the full-rate minutes, the rest of a set earns half', () => {
-    // 25 earned, full rate to 30: 5 at full rate, then (30 − 5) / 2 = 12.
-    expect(w(reps('pushup', 20, 20), 25)).toMatchObject({ minutes: 17, halfRate: true });
+  it('a harder plan starts higher: Committed (half the rate) needs 20 push-ups for the first hour', () => {
+    const half = rules({ earning: { ...r.earning, rates: { ...r.earning.rates, pushup: { perCleanRep: 0.5, perFlaggedRep: 0.25 } } } });
+    expect(ladderFor(half, setPe(half, reps('pushup', 19, 19)))).toMatchObject({ steps: 0 });
+    expect(ladderFor(half, setPe(half, reps('pushup', 20, 20)))).toMatchObject({ steps: 1 });
   });
 });
 
 describe('crediting a set', () => {
   const input = (summary: SessionSummary, sessionId = 's1', demo = false) => ({ summary, sessionId, demo });
 
-  it('adds the minutes to today and records where they came from', () => {
+  it('the first 10 push-ups open an hour, and the grant records the work', () => {
     const res = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 10, 10)), NOW);
-    // 10 + milestone 5 + first set of the day 3.
-    expect(res).toMatchObject({ minutes: 18, bonus: 8, halfRate: false, reason: 'earned', capped: false });
-    expect(res.log.earnedMin).toBe(18);
-    expect(res.log.grants).toEqual([{ id: `s1:${NOW}`, at: NOW, minutes: 18, exercise: 'pushup', sessionId: 's1', real: true }]);
-    // The second set of the day has no first-set bonus.
-    expect(earnFromSet(london, r, res.log, input(reps('pushup', 5, 5), 's2'), NOW).minutes).toBe(5);
+    expect(res).toMatchObject({ minutes: 60, reason: 'earned', capped: false });
+    expect(res.ladder).toEqual({ steps: 1, donePe: 0, pricePe: 20, full: false });
+    expect(res.log.earnedMin).toBe(60);
+    expect(res.log.grants).toEqual([{ id: `s1:${NOW}`, at: NOW, minutes: 60, exercise: 'pushup', sessionId: 's1', pe: 10 }]);
   });
 
-  it('coming back after a break earns the welcome-back bonus once', () => {
-    const res = earnFromSet(london, r, freshDay(london, NOW), { ...input(reps('pushup', 10, 10)), cameBack: true }, NOW);
-    expect(res.minutes).toBe(23);
+  it('the next hour takes 20: a smaller set is progress that carries over to the next set', () => {
+    const first = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 10, 10), 'a'), NOW);
+    const part = earnFromSet(london, r, first.log, input(reps('pushup', 12, 12), 'b'), NOW);
+    expect(part).toMatchObject({ minutes: 0, reason: 'progress' });
+    expect(part.ladder).toEqual({ steps: 1, donePe: 12, pricePe: 20, full: false });
+    expect(todayLadder(r, part.log)).toEqual(part.ladder);
+    const rest = earnFromSet(london, r, part.log, input(reps('pushup', 8, 8), 'c'), NOW);
+    expect(rest).toMatchObject({ minutes: 60, reason: 'earned' });
+    expect(rest.log.earnedMin).toBe(120);
+    expect(rest.ladder.pricePe).toBe(40);
+  });
+
+  it('one big set climbs several steps at once, the same as small ones', () => {
+    const big = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 70, 70)), NOW);
+    expect(big).toMatchObject({ minutes: 180, reason: 'earned' });
+    expect(big.ladder).toEqual({ steps: 3, donePe: 0, pricePe: 80, full: false });
+  });
+
+  it('other exercises climb in push-up equivalents: 25 crunches or a 60 s plank open the first hour', () => {
+    expect(earnFromSet(london, r, freshDay(london, NOW), input(reps('crunch', 25, 25)), NOW).minutes).toBe(60);
+    expect(earnFromSet(london, r, freshDay(london, NOW), input(hold('plank', 60_000)), NOW).minutes).toBe(60);
+    expect(earnFromSet(london, r, freshDay(london, NOW), input(reps('pullup', 4, 4)), NOW).minutes).toBe(60);
   });
 
   it('demo sets never earn', () => {
@@ -151,27 +157,30 @@ describe('crediting a set', () => {
     expect(earnFromSet(london, r, first.log, input(reps('pushup', 10, 10)), NOW + 1000)).toMatchObject({ minutes: 0, reason: 'duplicate' });
   });
 
-  it('stops at the daily most (60 by default), and says so', () => {
-    let log = freshDay(london, NOW);
-    // 40 PE cap + 10 milestones + 3 first set = 53: 30 at full rate, 23 / 2 = 11.
-    const first = earnFromSet(london, r, log, input(reps('pushup', 100, 100), 'a'), NOW);
-    expect(first).toMatchObject({ minutes: 41, halfRate: true, capped: false });
-    log = first.log;
-    const second = earnFromSet(london, r, log, input(reps('pushup', 50, 50), 'b'), NOW);
-    expect(second).toMatchObject({ minutes: 19, capped: true, reason: 'earned' });
-    expect(second.log.earnedMin).toBe(60);
-    expect(earnFromSet(london, r, second.log, input(reps('pushup', 5, 5), 'c'), NOW)).toMatchObject({
+  it('stops at the day’s most, and says so', () => {
+    const all = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 200, 200), 'a'), NOW);
+    expect(all).toMatchObject({ minutes: 240, capped: true, reason: 'earned' });
+    expect(all.ladder.full).toBe(true);
+    expect(earnFromSet(london, r, all.log, input(reps('pushup', 5, 5), 'b'), NOW)).toMatchObject({
       minutes: 0,
       reason: 'cap-reached',
       capped: true,
     });
   });
 
-  it('the cap is per day: tomorrow starts again', () => {
+  it('the ladder is per day: tomorrow starts at 10 again', () => {
     let log = freshDay(london, NOW);
-    log = earnFromSet(london, r, log, input(reps('pushup', 200, 200), 'a'), NOW).log;
+    log = earnFromSet(london, r, log, input(reps('pushup', 30, 30), 'a'), NOW).log;
     const tomorrow = T(london, '2026-11-19 08:00');
-    expect(earnFromSet(london, r, log, input(reps('pushup', 10, 10), 'b'), tomorrow)).toMatchObject({ minutes: 18, reason: 'earned' });
+    const next = earnFromSet(london, r, log, input(reps('pushup', 10, 10), 'b'), tomorrow);
+    expect(next).toMatchObject({ minutes: 60, reason: 'earned' });
+    expect(next.ladder.pricePe).toBe(20);
+  });
+
+  it('a day earned before the ladder never pays twice for the same time', () => {
+    // An older grant: 45 minutes with no work recorded.
+    const old = { ...freshDay(london, NOW), earnedMin: 45, grants: [{ id: 'x', at: NOW, minutes: 45, exercise: 'pushup' as const, sessionId: 'x' }] };
+    expect(earnFromSet(london, r, old, input(reps('pushup', 10, 10)), NOW).minutes).toBe(15);
   });
 
   it('earning switched off: nothing is credited', () => {
@@ -182,10 +191,12 @@ describe('crediting a set', () => {
     });
   });
 
-  it('a set that ended on the real-person check earns only the reps it kept', () => {
+  it('a set that ended on the real-person check counts only the reps it kept', () => {
     // The engine already took back the reps counted from the screen video.
     const kept = { ...reps('pushup', 4, 4), realityFlags: 1 };
-    expect(earnFromSet(london, r, freshDay(london, NOW), input(kept), NOW).minutes).toBe(4);
+    const res = earnFromSet(london, r, freshDay(london, NOW), input(kept), NOW);
+    expect(res).toMatchObject({ minutes: 0, reason: 'progress' });
+    expect(res.ladder.donePe).toBe(4);
   });
 
   it('a set with nothing in it earns nothing', () => {

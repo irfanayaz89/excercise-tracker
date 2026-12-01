@@ -32,7 +32,7 @@ import { planWorkoutKcalPerDay } from '@/fitness/goal';
 import { rotationCopy } from '@/session/copy';
 import { DEFAULT_RULES } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
-import { formatMin, tierText } from '@/screentime/summary';
+import { formatMin, ladderText, workText } from '@/screentime/summary';
 import { applyTier, FEELS, hoursBackPerWeek, TIER_PLANS, TIERS, wakingDaysPerYear, type Feel } from '@/screentime/tiers';
 import {
   aimFor,
@@ -430,8 +430,8 @@ function BodyStep({ p, set, next }: StepProps) {
   );
 }
 
-/** What one push-up pays at a tier, in words: "10 push-ups: 15 min · 20 push-ups: 30 min". */
-const tierEarnText = (rules: ReturnType<typeof applyTier>) => tierText(rules.earning.rates.pushup, rules.earning.milestoneMin, 'push-ups');
+/** The extra hours at a tier, in words: "1st hour: 10 push-ups · 2nd hour: 20 push-ups · 3rd hour: 40 push-ups". */
+const tierEarnText = (rules: ReturnType<typeof applyTier>) => ladderText(rules);
 
 function TierStep({ p, set, next }: StepProps) {
   const rules = applyTier(DEFAULT_RULES, p.tier, p.feel);
@@ -454,7 +454,7 @@ function TierStep({ p, set, next }: StepProps) {
         {(
           [
             ['Free each day', formatMin(rules.dailyLimitMin ?? 0)],
-            ['Each set earns', tierEarnText(rules)],
+            ['After that', tierEarnText(rules)],
             ['Lock times', locks],
             [
               'Strictness',
@@ -882,8 +882,8 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
   } else if (p.aim === 'less-screen') {
     head = (
       <>
-        <Label>Earn your screen time</Label>
-        <Strong size={type.callout}>{tierEarnText(st)}</Strong>
+        <Label>Earn more screen time</Label>
+        <Strong size={type.callout}>{`An hour for ${workText(st.earning.rates.pushup, st.earning.firstStepPe, 'push-ups')}, then twice the work for each hour after`}</Strong>
       </>
     );
     rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, crunches and planks'], burn];
@@ -914,7 +914,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
         <Glass style={styles.cardGap}>
           <Label>Your screen time</Label>
           <PlanRow k="Free each day" v={formatMin(st.dailyLimitMin ?? 0)} />
-          <PlanRow k="Each set earns" v={tierEarnText(st)} />
+          <PlanRow k="After that" v={tierEarnText(st)} />
           <PlanRow k="Earn up to" v={`${formatMin(st.earning.dailyCapMin)} a day`} />
           <PlanRow k="Lock times" v={st.lockTimes.map((l) => l.name).join(' and ')} />
           <PlanRow k="How tough" v={tierPlan.title} />

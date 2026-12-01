@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 /** How tough the plan is (picked in the intro): what each tier sets, and what a set earns under it. */
 import type { SessionSummary } from '@/engine/session';
-import { setWorth } from '../earn';
+import { ladderFor, setPe } from '../earn';
 import { DEFAULT_RULES, DEFAULT_RATES } from '../rules';
 import { budgetDots, dayBudget, formatShort } from '../summary';
 import { applyTier, hoursBackPerWeek, tierLocks, wakingDaysPerYear } from '../tiers';
@@ -24,8 +24,11 @@ const pushups = (clean: number): SessionSummary => ({
   pauses: 0,
 });
 
-const minutes = (tier: Parameters<typeof applyTier>[1], reps: number) =>
-  setWorth(applyTier(DEFAULT_RULES, tier, []), pushups(reps), { earnedToday: 0 }).minutes;
+/** Extra hours a number of push-ups opens on a fresh day, under a tier. */
+const hours = (tier: Parameters<typeof applyTier>[1], reps: number) => {
+  const r = applyTier(DEFAULT_RULES, tier, []);
+  return ladderFor(r, setPe(r, pushups(reps))).steps;
+};
 
 describe('tiers', () => {
   test('each tier sets the free time, the strictness and the lock times', () => {
@@ -50,13 +53,10 @@ describe('tiers', () => {
     expect(applyTier(DEFAULT_RULES, 'gentle', []).earning.rates.crunch.perCleanRep).toBeCloseTo(0.6);
   });
 
-  test('Committed needs twice the push-ups for the same minutes', () => {
-    expect(minutes('steady', 10)).toBe(15);
-    expect(minutes('committed', 20)).toBe(15);
-    expect(minutes('steady', 20)).toBe(30);
-    expect(minutes('committed', 40)).toBe(30);
-    // Ten push-ups under Committed reach no milestone yet: 5 minutes.
-    expect(minutes('committed', 10)).toBe(5);
+  test('the first extra hour takes 7 push-ups (Gentle), 10 (Steady) or 20 (Committed), doubling after', () => {
+    expect([hours('gentle', 6), hours('gentle', 7)]).toEqual([0, 1]);
+    expect([hours('steady', 9), hours('steady', 10), hours('steady', 30)]).toEqual([0, 1, 2]);
+    expect([hours('committed', 19), hours('committed', 20), hours('committed', 60)]).toEqual([0, 1, 2]);
   });
 
   test('"hard to start work" adds a Work lock at any tier, once', () => {

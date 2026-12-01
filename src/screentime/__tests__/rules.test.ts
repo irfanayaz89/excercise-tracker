@@ -67,12 +67,17 @@ describe('loading rules', () => {
     expect(r.strictUntil).toBeNull();
   });
 
-  it('a daily earning most from an older build (up to 240) is clamped to 120, and half rate never starts above it', () => {
-    const r = normalizeRules({ earning: { dailyCapMin: 240, fullRateMin: 60 } });
-    expect(r.earning.dailyCapMin).toBe(120);
-    expect(r.earning.fullRateMin).toBe(60);
-    expect(normalizeRules({ earning: { dailyCapMin: 60, fullRateMin: 100 } }).earning.fullRateMin).toBe(60);
-    expect(normalizeRules({ earning: { dailyCapMin: 30 } }).earning.fullRateMin).toBe(30);
+  it('earning saved before the ladder starts on the ladder (10 push-ups, 4 h most)', () => {
+    const r = normalizeRules({ earning: { dailyCapMin: 60, fullRateMin: 30, milestoneMin: 5 } });
+    expect(r.earning).toMatchObject({ dailyCapMin: 240, firstStepPe: 10, stepMin: 60 });
+  });
+
+  it('the day’s most is kept in whole hours, between 1 h and 4 h', () => {
+    expect(normalizeRules({ earning: { firstStepPe: 10, dailyCapMin: 120 } }).earning.dailyCapMin).toBe(120);
+    expect(normalizeRules({ earning: { firstStepPe: 10, dailyCapMin: 100 } }).earning.dailyCapMin).toBe(120);
+    expect(normalizeRules({ earning: { firstStepPe: 10, dailyCapMin: 30 } }).earning.dailyCapMin).toBe(240);
+    expect(normalizeRules({ earning: { firstStepPe: 10, dailyCapMin: 999 } }).earning.dailyCapMin).toBe(240);
+    expect(normalizeRules({ earning: { firstStepPe: 0 } }).earning.firstStepPe).toBe(10);
   });
 
   it('caps lock times and apps at the platform limits', () => {
@@ -152,7 +157,8 @@ describe('tightening or loosening?', () => {
       'a higher earning rate',
       { ...base, earning: { ...base.earning, rates: { ...base.earning.rates, pushup: { perCleanRep: 2, perFlaggedRep: 1 } } } },
     ],
-    ['a higher earning cap', { ...base, earning: { ...base.earning, dailyCapMin: 180 } }],
+    ['a cheaper first hour', { ...base, earning: { ...base.earning, firstStepPe: 5 } }],
+    ['a higher earning cap', { ...base, earning: { ...base.earning, dailyCapMin: base.earning.dailyCapMin + 60 } }],
     ['a mixed change (lower limit but shorter lock)', { ...withLock((l) => ({ ...l, end: '06:00' })), dailyLimitMin: 30 }],
   ])('%s loosens', (_n, next) => expect(loosens(base, next as RulesCore)).toBe(true));
 

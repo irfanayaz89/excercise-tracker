@@ -2,6 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
+import { workText } from '@/screentime/summary';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
@@ -26,7 +27,7 @@ import { Button, Label } from '@/ui/primitives';
 import { SkeletonOverlay } from '@/ui/SkeletonOverlay';
 import { Atmosphere } from '@/ui/palette';
 import { move as color, radius, space } from '@/ui/theme';
-import { isExercise, isTimed, viewFor } from '@/engine/exercises';
+import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 
 /** Something worth saving: a counted rep, or a second of plank in good form. */
 function hasWork(s: SessionSnapshot): boolean {
@@ -216,11 +217,15 @@ function LiveSession({
       // A demo set is synthetic: show its summary but keep it out of your history.
       const id = demo ? null : saveSession(summary, wallStart);
       // Only a saved, real set earns screen time (and only once: the id is its key).
-      let earned: { minutes: number; capped: boolean; bonus?: number; halfRate?: boolean } | null = null;
+      let earned: { minutes: number; capped: boolean; next?: string | null } | null = null;
       try {
         const res = id ? creditSet(summary, id, demo) : null;
-        if (res && (res.minutes > 0 || res.reason === 'cap-reached'))
-          earned = { minutes: res.minutes, capped: res.capped, bonus: res.bonus, halfRate: res.halfRate };
+        if (res && (res.reason === 'earned' || res.reason === 'progress' || res.reason === 'cap-reached')) {
+          const ex = summary.exercise ?? 'pushup';
+          const rate = getScreenTime().rules.earning.rates[ex];
+          const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
+          earned = { minutes: res.minutes, capped: res.capped, next };
+        }
       } catch {
         // Screen time must never get in the way of saving a set.
       }

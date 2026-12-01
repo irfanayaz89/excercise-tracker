@@ -1,8 +1,7 @@
 import { Platform, StyleSheet, View } from 'react-native';
 import { EXERCISES } from '@/engine/exercises';
 import { Glass } from '@/features/today/Surfaces';
-import { MILESTONES_PE } from '@/screentime/rules';
-import { tierText } from '@/screentime/summary';
+import { workText } from '@/screentime/summary';
 import type { ScreenTimeRules } from '@/screentime/types';
 import { Body, Display, Strong } from '@/ui/primitives';
 import { space, type } from '@/ui/theme';
@@ -10,12 +9,12 @@ import { space, type } from '@/ui/theme';
 /** The three things setup asks for, in the order it asks: what it blocks, when, and how you earn. */
 export function FocusSteps({ rules }: { rules: ScreenTimeRules }) {
   const e = rules.earning;
-  // "10 push-ups earn 15 min", from the same rates the Earn screen shows ("10 push-ups: 15 min").
-  const first = tierText(e.rates.pushup, e.milestoneMin, EXERCISES.pushup.unit, MILESTONES_PE).split(' · ')[0].replace(': ', ' earn ');
+  // "10 push-ups", from the same rates the Earn screen uses.
+  const first = workText(e.rates.pushup, e.firstStepPe, EXERCISES.pushup.unit);
   const steps: [string, string][] = [
     ['Pick your apps', 'Social, video, games: the ones that pull you in. Calls, Maps and Messages can stay open.'],
     ['Set your limits', 'A daily allowance for those apps, and lock times such as bedtime.'],
-    ['Move to unlock', `When they lock, a set opens them again: ${first}. Earned time ends at midnight.`],
+    ['Move to unlock', `When they lock, ${first} open them for another hour. Each hour after takes twice the work. Earned time ends at midnight.`],
   ];
   return (
     <Glass style={styles.card}>

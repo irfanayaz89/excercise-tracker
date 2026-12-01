@@ -281,9 +281,15 @@ Time features). Full design: [docs/SCREEN_TIME_PLAN.md](docs/SCREEN_TIME_PLAN.md
   The blocked apps stay closed during the set (or for the chosen time); earned time doesn't
   open them, and every focus has an end the phone knows about, so nobody stays locked out.
   In Strict, leaving the set early doesn't end it.
-- **Earning**: every finished, verified set adds minutes for today (1 min per clean push-up,
-  ½ per crunch, 2 min per 10 s of plank in good form; flagged reps earn half; demo sets
-  never earn), up to a daily cap. The summary shows "+18 min screen time".
+- **Earning**: once the daily limit is used, exercise opens an hour at a time, and each hour
+  takes twice the work of the one before: 10 push-ups, then 20, 40 and 80 (25 crunches, 4
+  pull-ups or a 60 s plank count the same as 10 push-ups). Work carries over from set to set
+  until midnight; flagged reps count half and demo sets never count. Up to 4 h a day.
+  Gentle starts at 7 push-ups and Committed at 20. The summary shows "+1 h".
+- **Adapt to my patterns** (on by default): once a day, the last two weeks move the price of
+  the first extra hour by a step: up after 3+ heavy days or late nights, down after calm days,
+  and to 5 push-ups after a week inside the free time. Each change says why, and the Focus tab
+  suggests (never makes) changes like a Morning lock. See `docs/ADAPTIVE_STRICTNESS.md`.
 - **Strictness**: Nudge (changes apply now, "1 more minute" three times a day), Standard
   (making things easier waits until midnight, one 10-minute emergency unlock a day),
   Strict (for 1–30 days: no unlocks, apps can't come off the list, easing waits 24 h; end

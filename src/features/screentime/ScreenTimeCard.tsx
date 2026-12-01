@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EXERCISES } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
-import { useScreenTimeTick } from '@/screentime/store';
-import { dayBudget, formatClock, formatMin, formatShort, nextLock } from '@/screentime/summary';
+import { currentLadder, useScreenTimeTick } from '@/screentime/store';
+import { dayBudget, formatClock, formatMin, formatShort, nextLock, workText } from '@/screentime/summary';
 import { deviceZone } from '@/screentime/time';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Strong } from '@/ui/primitives';
@@ -109,17 +109,14 @@ export function EarnBar({ exercise, guard }: { exercise: Exercise; guard: Guard 
   const c = usePalette();
   const e = st.rules.earning;
   const rate = e.rates[exercise];
-  const capLeft = Math.max(0, e.dailyCapMin - st.today.earnedMin);
+  const ladder = currentLadder(st);
   const focus = st.decision.blocked && st.decision.reason === 'focus';
-  const earning = st.meta.setUp && e.enabled && capLeft > 0 && !focus;
+  const earning = st.meta.setUp && e.enabled && !ladder.full && !focus;
   // In a lock that earned time can't open (Work, Sleep), what's earned waits for it to end.
   const waits = st.decision.blocked && st.decision.reason === 'lock' && !st.decision.canEarn;
-  // The first milestone (10 push-up equivalents) and its bonus: "+15 min for 10 push-ups".
-  const timed = rate.per10s !== undefined;
-  const amount = timed
-    ? `a ${Math.ceil((10 / (rate.per10s ?? 1)) * 10)} s ${EXERCISES[exercise].label.toLowerCase()}`
-    : `${Math.ceil(10 / (rate.perCleanRep ?? 1))} ${EXERCISES[exercise].unit}`;
-  const minutes = Math.min(capLeft, 10 + e.milestoneMin);
+  // The next step of the ladder, less what's already done today: "+1 h for 20 push-ups".
+  const amount = workText(rate, Math.max(0, ladder.pricePe - ladder.donePe), EXERCISES[exercise].unit);
+  const minutes = e.stepMin;
   const open = guard(() => router.push({ pathname: '/exercise/[id]', params: { id: exercise } }));
   return (
     <Pressable
@@ -131,7 +128,7 @@ export function EarnBar({ exercise, guard }: { exercise: Exercise; guard: Guard 
       style={({ pressed }) => [styles.bar, { backgroundColor: c.vial }, pressed && { opacity: 0.88 }]}
     >
       <Text style={[styles.barBig, { color: c.vialInk }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
-        {earning ? `+${minutes} min` : EXERCISES[exercise].label}
+        {earning ? `+${formatMin(minutes)}` : EXERCISES[exercise].label}
       </Text>
       <Text style={[styles.barSmall, { color: c.vialInk }]} maxFontSizeMultiplier={1.6}>
         {earning

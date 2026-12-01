@@ -24,6 +24,7 @@ import { TrueLine } from '@/ui/TrueLine';
 import { color, space, type, font } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { EXERCISES, isTimed } from '@/engine/exercises';
+import { formatMin } from '@/screentime/summary';
 
 /**
  * What the set turned into: "+30 min" large in the accent with a dot per minute, the bonuses and
@@ -34,7 +35,7 @@ function EarnedNote({
   earned,
   focus,
 }: {
-  earned: { minutes: number; capped: boolean; bonus?: number; halfRate?: boolean } | null;
+  earned: { minutes: number; capped: boolean; next?: string | null } | null;
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 }) {
   const got = earned !== null && earned.minutes > 0;
@@ -53,8 +54,10 @@ function EarnedNote({
   if (earned)
     notes.push(
       got
-        ? `Added to today's screen time${earned.bonus ? `, ${earned.bonus} min of it bonuses` : ''}.${earned.capped ? ' That reaches today’s earning limit.' : earned.halfRate ? ' Half rate after your first half hour today.' : ''}`
-        : 'Today’s earning limit is reached: this set earned no screen time.',
+        ? `Added to today's screen time.${earned.capped ? ' That reaches today’s earning limit.' : earned.next ? ` The next hour takes ${earned.next}.` : ''}`
+        : earned.capped || !earned.next
+          ? 'Today’s earning limit is reached: this set earned no screen time.'
+          : `Next hour: ${earned.next} to go. This set’s work carries over until midnight.`,
     );
   if (focus?.continuesUntil)
     notes.push(`Focus continues until ${new Date(focus.continuesUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
@@ -68,7 +71,7 @@ function EarnedNote({
           {/* The moment reps become time: the line is plucked straight, the minutes arrive, one dot each. */}
           <TrueLine pluck={pluck} thickness={3} />
           <Animated.Text entering={riseIn(250)} style={styles.earnedBig} maxFontSizeMultiplier={1.2}>
-            {`+${earned!.minutes} min`}
+            {`+${formatMin(earned!.minutes)}`}
           </Animated.Text>
           <View style={styles.minutes}>
             {Array.from({ length: Math.min(earned!.minutes, 60) }, (_, i) => (

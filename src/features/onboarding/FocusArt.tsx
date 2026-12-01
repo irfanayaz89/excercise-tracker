@@ -22,7 +22,7 @@ const BADGES = [0, 4, 8];
 
 /**
  * The intro's picture, in three beats: a phone busy with apps and badges; the apps go quiet under
- * a lock; a push-up beside it earns "+15 min", which floats into the phone. Plays once; with
+ * a lock; a push-up beside it earns "+1 h", which floats into the phone. Plays once; with
  * reduced motion it shows the end state.
  */
 export function FocusArt() {
@@ -65,7 +65,7 @@ export function FocusArt() {
         style={styles.stage}
         accessible
         accessibilityRole="image"
-        accessibilityLabel="Your distracting apps stay locked; a set of push-ups earns 15 minutes back."
+        accessibilityLabel="Your distracting apps stay locked; a set of push-ups earns an hour back."
       >
         <View style={[styles.phone, { borderColor: c.chalk }]}>
           <View style={[styles.notch, { backgroundColor: c.line }]} />
@@ -84,7 +84,7 @@ export function FocusArt() {
         <View style={styles.side}>
           <Animated.View style={[styles.pill, { backgroundColor: c.vial }, pillStyle]}>
             <Text style={[styles.pillText, { color: c.vialInk }]} maxFontSizeMultiplier={1.2}>
-              +15 min
+              +1 h
             </Text>
           </Animated.View>
           <Animated.View style={[styles.figure, { backgroundColor: c.glass, borderColor: c.line }, figureStyle]}>
