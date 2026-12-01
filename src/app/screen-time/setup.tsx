@@ -1,3 +1,4 @@
+import { goToFocus } from '@/ui/goToFocus';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -121,7 +122,7 @@ export default function ScreenTimeSetup() {
         markSetUp(pickedBlocked);
         // From the intro, the first set comes next: earning the first minutes is the point.
         if (then) router.replace({ pathname: '/exercise/[id]', params: { id: then } });
-        else router.replace('/screen-time');
+        else goToFocus();
       }, 0),
     );
   };

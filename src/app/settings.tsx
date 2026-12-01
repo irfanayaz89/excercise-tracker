@@ -1,3 +1,4 @@
+import { goToFocus } from '@/ui/goToFocus';
 import { router, useFocusEffect } from 'expo-router';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
 import type { File } from 'expo-file-system';
@@ -99,7 +100,7 @@ export default function SettingsScreen() {
             label="Screen time"
             hint="Block apps during lock times and after a daily limit; earn time back with exercise."
             value={screenTime.meta.setUp ? 'On' : 'Off'}
-            onPress={() => router.push(screenTime.meta.setUp ? '/screen-time' : '/screen-time/setup')}
+            onPress={() => (screenTime.meta.setUp ? goToFocus() : router.push('/screen-time/setup'))}
           />
         </Section>
       ) : null}

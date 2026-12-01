@@ -1,3 +1,4 @@
+import { goToFocus } from '@/ui/goToFocus';
 import { router } from 'expo-router';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
@@ -103,7 +104,7 @@ export default function EarnScreen() {
       <Body tone="muted" size={type.caption}>
         Only counted reps and time in good form count. Flagged reps count half. Demo sets count for nothing.
       </Body>
-      {off && <Button variant="ghost" label="Screen time settings" onPress={() => router.replace('/screen-time')} />}
+      {off && <Button variant="ghost" label="Screen time settings" onPress={goToFocus} />}
     </GlowScroll>
   );
 }
