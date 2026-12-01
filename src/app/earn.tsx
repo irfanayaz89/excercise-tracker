@@ -37,12 +37,15 @@ export default function EarnScreen() {
   const off = !st.meta.setUp || !e.enabled;
 
   return (
-    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
-      <View style={styles.header}>
-        <Label tone="vial">Earn time</Label>
-        <BackPill label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      </View>
-
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.header}>
+          <Label tone="vial">Earn time</Label>
+          <BackPill label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      }
+    >
       <View style={{ gap: space.sm }}>
         <Display size={type.pageHero}>{off ? 'Earning is off' : ladder.full ? 'Done for today' : 'Move to unlock'}</Display>
         <Body tone="muted">
@@ -66,7 +69,10 @@ export default function EarnScreen() {
 
       <View style={styles.stats}>
         <Stat label="Earned left" value={formatMin(st.decision.earnedLeftMin)} />
-        <Stat label={ladder.full ? 'Earned today' : `Next ${hour}`} value={ladder.full ? formatMin(st.today.earnedMin) : workText(e.rates.pushup, left, 'push-ups')} />
+        <Stat
+          label={ladder.full ? 'Earned today' : `Next ${hour}`}
+          value={ladder.full ? formatMin(st.today.earnedMin) : workText(e.rates.pushup, left, 'push-ups')}
+        />
       </View>
 
       <View style={{ gap: space.md }}>

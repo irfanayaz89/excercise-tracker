@@ -1,5 +1,6 @@
-import { TAB_BAR_ROOM, TOP_GAP } from '@/ui/StepChrome';
-import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { TAB_BAR_ROOM } from '@/ui/StepChrome';
+import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Reveal, ScrollYProvider } from '@/ui/Reveal';
 import { Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
 import { Stagger } from '@/ui/Stagger';
@@ -7,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EXERCISE_IDS, EXERCISES, isTimed } from '@/engine/exercises';
 import { AreaChart, RingChart, ringColors } from '@/features/today/Charts';
-import { CARD_RADIUS, FeatureCard, Glass, Glow, TopScrim } from '@/features/today/Surfaces';
+import { CARD_RADIUS, FeatureCard, FixedHeader, Glass, Glow, useHeaderSpace } from '@/features/today/Surfaces';
 import { focusMinutes, greeting, setShares, weekReps, weekUsage } from '@/features/today/todayStats';
 import { DotBudget } from '@/features/screentime/DotBudget';
 import { ScreenTimeHero } from '@/features/screentime/ScreenTimeCard';
@@ -17,7 +18,16 @@ import { formatDuration } from '@/session/copy';
 import { useScreenTimeTick, currentLadder } from '@/screentime/store';
 import { dayBudget, formatClock, formatMin, nextLock, workText } from '@/screentime/summary';
 import { deviceZone } from '@/screentime/time';
-import { activeDays, countSessions, dailyTotals, listSessions, listSessionsSince, type SessionRow } from '@/storage/history';
+import {
+  activeDays,
+  countSessions,
+  dailyTotals,
+  listSessions,
+  listSessionsSince,
+  sameRows,
+  sameNumbers,
+  type SessionRow,
+} from '@/storage/history';
 import { useProfile } from '@/storage/profile';
 import { GOAL_TARGETS, useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
@@ -69,10 +79,10 @@ export default function Today() {
   });
 
   const reload = useCallback(() => {
-    setRows(listSessions(10));
+    setRows((p) => sameRows(p, listSessions(10)));
     setTotalSets(countSessions());
-    setWeekRows(listSessionsSince(startOfDay(6)));
-    setDays(activeDays());
+    setWeekRows((p) => sameRows(p, listSessionsSince(startOfDay(6))));
+    setDays((p) => sameNumbers(p, activeDays()));
   }, []);
   useFocusEffect(reload);
   // Coming back to the app the next morning doesn't refocus the screen: "Today" must still move on.
@@ -127,6 +137,16 @@ export default function Today() {
   const points = useMemo(() => (showScreen ? weekUsage(st.days, st.now) : weekReps(week)), [showScreen, st.days, st.now, week]);
   const weekTotal = points.reduce((s, p) => s + p.value, 0);
 
+  // The wordmark row stays pinned while the page scrolls under it.
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, setRaised] = useState(false);
+  useAnimatedReaction(
+    () => scrollY.value > 2,
+    (now, was) => {
+      if (now !== was) scheduleOnRN(setRaised, now);
+    },
+  );
+
   if (settings.experience === null) return <Redirect href="/welcome" />;
 
   const now = new Date();
@@ -145,33 +165,13 @@ export default function Today() {
             style={{ flex: 1 }}
             onScroll={onScroll}
             scrollEventThrottle={16}
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+            contentInsetAdjustmentBehavior="never"
+            scrollIndicatorInsets={{ top: room }}
+            contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
           >
             <Glow />
             <Stagger>
-              <View style={styles.header}>
-                <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Trueline">
-                  <View style={[styles.markLine, { backgroundColor: c.vial }]} />
-                  <Text style={[styles.wordmarkText, { color: c.chalk }]} maxFontSizeMultiplier={1.2}>
-                    TRUELINE
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Settings"
-                  onPress={guard(() => router.push('/settings'))}
-                  style={[styles.round, { backgroundColor: c.chalk }]}
-                >
-                  <View style={styles.dots}>
-                    {[0, 1, 2, 3].map((i) => (
-                      <View key={i} style={[styles.dot, { backgroundColor: c.ground }]} />
-                    ))}
-                  </View>
-                </Pressable>
-              </View>
-
-              <View style={{ gap: 2, marginTop: space.md }}>
+              <View style={{ gap: 2 }}>
                 <Body tone="muted" size={type.note}>
                   {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}
                 </Body>
@@ -426,7 +426,28 @@ export default function Today() {
           </Animated.ScrollView>
         </TabScrollMarker>
       </ScrollYProvider>
-      <TopScrim />
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        <View style={styles.header}>
+          <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Trueline">
+            <View style={[styles.markLine, { backgroundColor: c.vial }]} />
+            <Text style={[styles.wordmarkText, { color: c.chalk }]} maxFontSizeMultiplier={1.2}>
+              TRUELINE
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={guard(() => router.push('/settings'))}
+            style={[styles.round, { backgroundColor: c.chalk }]}
+          >
+            <View style={styles.dots}>
+              {[0, 1, 2, 3].map((i) => (
+                <View key={i} style={[styles.dot, { backgroundColor: c.ground }]} />
+              ))}
+            </View>
+          </Pressable>
+        </View>
+      </FixedHeader>
     </View>
   );
 }

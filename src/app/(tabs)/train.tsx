@@ -1,4 +1,4 @@
-import { TAB_BAR_ROOM, TOP_GAP } from '@/ui/StepChrome';
+import { TAB_BAR_ROOM } from '@/ui/StepChrome';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { Stagger } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +12,7 @@ import { ProjectionCard } from '@/features/energy/Projection';
 import { dayMonth, kcal, weight, WHY_LABELS } from '@/fitness/format';
 import { goalProgress, planWorkoutKcalPerDay, setsKcal } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
-import { dailyTotals, firstSessionAt, listSessions, listSessionsSince, type SessionRow } from '@/storage/history';
+import { dailyTotals, firstSessionAt, listSessions, listSessionsSince, sameRows, type SessionRow } from '@/storage/history';
 import { bodyOf, LIMITS, useProfile, withWeighIn, type Profile } from '@/storage/profile';
 import { useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
@@ -20,7 +20,17 @@ import { NumberField } from '@/ui/NumberField';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Strong } from '@/ui/primitives';
 import { color, font, radius, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
-import { CARD_RADIUS, FeatureCard, Glass, Glow, MenuButton, TopScrim, onFeaturePalette } from '@/features/today/Surfaces';
+import {
+  CARD_RADIUS,
+  FeatureCard,
+  FixedHeader,
+  Glass,
+  Glow,
+  MenuButton,
+  onFeaturePalette,
+  useHeaderSpace,
+  useRaised,
+} from '@/features/today/Surfaces';
 import { Atmosphere, usePalette } from '@/ui/palette';
 import { AccentFill } from '@/ui/AccentFill';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
@@ -49,6 +59,8 @@ const behindTo = (planned: number, fromToday: number) =>
 export default function Train() {
   const c = usePalette();
   const guard = useTapGuard();
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
   const [settings] = useSettings();
   const [profile, setProfile] = useProfile();
   const [rows, setRows] = useState<SessionRow[]>([]);
@@ -61,13 +73,15 @@ export default function Train() {
   const fx = profile?.repGoal?.exercise ?? 'pushup';
 
   const reload = useCallback(() => {
-    setRows(listSessions());
+    setRows((p) => sameRows(p, listSessions()));
     // Totals need every set of the last 7 days, not just the latest 60.
-    setWeekRows(listSessionsSince(startOfDay(6)));
-    setRecent(listSessionsSince(startOfDay(13)));
+    setWeekRows((p) => sameRows(p, listSessionsSince(startOfDay(6))));
+    setRecent((p) => sameRows(p, listSessionsSince(startOfDay(13))));
     setFirstFx(firstSessionAt(fx));
     const g = profile?.repGoal;
-    setGoalRows(profile && profile.aim === 'get-stronger' && g ? listSessions(2000, profile.startedAt, g.exercise) : []);
+    setGoalRows((p) =>
+      sameRows(p, profile && profile.aim === 'get-stronger' && g ? listSessions(2000, profile.startedAt, g.exercise) : []),
+    );
   }, [profile, fx]);
   useFocusEffect(reload);
   // Coming back to the app (e.g. the next morning) does not refocus the screen, but "Today" must
@@ -148,24 +162,25 @@ export default function Train() {
       <TabScrollMarker>
         <ScrollView
           style={{ flex: 1 }}
+          scrollEventThrottle={32}
+          onScroll={onRaise}
           keyboardShouldPersistTaps="handled"
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+          contentInsetAdjustmentBehavior="never"
+          scrollIndicatorInsets={{ top: room }}
+          contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
         >
           <Glow />
           <Stagger>
-            <View style={styles.header}>
-              <Display size={type.pageHero} accessibilityRole="header">
-                Train
-              </Display>
-              <MenuButton onPress={guard(() => router.push('/settings'))} />
-            </View>
-
             {profile && progress ? (
               // The goal on a gradient card, its text in white.
               <FeatureCard>
                 <Atmosphere palette={onFeaturePalette(c)}>
-                  <GoalBlock profile={profile} progress={progress} onEdit={editGoal} onWeigh={(kg) => setProfile(withWeighIn(profile, kg))} />
+                  <GoalBlock
+                    profile={profile}
+                    progress={progress}
+                    onEdit={editGoal}
+                    onWeigh={(kg) => setProfile(withWeighIn(profile, kg))}
+                  />
                 </Atmosphere>
               </FeatureCard>
             ) : (
@@ -290,7 +305,14 @@ export default function Train() {
           </Stagger>
         </ScrollView>
       </TabScrollMarker>
-      <TopScrim />
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        <View style={styles.header}>
+          <Display size={type.pageHero} accessibilityRole="header">
+            Train
+          </Display>
+          <MenuButton onPress={guard(() => router.push('/settings'))} />
+        </View>
+      </FixedHeader>
     </View>
   );
 }
@@ -364,10 +386,7 @@ function GoalBlock({
       </View>
       <View style={[styles.track, { backgroundColor: pal.line }]}>
         <View
-          style={[
-            styles.fill,
-            { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: progress.met ? pal.good : pal.vial },
-          ]}
+          style={[styles.fill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: progress.met ? pal.good : pal.vial }]}
         />
       </View>
 
@@ -434,7 +453,15 @@ function GoalBlock({
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 168, borderRadius: CARD_RADIUS, padding: space.lg, justifyContent: 'space-between', overflow: 'hidden' },
+  tile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 168,
+    borderRadius: CARD_RADIUS,
+    padding: space.lg,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.xs },
   bubble: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },

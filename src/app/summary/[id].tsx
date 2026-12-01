@@ -180,11 +180,15 @@ export default function SummaryScreen() {
 
   if (isTimed(s.exercise ?? 'pushup')) {
     return (
-      <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
-        <View style={styles.headRow}>
-          <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
-          <Label style={{ flexShrink: 1 }}>{header}</Label>
-        </View>
+      <GlowScroll
+        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+        header={
+          <View style={styles.headRow}>
+            <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
+            <Label style={{ flexShrink: 1 }}>{header}</Label>
+          </View>
+        }
+      >
         <PlankResult
           hold={s.hold}
           sides={s.exercise === 'sidePlank' ? (s.holdSides ?? {}) : null}
@@ -211,11 +215,15 @@ export default function SummaryScreen() {
   }
 
   return (
-    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
-      <View style={styles.headRow}>
-        <ExerciseGlyph exercise={ex} size={36} />
-        <Label style={{ flexShrink: 1 }}>{header}</Label>
-      </View>
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.headRow}>
+          <ExerciseGlyph exercise={ex} size={36} />
+          <Label style={{ flexShrink: 1 }}>{header}</Label>
+        </View>
+      }
+    >
       {s.totalReps === 0 ? (
         <View style={{ gap: space.md }}>
           <Display size={type.headline}>{`No ${EXERCISES[ex].unit} counted`}</Display>

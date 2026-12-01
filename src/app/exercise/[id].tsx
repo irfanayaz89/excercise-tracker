@@ -21,11 +21,11 @@ import { HOLD_TARGETS, TARGETS, targetFor, useSettings } from '@/storage/setting
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
-import { Glow, TopScrim } from '@/features/today/Surfaces';
+import { FixedHeader, Glow, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill } from '@/ui/StepChrome';
 import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotationCheck';
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
@@ -40,7 +40,8 @@ export default function ExerciseScreen() {
 
 function ExerciseDetail({ exercise }: { exercise: Exercise }) {
   const insets = useSafeAreaInsets();
-  const topPad = useTopPad();
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
   const pal = usePalette();
   const guard = useTapGuard();
   const { width } = useWindowDimensions();
@@ -99,7 +100,13 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
     guard(() => {
       // Landscape only tracks well when the picture turns with the phone: ask first.
       // Pull-ups always run in portrait (the phone stands facing the bar).
-      if (demo || exercise === 'pullup' || settings.orientation !== 'landscape' || !settings.rotationReminder || rotationRecentlyConfirmed()) {
+      if (
+        demo ||
+        exercise === 'pullup' ||
+        settings.orientation !== 'landscape' ||
+        !settings.rotationReminder ||
+        rotationRecentlyConfirmed()
+      ) {
         go(demo);
         return;
       }
@@ -129,13 +136,12 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
       <Glow />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: space.huge }]}
+        scrollEventThrottle={32}
+        onScroll={onRaise}
+        scrollIndicatorInsets={{ top: room }}
+        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: space.huge }]}
       >
         <Stagger gap={space.xxl}>
-          <View style={styles.header}>
-            <BackPill label="‹ Exercises" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-          </View>
-
           <View style={styles.titleRow}>
             <ExerciseGlyph exercise={exercise} size={72} />
             <View style={{ flex: 1, gap: 2 }}>
@@ -232,7 +238,11 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
           </View>
         </Stagger>
       </ScrollView>
-      <TopScrim />
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        <View style={styles.header}>
+          <BackPill label="‹ Exercises" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      </FixedHeader>
       {/* Start is always in reach, not after the whole page (like the guide's footer). */}
       <View style={[styles.footer, { backgroundColor: pal.ground, paddingBottom: insets.bottom + space.md }]}>
         <Button label={`Start ${info.label.toLowerCase()}`} size="lg" onPress={start()} />

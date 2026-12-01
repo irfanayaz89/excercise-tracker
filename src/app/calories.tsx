@@ -20,10 +20,14 @@ export default function CaloriesInfo() {
   const topPad = useTopPad();
   const body = useEnergyBody();
   return (
-    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
-      <View style={styles.header}>
-        <BackPill label="‹ Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      </View>
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.header}>
+          <BackPill label="‹ Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      }
+    >
       <Display size={type.headline}>How calories are worked out</Display>
       <Body tone="muted">
         Trueline counts the energy a set uses above what your body burns anyway at rest. Apple Health and Health Connect call this active

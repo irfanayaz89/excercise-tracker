@@ -38,11 +38,15 @@ function KeyScreenBody() {
     });
 
   return (
-    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
-      <View style={styles.header}>
-        <Display size={type.displayM}>My key</Display>
-        <BackPill label="Done" onPress={() => router.back()} />
-      </View>
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.header}>
+          <Display size={type.displayM}>My key</Display>
+          <BackPill label="Done" onPress={() => router.back()} />
+        </View>
+      }
+    >
       {key && running ? (
         // While a key lock runs the key isn't shown here: it would be a way round keeping it out of reach.
         <View style={{ gap: space.md }}>

@@ -13,11 +13,11 @@ import type { LockTime, ScreenTimeRules, Strictness } from '@/screentime/types';
 import { EXERCISE_IDS } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { AccessArt } from '@/features/screentime/AccessArt';
-import { Glass, Glow, TopScrim } from '@/features/today/Surfaces';
+import { FixedHeader, Glass, Glow, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
-import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { BackPill, ProgressBar } from '@/ui/StepChrome';
 import { UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
 import { space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
@@ -43,7 +43,8 @@ const LIMITS: [number | null, string][] = [
  */
 export default function ScreenTimeSetup() {
   const insets = useSafeAreaInsets();
-  const topPad = useTopPad();
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
   const c = usePalette();
   const guard = useTapGuard();
   const st = getScreenTime();
@@ -141,16 +142,11 @@ export default function ScreenTimeSetup() {
       <Glow />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+        scrollEventThrottle={32}
+        onScroll={onRaise}
+        scrollIndicatorInsets={{ top: room }}
+        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: insets.bottom + space.huge }]}
       >
-        <View style={{ gap: space.sm }}>
-          <View style={styles.header}>
-            <BackPill label={STEPS.indexOf(step) === 0 || reconnect ? 'Close' : '‹ Back'} onPress={back} />
-            {!reconnect && <Label tone="muted">{`${STEPS.indexOf(step) + 1} of ${STEPS.length}`}</Label>}
-          </View>
-          {!reconnect && <ProgressBar value={(STEPS.indexOf(step) + 1) / STEPS.length} />}
-        </View>
-
         {step === 'why' && (
           <Block title="Earn your scroll">
             <Body tone="muted">
@@ -162,11 +158,7 @@ export default function ScreenTimeSetup() {
                 ? "Trueline uses Apple's Screen Time. Apple only tells us tokens for the apps you pick, never their names or what you do in them. Nothing leaves your phone."
                 : 'Trueline needs to see which app is open (usage access) and to show its blocked screen over other apps. Nothing leaves your phone.'}
             </Body>
-            {access === 'unsupported' ? (
-              <Body tone="cue">{UNSUPPORTED_TEXT}</Body>
-            ) : (
-              <Button label="Next" onPress={next} />
-            )}
+            {access === 'unsupported' ? <Body tone="cue">{UNSUPPORTED_TEXT}</Body> : <Button label="Next" onPress={next} />}
           </Block>
         )}
 
@@ -356,7 +348,15 @@ export default function ScreenTimeSetup() {
           </Block>
         )}
       </ScrollView>
-      <TopScrim />
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        <View style={{ gap: space.sm }}>
+          <View style={styles.header}>
+            <BackPill label={STEPS.indexOf(step) === 0 || reconnect ? 'Close' : '‹ Back'} onPress={back} />
+            {!reconnect && <Label tone="muted">{`${STEPS.indexOf(step) + 1} of ${STEPS.length}`}</Label>}
+          </View>
+          {!reconnect && <ProgressBar value={(STEPS.indexOf(step) + 1) / STEPS.length} />}
+        </View>
+      </FixedHeader>
     </View>
   );
 }

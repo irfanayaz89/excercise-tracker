@@ -71,12 +71,14 @@ function CategoryEditorBody() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
       keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.header}>
-        <Display size={type.displayM}>{isNew ? 'New category' : cat.name || 'Category'}</Display>
-        <BackPill label="Cancel" onPress={() => router.back()} />
-      </View>
 
+      header={
+        <View style={styles.header}>
+          <Display size={type.displayM}>{isNew ? 'New category' : cat.name || 'Category'}</Display>
+          <BackPill label="Cancel" onPress={() => router.back()} />
+        </View>
+      }
+    >
       <Section title="Name">
         <TextInput
           value={cat.name}

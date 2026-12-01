@@ -37,12 +37,15 @@ export default function SettingsScreen() {
   );
 
   return (
-    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
-      <View style={styles.header}>
-        <Display size={type.stat}>Settings</Display>
-        <BackPill label="Done" onPress={() => router.back()} />
-      </View>
-
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.header}>
+          <Display size={type.stat}>Settings</Display>
+          <BackPill label="Done" onPress={() => router.back()} />
+        </View>
+      }
+    >
       <Section title="Your set">
         <LinkRow
           label="Your goal and plan"

@@ -1,5 +1,6 @@
-import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
+import { TAB_BAR_ROOM, BackPill } from '@/ui/StepChrome';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
 import { Stagger } from '@/ui/Stagger';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
@@ -58,7 +59,7 @@ import { listSessionsSince } from '@/storage/history';
 import { Body, Button, Chip, Display, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { LinkRow, Section } from '@/ui/rows';
 import { still as color, font, space, type } from '@/ui/theme';
-import { FeatureCard, Glass, Glow, MenuButton, TopScrim, onFeaturePalette } from '@/features/today/Surfaces';
+import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, onFeaturePalette, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { Atmosphere } from '@/ui/palette';
 import { TrueLine } from '@/ui/TrueLine';
 import { useTapGuard } from '@/ui/useTapGuard';
@@ -132,8 +133,7 @@ function ScreenTimeScreenBody() {
   // In development, trueline:///screen-time?preview=intro shows the before-setup intro on a set-up phone.
   if (!st.meta.setUp || (__DEV__ && preview === 'intro')) {
     return (
-      <Page insets={insets}>
-        <Header />
+      <Page insets={insets} header={<Header />}>
         <FocusArt />
         <View style={{ gap: space.sm }}>
           <Display size={type.displayM}>{'Scroll less.\nEarn it back.'}</Display>
@@ -161,9 +161,7 @@ function ScreenTimeScreenBody() {
   const unsupported = st.meta.setUp && st.availability === 'unsupported';
 
   return (
-    <Page insets={insets}>
-      <Header pane={pane} />
-
+    <Page insets={insets} header={<Header pane={pane} />}>
       {pane === 'main' && unsupported && (
         <View style={styles.alert}>
           <Strong tone="fault">This version of Trueline can&apos;t block apps</Strong>
@@ -641,9 +639,8 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
             <View style={{ flex: 1, gap: 2 }}>
               <Strong size={type.note}>Adapt to my patterns</Strong>
               <Body tone="muted" size={type.caption}>
-                Looks at your last two weeks on this phone. Heavy days or late nights make the first extra hour cost more (up to
-                two steps); calm days bring it back down, and a week inside your free time makes it cheaper. Your free time never
-                changes.
+                Looks at your last two weeks on this phone. Heavy days or late nights make the first extra hour cost more (up to two steps);
+                calm days bring it back down, and a week inside your free time makes it cheaper. Your free time never changes.
               </Body>
             </View>
             <Switch
@@ -842,7 +839,9 @@ function ThisWeek({ st, change }: { st: ScreenTimeState; change: (p: Partial<Rul
           <Body size={type.note}>{s.text}</Body>
           <View style={styles.chips}>
             <Chip
-              label={s.kind === 'unlocks' ? 'See lock times' : s.kind === 'lower-limit' ? `Set ${formatMin(s.minutes ?? 0)}` : 'Add Morning lock'}
+              label={
+                s.kind === 'unlocks' ? 'See lock times' : s.kind === 'lower-limit' ? `Set ${formatMin(s.minutes ?? 0)}` : 'Add Morning lock'
+              }
               selected
               onPress={() => act(s)}
             />
@@ -855,9 +854,11 @@ function ThisWeek({ st, change }: { st: ScreenTimeState; change: (p: Partial<Rul
 }
 
 function Header({ pane = 'main' }: { pane?: Pane }) {
-  // The main pane is the Focus tab itself: nothing to leave. A part goes back to it (or, opened
-  // from a link with nothing behind it, replaces itself with it).
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/screen-time'));
+  // The main pane is the Focus tab itself: nothing to leave. A part goes back to it. Only a step
+  // back inside the Focus tab will do: opened from Today (its app-limit lines) or a link, the step
+  // before is another tab, so the part swaps itself for the main pane instead.
+  const below = useNavigationState((s) => s.index > 0);
+  const leave = () => (below ? router.back() : router.replace('/screen-time'));
   return (
     <View style={styles.header}>
       <Display size={type.stat} accessibilityRole="header">
@@ -868,20 +869,28 @@ function Header({ pane = 'main' }: { pane?: Pane }) {
   );
 }
 
-function Page({ insets, children }: { insets: { top: number; bottom: number }; children: React.ReactNode }) {
+/** The Focus page: its title row pinned at the top while the rest scrolls under it. */
+function Page({ children, header }: { insets: { top: number; bottom: number }; children: React.ReactNode; header: React.ReactNode }) {
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>
       <TabScrollMarker>
         <ScrollView
           style={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+          scrollEventThrottle={32}
+          onScroll={onRaise}
+          contentInsetAdjustmentBehavior="never"
+          scrollIndicatorInsets={{ top: room }}
+          contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
         >
           <Glow />
           <Stagger>{children}</Stagger>
         </ScrollView>
       </TabScrollMarker>
-      <TopScrim />
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        {header}
+      </FixedHeader>
     </View>
   );
 }

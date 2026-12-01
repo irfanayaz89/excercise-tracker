@@ -46,8 +46,7 @@ function LockEditorBody() {
   const len = lockLengthMin(lock);
   const set = (patch: Partial<LockTime>) => setLock((l) => ({ ...l, ...patch }));
   /** Back to the blocked apps, everything, or a list of its own: no longer following a category. */
-  const setOwn = (apps: LockTime['apps']) =>
-    setLock(({ catId: _off, ...l }) => ({ ...l, apps }));
+  const setOwn = (apps: LockTime['apps']) => setLock(({ catId: _off, ...l }) => ({ ...l, apps }));
   const categories = getScreenTime().rules.categories;
   const linked = categories.find((c) => c.id === lock.catId);
 
@@ -75,12 +74,14 @@ function LockEditorBody() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
       keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.header}>
-        <Display size={type.displayM}>{isNew ? 'New lock time' : lock.name || 'Lock time'}</Display>
-        <BackPill label="Cancel" onPress={() => router.back()} />
-      </View>
 
+      header={
+        <View style={styles.header}>
+          <Display size={type.displayM}>{isNew ? 'New lock time' : lock.name || 'Lock time'}</Display>
+          <BackPill label="Cancel" onPress={() => router.back()} />
+        </View>
+      }
+    >
       {isNew && (
         <View style={{ gap: space.sm }}>
           <Label>Start from</Label>

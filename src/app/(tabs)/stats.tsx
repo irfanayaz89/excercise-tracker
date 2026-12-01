@@ -4,18 +4,18 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { barsFor, StatBars } from '@/features/stats/StatBars';
 import { change, periodRange, periodStats, type DayStat, type Period, type PeriodStats } from '@/features/stats/stats';
-import { FeatureCard, Glass, Glow, MenuButton, TopScrim } from '@/features/today/Surfaces';
+import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { formatDuration } from '@/session/copy';
 import { useScreenTimeTick } from '@/screentime/store';
 import { formatMin } from '@/screentime/summary';
-import { listSessionsSince, type SessionRow } from '@/storage/history';
+import { listSessionsSince, sameRows, type SessionRow } from '@/storage/history';
 import { useProfile } from '@/storage/profile';
 import { useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
-import { TAB_BAR_ROOM, TOP_GAP } from '@/ui/StepChrome';
+import { TAB_BAR_ROOM } from '@/ui/StepChrome';
 import { font, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { AccentFill } from '@/ui/AccentFill';
@@ -57,6 +57,8 @@ const METRICS: Record<Metric, MetricDef> = {
 export default function StatsScreen() {
   const c = usePalette();
   const guard = useTapGuard();
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
   const st = useScreenTimeTick();
   const [profile] = useProfile();
   const [settings] = useSettings();
@@ -70,15 +72,14 @@ export default function StatsScreen() {
   const before = useMemo(() => periodRange(period, offset + 1, now), [period, offset, now]);
   useFocusEffect(
     useCallback(() => {
-      setNow(Date.now());
-      setRows(listSessionsSince(before.from));
+      // Only a new day moves the periods: the same day keeps `now`, so nothing recomputes.
+      const t = Date.now();
+      setNow((p) => (new Date(p).toDateString() === new Date(t).toDateString() ? p : t));
+      setRows((p) => sameRows(p, listSessionsSince(before.from)));
     }, [before.from]),
   );
 
-  const body = useMemo(
-    () => (profile ? { weightKg: profile.weightKg, heightCm: profile.heightCm, sex: profile.sex } : null),
-    [profile],
-  );
+  const body = useMemo(() => (profile ? { weightKg: profile.weightKg, heightCm: profile.heightCm, sex: profile.sex } : null), [profile]);
   const screenOn = st.meta.setUp && st.availability !== 'unsupported';
   const stats = useMemo(() => periodStats(rows, range, body, st.days, now), [rows, range, body, st.days, now]);
   const last = useMemo(() => periodStats(rows, before, body, st.days, now), [rows, before, body, st.days, now]);
@@ -99,18 +100,14 @@ export default function StatsScreen() {
       <TabScrollMarker>
         <ScrollView
           style={{ flex: 1 }}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+          scrollEventThrottle={32}
+          onScroll={onRaise}
+          contentInsetAdjustmentBehavior="never"
+          scrollIndicatorInsets={{ top: room }}
+          contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
         >
           <Glow />
           <Stagger>
-            <View style={styles.header}>
-              <Display size={type.pageHero} accessibilityRole="header">
-                Stats
-              </Display>
-              <MenuButton onPress={guard(() => router.push('/settings'))} />
-            </View>
-
             {/* Week or month, and which one. */}
             <View style={{ gap: space.md }}>
               <View style={[styles.segment, { backgroundColor: c.glass, borderColor: c.glassLine }]} accessibilityRole="radiogroup">
@@ -130,7 +127,12 @@ export default function StatsScreen() {
                 ))}
               </View>
               <View style={styles.nav}>
-                <Step label="‹" hint={`Previous ${word}`} onPress={() => setOffset((o) => o + 1)} disabled={offset >= (period === 'week' ? 52 : 24)} />
+                <Step
+                  label="‹"
+                  hint={`Previous ${word}`}
+                  onPress={() => setOffset((o) => o + 1)}
+                  disabled={offset >= (period === 'week' ? 52 : 24)}
+                />
                 <Strong size={type.callout} style={{ flex: 1, textAlign: 'center' }} accessibilityLiveRegion="polite">
                   {range.title}
                 </Strong>
@@ -189,7 +191,11 @@ export default function StatsScreen() {
                 <View style={styles.tiles}>
                   <Tile label="Active days" value={`${stats.activeDays}/${stats.daysSoFar}`} note="with a set" />
                   <Tile label="Best run" value={String(stats.bestRun)} note={stats.bestRun === 1 ? 'day in a row' : 'days in a row'} />
-                  <Tile label="Sets" value={String(stats.sets)} note={`${Math.round((stats.sets / Math.max(1, stats.activeDays)) * 10) / 10} a day you trained`} />
+                  <Tile
+                    label="Sets"
+                    value={String(stats.sets)}
+                    note={`${Math.round((stats.sets / Math.max(1, stats.activeDays)) * 10) / 10} a day you trained`}
+                  />
                   {body ? (
                     <Tile label="Calories" value={`≈${stats.kcal}`} note="kcal above resting" />
                   ) : (
@@ -251,7 +257,14 @@ export default function StatsScreen() {
           </Stagger>
         </ScrollView>
       </TabScrollMarker>
-      <TopScrim />
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        <View style={styles.header}>
+          <Display size={type.pageHero} accessibilityRole="header">
+            Stats
+          </Display>
+          <MenuButton onPress={guard(() => router.push('/settings'))} />
+        </View>
+      </FixedHeader>
     </View>
   );
 }
