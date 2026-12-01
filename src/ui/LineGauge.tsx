@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Label } from './primitives';
-import { color, radius } from './theme';
+import { move as color, radius } from './theme';
 
 /** The gauge spans ±1.5 limits; the notches mark the limits themselves. */
 const RANGE = 1.5;
@@ -27,7 +27,7 @@ export function LineGauge({ line, height = 200, warnAt = 0.6 }: { line: number |
     const a = Math.abs(l);
     return {
       top: ((l + RANGE) / (2 * RANGE)) * height - MARK / 2,
-      backgroundColor: a >= 1 ? color.fault : a >= warnAt ? color.cue : color.good,
+      backgroundColor: a >= 1 ? color.fault : a >= warnAt ? color.vial : color.chalk,
     };
   });
   return (

@@ -122,3 +122,56 @@ export function tierText(
   });
   return parts.join(' · ');
 }
+
+/** "1h20", "45m", "2h": the big time-left figure on Home. */
+export function formatShort(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
+}
+
+/** Today's minutes in the blocked apps: the free allowance plus what was earned, and how much of each is used. */
+export interface DayBudget {
+  free: number;
+  earned: number;
+  freeUsed: number;
+  earnedUsed: number;
+  used: number;
+  left: number;
+  total: number;
+}
+
+/** Null without a daily limit (there's no budget to show, only use). */
+export function dayBudget(rules: ScreenTimeRules, log: DayLog): DayBudget | null {
+  if (rules.dailyLimitMin === null) return null;
+  const free = rules.dailyLimitMin;
+  const freeUsed = Math.min(free, Math.max(0, log.usedMin));
+  const earned = Math.max(0, log.earnedMin);
+  const earnedUsed = Math.min(earned, Math.max(0, log.earnedUsedMin));
+  return {
+    free,
+    earned,
+    freeUsed,
+    earnedUsed,
+    used: freeUsed + earnedUsed,
+    left: free - freeUsed + earned - earnedUsed,
+    total: free + earned,
+  };
+}
+
+export type BudgetDot = 'used' | 'free' | 'earned';
+
+/**
+ * The budget as dots, used first, then free minutes left, then earned minutes left: one dot a
+ * minute, or one per 2, 3, 5 or 10 minutes when the day is longer than `max` dots.
+ */
+export function budgetDots(b: DayBudget, max = 120): { per: number; dots: BudgetDot[] } {
+  const per = [1, 2, 3, 5, 10].find((p) => Math.ceil(b.total / p) <= max) ?? Math.ceil(b.total / max);
+  const n = Math.ceil(b.total / per);
+  const used = Math.min(n, Math.round(b.used / per));
+  const earnedLeft = Math.min(n - used, Math.round((b.earned - b.earnedUsed) / per));
+  const free = n - used - earnedLeft;
+  return { per, dots: [...Array(used).fill('used'), ...Array(free).fill('free'), ...Array(earnedLeft).fill('earned')] };
+}

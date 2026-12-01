@@ -3,7 +3,7 @@ import { deviceZone } from '@/screentime/time';
 import { windowsToday } from '@/screentime/summary';
 import type { ScreenTimeRules } from '@/screentime/types';
 import { Mono } from '@/ui/primitives';
-import { color, radius } from '@/ui/theme';
+import { still as color, radius } from '@/ui/theme';
 
 /** Today from midnight to midnight: lock times as blocks, and a tick for now. */
 export function DayTimeline({ rules, now }: { rules: ScreenTimeRules; now: number }) {
@@ -23,7 +23,7 @@ export function DayTimeline({ rules, now }: { rules: ScreenTimeRules; now: numbe
             key={`${w.id}-${i}`}
             style={[
               styles.block,
-              { left: at(w.start), width: `${((w.end - w.start) / span) * 100}%`, backgroundColor: w.earnable ? color.cue : color.fault },
+              { left: at(w.start), width: `${((w.end - w.start) / span) * 100}%`, backgroundColor: w.earnable ? color.vial : color.muted },
             ]}
           />
         ))}
@@ -43,6 +43,7 @@ export function DayTimeline({ rules, now }: { rules: ScreenTimeRules; now: numbe
 const styles = StyleSheet.create({
   track: { height: 14, borderRadius: radius.sm, backgroundColor: color.lineSoft, overflow: 'hidden' },
   block: { position: 'absolute', top: 0, bottom: 0, opacity: 0.85 },
-  now: { position: 'absolute', top: -2, bottom: -2, width: 2, marginLeft: -1, backgroundColor: color.chalk },
+  // Locks are quiet blocks, not alarms; ones earned time can open are in the accent. Now is a chalk line.
+  now: { position: 'absolute', top: -3, bottom: -3, width: 3, marginLeft: -1.5, backgroundColor: color.chalk },
   scale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
 });

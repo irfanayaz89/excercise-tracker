@@ -6,7 +6,7 @@
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#0C1A1D",
     "ios": {
       "bundleIdentifier": "com.exercisetracker.trueline",
@@ -14,7 +14,7 @@
       "supportsTablet": false,
       "requireFullScreen": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your push-ups. Video never leaves your phone.",
+        "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone.",
         "NSMotionUsageDescription": "Trueline uses motion sensors to check your phone is level before a set."
       },
       "privacyManifests": {
@@ -75,7 +75,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Trueline uses the camera to see your body position and count your push-ups. Video never leaves your phone.",
+          "cameraPermission": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

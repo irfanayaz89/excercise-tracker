@@ -1,20 +1,24 @@
 import { File, Paths } from 'expo-file-system';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyText, newKey, useScreenTime } from '@/screentime/store';
-import { Body, Button, Display, Label } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { Body, Button, Display } from '@/ui/primitives';
+import { still as color, radius, space, type } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
 
 /**
  * The QR key: show it, save or print it, or replace it. Keep it somewhere that takes effort to
  * reach (another room, a friend's phone): scanning it is the way out of a key lock.
  */
-export default function KeyScreen() {
+function KeyScreenBody() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const st = useScreenTime();
   const key = st.meta.key;
   const running = st.focus?.kind === 'key' && st.focus.until > st.now;
@@ -34,15 +38,10 @@ export default function KeyScreen() {
     });
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
+    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
       <View style={styles.header}>
         <Display size={type.displayM}>My key</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Done</Label>
-        </Pressable>
+        <BackPill label="Done" onPress={() => router.back()} />
       </View>
       {key && running ? (
         // While a key lock runs the key isn't shown here: it would be a way round keeping it out of reach.
@@ -79,7 +78,7 @@ export default function KeyScreen() {
           {message}
         </Body>
       )}
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -95,3 +94,12 @@ const styles = StyleSheet.create({
   },
   card: { alignSelf: 'center', padding: space.lg, borderRadius: radius.lg, backgroundColor: '#FFFFFF' },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function KeyScreen() {
+  return (
+    <Atmosphere palette={color}>
+      <KeyScreenBody />
+    </Atmosphere>
+  );
+}

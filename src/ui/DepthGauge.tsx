@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Label } from './primitives';
-import { color, radius } from './theme';
+import { move as color, radius } from './theme';
 
 /**
  * Vertical depth meter: empty at lockout, full at the bottom of the rep. The
@@ -26,7 +26,7 @@ export function DepthGauge({
   }, [depth, v]);
   const fill = useAnimatedStyle(() => ({
     height: `${Math.round(v.value * 100)}%`,
-    backgroundColor: v.value >= 0.97 ? color.good : color.vial,
+    backgroundColor: v.value >= 0.97 ? color.chalk : color.vial,
   }));
   return (
     <View style={{ alignItems: 'center', gap: 8 }}>

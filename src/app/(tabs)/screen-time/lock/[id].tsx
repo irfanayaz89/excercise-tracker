@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
 import { describeLock, EMPTY_SELECTION, LOCK_PRESETS, lockProblem, MAX_LOCK_TIMES } from '@/screentime/rules';
 import { getScreenTime } from '@/screentime/store';
@@ -10,7 +11,8 @@ import { formatMin } from '@/screentime/summary';
 import type { LockTime } from '@/screentime/types';
 import { Body, Button, Chip, Display, Label, Mono, Strong } from '@/ui/primitives';
 import { Section } from '@/ui/rows';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { still as color, font, space, type } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { earnableHere } from '@/screentime/decide';
 
@@ -29,8 +31,7 @@ const hhmm = (m: number) => {
 };
 
 /** Add or edit a lock time (plan §2): name, days, start and end, which apps, and whether earned time works during it. */
-export default function LockEditor() {
-  const insets = useSafeAreaInsets();
+function LockEditorBody() {
   const guard = useTapGuard();
   const { id } = useLocalSearchParams<{ id: string }>();
   const existing = getScreenTime().rules.lockTimes.find((l) => l.id === id) ?? null;
@@ -59,16 +60,14 @@ export default function LockEditor() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
+    <GlowScroll
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
         <Display size={type.displayM}>{isNew ? 'New lock time' : lock.name || 'Lock time'}</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Cancel</Label>
-        </Pressable>
+        <BackPill label="Cancel" onPress={() => router.back()} />
       </View>
 
       {isNew && (
@@ -209,7 +208,7 @@ export default function LockEditor() {
           />
         )}
       </View>
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -218,7 +217,7 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
   const step = (d: number) => onChange(hhmm(m + d));
   return (
     <View
-      style={styles.time}
+      style={{ gap: space.sm }}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={`${label} ${value}`}
@@ -226,16 +225,24 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 15 : -15)}
     >
-      <Body size={type.note} style={{ width: 56 }}>
+      <Body size={type.note} tone="muted">
         {label}
       </Body>
-      <StepButton label="−1h" onPress={() => step(-60)} />
-      <StepButton label="−15" onPress={() => step(-15)} />
-      <Display size={type.displayM} style={{ flex: 1, textAlign: 'center', fontFamily: font.displayMed }}>
-        {value}
-      </Display>
-      <StepButton label="+15" onPress={() => step(15)} />
-      <StepButton label="+1h" onPress={() => step(60)} />
+      {/* The time on one line between the buttons; it shrinks rather than wrap on narrow phones. */}
+      <View style={styles.time}>
+        <StepButton label="−1h" onPress={() => step(-60)} />
+        <StepButton label="−15" onPress={() => step(-15)} />
+        <Display
+          size={type.displayM}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{ flex: 1, textAlign: 'center', fontFamily: font.displayMed, fontVariant: ['tabular-nums'] }}
+        >
+          {value}
+        </Display>
+        <StepButton label="+15" onPress={() => step(15)} />
+        <StepButton label="+1h" onPress={() => step(60)} />
+      </View>
     </View>
   );
 }
@@ -246,7 +253,7 @@ function StepButton({ label, onPress }: { label: string; onPress: () => void }) 
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.step, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [styles.step, pressed && { transform: [{ scale: 0.94 }] }]}
     >
       <Mono size={type.small}>{label}</Mono>
     </Pressable>
@@ -264,8 +271,8 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  pad: { padding: space.lg, gap: space.md },
-  input: { padding: space.lg, color: color.chalk, fontFamily: font.body, fontSize: 17 },
+  pad: { paddingVertical: space.lg, gap: space.md },
+  input: { paddingVertical: space.lg, color: color.chalk, fontFamily: font.body, fontSize: 17 },
   days: { flexDirection: 'row', justifyContent: 'space-between' },
   day: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: color.vial, borderColor: color.vial },
@@ -273,9 +280,10 @@ const styles = StyleSheet.create({
   step: {
     paddingHorizontal: space.sm,
     minHeight: 44,
-    minWidth: 44,
-    borderRadius: radius.sm,
-    backgroundColor: color.raised,
+    minWidth: 48,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: color.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -283,9 +291,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
-    padding: space.lg,
+    paddingVertical: space.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.line,
   },
-  note: { padding: space.lg, borderRadius: radius.lg, backgroundColor: color.raised },
+  note: { padding: space.lg, borderRadius: 22, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function LockEditor() {
+  return (
+    <Atmosphere palette={color}>
+      <LockEditorBody />
+    </Atmosphere>
+  );
+}

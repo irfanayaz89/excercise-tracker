@@ -7,7 +7,7 @@ import { setKcal, type ExerciseBody } from '@/fitness/energy';
 import { kcalText } from '@/fitness/format';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Body, Display, Mono, Rule, Strong } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { color, space, type } from '@/ui/theme';
 
 /** A set's headline number: reps, or time in good form. */
 export function rowValue(r: SessionRow): string {
@@ -45,7 +45,7 @@ export function HistoryList({
               onPress={guard(() => router.push({ pathname: '/summary/[id]', params: { id: r.id } }))}
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}
             >
-              <Display size={type.stat} style={{ minWidth: 72 }}>
+              <Display size={type.stat} fit style={{ minWidth: 72, maxWidth: 140 }}>
                 {rowValue(r)}
               </Display>
               <View style={{ flex: 1, gap: 2 }}>
@@ -59,7 +59,7 @@ export function HistoryList({
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 {showExercise && <ExerciseGlyph exercise={r.exercise} active={false} size={32} />}
                 <View style={styles.bar} accessible accessibilityLabel={`${Math.round(share * 100)} percent good form`}>
-                  <View style={{ width: `${share * 100}%`, height: '100%', backgroundColor: color.good }} />
+                  <View style={{ width: `${share * 100}%`, height: '100%', backgroundColor: color.vial, borderRadius: 3 }} />
                 </View>
               </View>
             </Pressable>
@@ -82,7 +82,7 @@ export function formatWhen(ts: number): string {
 }
 
 const styles = StyleSheet.create({
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: color.lineSoft, overflow: 'hidden' },
+  list: { borderRadius: 26, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.lg, paddingVertical: space.md },
-  bar: { width: 56, height: 6, borderRadius: 3, backgroundColor: color.raised, overflow: 'hidden' },
+  bar: { width: 56, height: 6, borderRadius: 3, backgroundColor: color.line, overflow: 'hidden' },
 });

@@ -11,7 +11,7 @@ import { deviceZone } from '@/screentime/time';
 import type { RulesCore } from '@/screentime/types';
 import { Body, Button, Chip, Label, Mono, Strong } from '@/ui/primitives';
 import { LinkRow, Section, ToggleRow } from '@/ui/rows';
-import { color, radius, space, type } from '@/ui/theme';
+import { still as color, radius, space, type } from '@/ui/theme';
 
 type Change = (p: Partial<RulesCore>) => void;
 type Guard = (fn: () => void) => () => void;
@@ -259,7 +259,7 @@ export function FriendPasscodeNote() {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: space.lg, gap: space.md },
+  pad: { paddingVertical: space.lg, gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   warn: { marginHorizontal: space.lg, marginBottom: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: color.cueSoft },
   note: { gap: space.xs, padding: space.md, borderRadius: radius.md, backgroundColor: color.raised },

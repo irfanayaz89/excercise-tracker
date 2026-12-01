@@ -1,9 +1,13 @@
+import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stagger } from '@/ui/Stagger';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import { DayTimeline } from '@/features/screentime/DayTimeline';
+import { FocusArt } from '@/features/onboarding/FocusArt';
+import { FocusPrivacy, FocusSteps, UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
 import {
   AppLimitsSection,
   FriendPasscodeNote,
@@ -45,9 +49,12 @@ import { deviceZone } from '@/screentime/time';
 import type { ChangeResult } from '@/screentime/rules';
 import type { RulesCore, Strictness } from '@/screentime/types';
 import { listSessionsSince } from '@/storage/history';
-import { Body, Button, Chip, Display, Label, LinkText, Mono, Rule, Stat, Strong } from '@/ui/primitives';
+import { Body, Button, Chip, Display, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { LinkRow, Section } from '@/ui/rows';
-import { color, radius, space, type } from '@/ui/theme';
+import { still as color, font, space, type } from '@/ui/theme';
+import { FeatureCard, Glass, Glow, MenuButton, TopScrim, onFeaturePalette } from '@/features/today/Surfaces';
+import { Atmosphere } from '@/ui/palette';
+import { TrueLine } from '@/ui/TrueLine';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 const LIMITS: [number | null, string][] = [
@@ -89,7 +96,7 @@ const TITLES: Record<Pane, string> = {
 const open = (pane: Pane) => router.push({ pathname: '/screen-time', params: { show: pane } });
 
 /** Screen time: today and Earn first; rules, earning, strictness, history and more each one tap away (plan §6). */
-export default function ScreenTimeScreen() {
+function ScreenTimeScreenBody() {
   const insets = useSafeAreaInsets();
   const guard = useTapGuard();
   const st = useScreenTimeTick();
@@ -97,7 +104,7 @@ export default function ScreenTimeScreen() {
   const { rules, decision: d, today, now } = st;
   const mode = effectiveStrictness(rules, now);
   const keyLockOn = st.focus?.kind === 'key' && focusActive(st.focus, now);
-  const { show } = useLocalSearchParams<{ show?: string }>();
+  const { show, preview } = useLocalSearchParams<{ show?: string; preview?: string }>();
   const pane: Pane = PANES.includes(show as Pane) ? (show as Pane) : 'main';
 
   const apply = useCallback((res: ChangeResult) => {
@@ -114,12 +121,26 @@ export default function ScreenTimeScreen() {
   // and the answer to a pick ("Strict mode: apps can't be taken off…") arrives as this one returns.
   useFocusEffect(useCallback(() => () => setMessage(null), []));
 
-  if (!st.meta.setUp) {
+  // In development, trueline:///screen-time?preview=intro shows the before-setup intro on a set-up phone.
+  if (!st.meta.setUp || (__DEV__ && preview === 'intro')) {
     return (
       <Page insets={insets}>
         <Header />
-        <Body tone="muted">Screen time isn&apos;t set up yet.</Body>
-        <Button label="Set up" onPress={guard(() => router.replace('/screen-time/setup'))} />
+        <FocusArt />
+        <View style={{ gap: space.sm }}>
+          <Display size={type.displayM}>{'Scroll less.\nEarn it back.'}</Display>
+          <Body tone="muted">
+            Lock the apps that take more of your day than you&apos;d like. They stay shut at the times you choose and once your daily
+            allowance is used up. A set of push-ups, crunches or a plank opens them again.
+          </Body>
+        </View>
+        <FocusSteps rules={rules} />
+        <FocusPrivacy />
+        {st.availability === 'unsupported' ? (
+          <Body tone="cue">{UNSUPPORTED_TEXT}</Body>
+        ) : (
+          <Button label="Set up screen time" size="lg" onPress={guard(() => router.push('/screen-time/setup'))} />
+        )}
       </Page>
     );
   }
@@ -183,9 +204,8 @@ export default function ScreenTimeScreen() {
       )}
 
       {pane === 'main' && (
-        <View style={{ gap: space.md }}>
-          <Label>Today</Label>
-          <Display size={type.displayM}>
+        <View style={{ gap: space.lg }}>
+          <Display size={type.pageHero}>
             {d.blocked
               ? d.reason === 'focus' && d.focus
                 ? `Workout focus until ${formatClock(deviceZone, d.focus.until, now)}`
@@ -197,9 +217,14 @@ export default function ScreenTimeScreen() {
                 : d.unlockedUntil
                   ? `Unlocked until ${formatClock(deviceZone, d.unlockedUntil, now)}`
                   : limit !== null && d.limitLeftMin !== null
-                    ? `${formatMin(d.limitLeftMin)} left`
+                    ? `${formatMin(d.limitLeftMin + d.earnedLeftMin)} left`
                     : 'Apps are open'}
           </Display>
+          {/* The line: level with the bubble while apps are locked; shakier the more of today's time is used. */}
+          <TrueLine
+            bubble={d.blocked && (d.reason === 'focus' || d.reason === 'lock')}
+            noise={d.blocked ? 0 : limit ? Math.min(1, today.usedMin / Math.max(1, limit + today.earnedMin)) : 0}
+          />
           {d.focus && (
             <View style={styles.note}>
               <Body size={type.note}>
@@ -222,15 +247,38 @@ export default function ScreenTimeScreen() {
               )}
             </View>
           )}
-          <DayTimeline rules={rules} now={now} />
           <View style={styles.stats}>
-            <Stat
-              label="Used"
-              value={limit === null ? formatMin(today.usedMin) : `${formatMin(Math.min(today.usedMin, limit))} / ${formatMin(limit)}`}
-            />
-            <Stat label="Earned today" value={`${formatMin(today.earnedMin)} / ${formatMin(rules.earning.dailyCapMin)}`} />
-            <Stat label="Earned left" value={formatMin(d.earnedLeftMin)} />
+            <Glass style={styles.tile}>
+              <Body tone="muted" size={type.note}>
+                Used
+              </Body>
+              <Display size={type.stat} fit>
+                {formatMin(today.usedMin)}
+              </Display>
+              <Body tone="muted" size={type.caption}>
+                {limit === null ? 'no daily limit' : `of ${formatMin(limit)} free`}
+              </Body>
+            </Glass>
+            <Glass style={styles.tile}>
+              <Body tone="muted" size={type.note}>
+                Earned
+              </Body>
+              <Display size={type.stat} tone="vial" fit>
+                {formatMin(today.earnedMin)}
+              </Display>
+              <Body tone="muted" size={type.caption}>
+                {`${formatMin(d.earnedLeftMin)} left`}
+              </Body>
+            </Glass>
           </View>
+          <FeatureCard>
+            <Atmosphere palette={onFeaturePalette(color)}>
+              <Body size={type.callout} style={{ fontFamily: font.bodySemi }}>
+                Lock times today
+              </Body>
+              <DayTimeline rules={rules} now={now} />
+            </Atmosphere>
+          </FeatureCard>
           {rules.earning.enabled && (
             <Button label="Earn time" onPress={guard(() => router.push('/earn'))} disabled={today.earnedMin >= rules.earning.dailyCapMin} />
           )}
@@ -701,26 +749,32 @@ function HistorySection({ st }: { st: ScreenTimeState }) {
 }
 
 function Header({ pane = 'main' }: { pane?: Pane }) {
-  // Opened from a link there may be nothing to go back to.
-  const leave = () => (router.canGoBack() ? router.back() : router.replace(pane === 'main' ? '/' : '/screen-time'));
+  // The main pane is the Focus tab itself: nothing to leave. A part goes back to it (or, opened
+  // from a link with nothing behind it, replaces itself with it).
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/screen-time'));
   return (
     <View style={styles.header}>
-      <Display size={type.stat}>{TITLES[pane]}</Display>
-      <Pressable accessibilityRole="button" onPress={leave} hitSlop={12}>
-        <Label tone="chalk">{pane === 'main' ? 'Done' : '‹ Screen time'}</Label>
-      </Pressable>
+      <Display size={type.stat} accessibilityRole="header">
+        {pane === 'main' ? 'Focus' : TITLES[pane]}
+      </Display>
+      {pane !== 'main' ? <BackPill label="‹ Focus" onPress={leave} /> : <MenuButton onPress={() => router.push('/settings')} />}
     </View>
   );
 }
 
 function Page({ insets, children }: { insets: { top: number; bottom: number }; children: React.ReactNode }) {
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: color.ground }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+      >
+        <Glow />
+        <Stagger>{children}</Stagger>
+      </ScrollView>
+      <TopScrim />
+    </View>
   );
 }
 
@@ -735,13 +789,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stats: { flexDirection: 'row', gap: space.md },
-  pad: { padding: space.lg, gap: space.md },
+  tile: { flex: 1, gap: 2 },
+  pad: { paddingVertical: space.lg, gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   lockRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
+    gap: space.lg,
+    paddingVertical: space.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.line,
   },
@@ -753,15 +808,24 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     gap: space.md,
   },
-  histRow: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm },
+  histRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space.sm },
   histItems: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xs },
   alert: {
     gap: space.xs,
     padding: space.lg,
-    borderRadius: radius.lg,
+    borderRadius: 22,
     backgroundColor: color.faultSoft,
     borderWidth: 1,
     borderColor: color.fault,
   },
-  note: { gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: color.raised },
+  note: { gap: space.sm, padding: space.lg, borderRadius: 22, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function ScreenTimeScreen() {
+  return (
+    <Atmosphere palette={color}>
+      <ScreenTimeScreenBody />
+    </Atmosphere>
+  );
+}

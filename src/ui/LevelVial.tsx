@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Label, Mono } from './primitives';
-import { color, radius } from './theme';
+import { move as color, radius } from './theme';
 
 const W = 280;
 const H = 44;

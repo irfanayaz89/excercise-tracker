@@ -1,27 +1,31 @@
 import { router, useFocusEffect } from 'expo-router';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
 import type { File } from 'expo-file-system';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deleteRecording, listRecordings, shareRecording } from '@/session/recordings';
 import type { Difficulty } from '@/engine/difficulty';
 import type { PhoneOrientation } from '@/engine/types';
 import { deleteAllSessions } from '@/storage/history';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
 import { useScreenTime } from '@/screentime/store';
-import { color, radius, space, type } from '@/ui/theme';
+import { applyTheme, color, scheme, space, themePref, type, type ThemePref } from '@/ui/theme';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const [s, update] = useSettings();
   const [, setProfile] = useProfile();
   const screenTime = useScreenTime();
   const [recs, setRecs] = useState<File[]>([]);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(themePref);
 
   useFocusEffect(
     useCallback(() => {
@@ -30,28 +34,18 @@ export default function SettingsScreen() {
   );
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
+    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
       <View style={styles.header}>
         <Display size={type.stat}>Settings</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Done</Label>
-        </Pressable>
+        <BackPill label="Done" onPress={() => router.back()} />
       </View>
 
       <Section title="Your set">
-        <Pressable
-          accessibilityRole="button"
+        <LinkRow
+          label="Your goal and plan"
+          hint="Change your aim, body details or goal and see the plan again. Your weigh-ins are kept."
           onPress={() => router.push({ pathname: '/welcome', params: { redo: '1' } })}
-          style={{ paddingVertical: space.sm }}
-        >
-          <Strong>Your goal and plan ›</Strong>
-          <Body tone="muted" size={type.note}>
-            Change your aim, body details or goal and see the plan again. Your weigh-ins are kept.
-          </Body>
-        </Pressable>
+        />
         <ChoiceRow
           label="Daily target"
           hint="Reps count push-ups, pull-ups and crunches; plank time counts both planks. Home shows how far you are."
@@ -107,6 +101,24 @@ export default function SettingsScreen() {
           />
         </Section>
       ) : null}
+
+      <Section title="Look">
+        <ChoiceRow
+          label="Theme"
+          hint={`Now ${scheme === 'light' ? 'light' : 'dark'}. Workouts and focus keep their own look either way.`}
+          value={theme}
+          options={[
+            ['system', 'Match phone'],
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+          ]}
+          onChange={(v) => {
+            setTheme(v as ThemePref);
+            // Restarts the app into the new look (about a second) and comes back here.
+            void applyTheme(v as ThemePref, '/settings');
+          }}
+        />
+      </Section>
 
       <Section title="Camera">
         <ChoiceRow
@@ -275,7 +287,7 @@ export default function SettingsScreen() {
       <Body tone="muted" size={type.caption}>
         Video is processed on this phone and never stored or uploaded.
       </Body>
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -292,6 +304,6 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
     alignItems: 'center',
   },
-  recs: { margin: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line },
+  recs: { margin: space.md, borderRadius: 22, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass },
   recRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.md, paddingVertical: space.sm },
 });

@@ -1,7 +1,7 @@
 import { Canvas, Circle, Group, Path, Skia } from '@shopify/react-native-skia';
 import { StyleSheet } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
-import { color } from './theme';
+import { move as color } from './theme';
 
 /**
  * Data the overlay draws. Written from the JS thread on every pose frame;
@@ -13,7 +13,7 @@ export interface OverlayData {
   frameH: number;
   /** Near-side chain, normalized 0..1, already mirrored to match the preview: shoulder, elbow, wrist, hip, knee, ankle, ear. NaN = unknown. */
   pts: number[];
-  /** 0 = good, 1 = cue (amber), 2 = fault (red), 3 = idle (chalk). */
+  /** 0 = good (chalk), 1 = cue (accent), 2 = fault (red), 3 = idle (muted). */
   bodyState: number;
   visible: boolean;
   /** Head-on: points 7–10 are the other shoulder, elbow, wrist and hip. */
@@ -26,7 +26,8 @@ export interface OverlayData {
 
 export const EMPTY_OVERLAY: OverlayData = { frameW: 1280, frameH: 720, pts: [], bodyState: 3, visible: false };
 
-const STATE_COLORS = [color.good, color.cue, color.fault, color.chalk];
+// Clean is chalk, a cue is the accent, a fault is the warm red (always with words on screen); idle is quiet.
+const STATE_COLORS = [color.chalk, color.vial, color.fault, color.muted];
 
 export type PreviewFit = 'cover' | 'contain';
 
@@ -122,7 +123,11 @@ export function SkeletonOverlay({
   const joints = useDerivedValue(() => {
     const p = Skia.PathBuilder.Make();
     if (data.value.visible) {
-      for (const i of data.value.full ? [0, 1, 2, 7, 8, 9, 3, 10, 4, 11, 5, 12] : data.value.front ? [0, 1, 2, 7, 8, 9] : [0, 1, 2, 3, 4, 5]) {
+      for (const i of data.value.full
+        ? [0, 1, 2, 7, 8, 9, 3, 10, 4, 11, 5, 12]
+        : data.value.front
+          ? [0, 1, 2, 7, 8, 9]
+          : [0, 1, 2, 3, 4, 5]) {
         const q = project(data.value, width, height, i, fit);
         if (q) p.addCircle(q.x, q.y, 7);
       }

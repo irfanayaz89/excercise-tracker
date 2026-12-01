@@ -3,8 +3,9 @@ import type { Kcal } from '@/fitness/energy';
 import { kcal, weight } from '@/fitness/format';
 import { forecastBest, projectWeightChange, projectWorkouts } from '@/fitness/projection';
 import type { Units } from '@/storage/profile';
+import { usePalette } from '@/ui/palette';
 import { Body, Display, Label, Mono } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { space, type } from '@/ui/theme';
 import { CaloriesHow } from './Calories';
 
 /**
@@ -47,8 +48,9 @@ export function ProjectionCard({
     }
     return { d, big: `${kcal(work.total.kcal)} kcal`, sub: `likely ${kcal(work.total.low)}–${kcal(work.total.high)}`, note };
   });
+  const c = usePalette();
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: c.glass, borderColor: c.glassLine }]}>
       <Label>In 30 and 60 days</Label>
       <View style={styles.cols}>
         {cols.map((c) => (
@@ -83,10 +85,8 @@ const styles = StyleSheet.create({
   card: {
     gap: space.md,
     padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    borderRadius: 26,
     borderWidth: 1,
-    borderColor: color.lineSoft,
   },
   cols: { flexDirection: 'row', gap: space.lg },
   col: { flex: 1, gap: 2 },

@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { GlowScroll } from '@/features/today/Surfaces';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
@@ -9,7 +11,7 @@ import { formatMin, rateText, tierText } from '@/screentime/summary';
 import { useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Body, Button, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 const ORDER: Exercise[] = EXERCISE_IDS;
@@ -17,6 +19,7 @@ const ORDER: Exercise[] = EXERCISE_IDS;
 /** "Earn time": opened from a blocked app's screen or the Screen Time screen. Pick an exercise and do a set (plan §6). */
 export default function EarnScreen() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const guard = useTapGuard();
   const st = useScreenTimeTick();
   const [settings, updateSettings] = useSettings();
@@ -26,15 +29,10 @@ export default function EarnScreen() {
   const off = !st.meta.setUp || !e.enabled;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
+    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
       <View style={styles.header}>
         <Label tone="vial">Earn time</Label>
-        <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
-          <Label tone="chalk">Close</Label>
-        </Pressable>
+        <BackPill label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
 
       <View style={{ gap: space.sm }}>
@@ -87,7 +85,7 @@ export default function EarnScreen() {
         Only counted reps and time in good form earn minutes. Flagged reps earn half. Demo sets earn nothing.
       </Body>
       {off && <Button variant="ghost" label="Screen time settings" onPress={() => router.replace('/screen-time')} />}
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -102,14 +100,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stats: { flexDirection: 'row', gap: space.lg },
+  // One ruled row per exercise, like the Train list: not a card each.
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderWidth: 1.5,
-    borderColor: color.lineSoft,
+    paddingVertical: space.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: color.line,
   },
 });

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { DeviceMotion } from 'expo-sensors';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { EXERCISE_IDS } from '@/engine/exercises';
@@ -25,6 +26,8 @@ import {
 } from '@/fitness/energy';
 import { dayMonth, kcal, paceLabel, weight, WHY_LABELS } from '@/fitness/format';
 import { ProjectionCard } from '@/features/energy/Projection';
+import { FocusArt } from '@/features/onboarding/FocusArt';
+import { FeatureCard, Glass, Glow, onFeaturePalette } from '@/features/today/Surfaces';
 import { planWorkoutKcalPerDay } from '@/fitness/goal';
 import { rotationCopy } from '@/session/copy';
 import { DEFAULT_RULES } from '@/screentime/rules';
@@ -50,7 +53,11 @@ import { SAFETY_FLAGS, useSettings, type SafetyFlag } from '@/storage/settings';
 import { NumberField } from '@/ui/NumberField';
 import { Body, Button, Chip, Display, Label, LinkText, Strong } from '@/ui/primitives';
 import { ExerciseGlyph } from '@/ui/Diagrams';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { Atmosphere, usePalette } from '@/ui/palette';
+import { fadeIn, Stagger } from '@/ui/Stagger';
+import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { confirmRotationOff } from '@/session/rotationCheck';
+import { color, font, space, type } from '@/ui/theme';
 
 type StepId = 'hook' | 'phone' | 'body' | 'tier' | 'you' | 'goal' | 'plan' | 'access' | 'rotation';
 /** Steps shown once, on first launch: "Your goal and plan" in Settings goes straight to the body question. */
@@ -74,6 +81,7 @@ const FOCUS: Record<Aim, Exercise[]> = {
  */
 export default function Welcome() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const [settings, updateSettings] = useSettings();
   const [saved, setProfile] = useProfile();
@@ -143,6 +151,7 @@ export default function Welcome() {
     else router.push({ pathname: '/exercise/[id]', params: { id: first } });
   };
 
+  const c = usePalette();
   const questions: StepId[] = steps.filter((s) => !NOT_QUESTIONS.includes(s));
   const qIndex = questions.indexOf(at);
   const content = renderStep(at, {
@@ -159,17 +168,16 @@ export default function Welcome() {
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.ground }}>
-      <View style={[styles.top, { paddingTop: insets.top + space.lg }]}>
+    <View style={{ flex: 1, backgroundColor: c.ground }}>
+      <Glow />
+      <View style={[styles.top, { paddingTop: topPad }]}>
         <View style={styles.header}>
           {index > 0 || redo ? (
-            <Pressable accessibilityRole="button" onPress={back} hitSlop={12}>
-              <Label tone="chalk">‹ Back</Label>
-            </Pressable>
+            <BackPill onPress={back} />
           ) : (
             <View style={styles.wordmark}>
               <View style={styles.markLine} />
-              <Display size={type.wordmark} style={{ letterSpacing: 4 }}>
+              <Display size={16} style={{ fontFamily: font.wide }} maxFontSizeMultiplier={1.2}>
                 TRUELINE
               </Display>
             </View>
@@ -180,13 +188,7 @@ export default function Welcome() {
             </Label>
           )}
         </View>
-        {qIndex >= 0 && (
-          <View style={styles.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {questions.map((s, i) => (
-              <View key={s} style={[styles.dot, i <= qIndex && { backgroundColor: color.vial }]} />
-            ))}
-          </View>
-        )}
+        {qIndex >= 0 && <ProgressBar value={(qIndex + 1) / questions.length} />}
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
@@ -238,31 +240,43 @@ function renderStep(at: StepId, props: StepProps): ReactNode {
 // ─── Steps ──────────────────────────────────────────────────────────────────
 
 function HookStep({ next, skip, canBlock }: StepProps) {
+  const c = usePalette();
+  // Without Screen Time on this phone the story is just the exercises, so they stay.
   return (
-    <>
-      <View style={{ gap: space.md, marginTop: space.xl }}>
-        <Display size={type.pageHero}>Scroll less. Stay focused. Get fit doing it.</Display>
+    <Stagger gap={space.lg}>
+      <View style={{ gap: space.md, marginTop: space.lg }}>
+        <Display size={type.pageHero}>Reduce your screen time. Stay focused.</Display>
         <Body tone="muted">
           {canBlock
-            ? 'Trueline locks the apps that eat your day. Push-ups, crunches and planks earn the time back.'
+            ? 'A different way to cut back: the apps that eat your day stay locked, and push-ups, crunches and planks earn the time back. You get fit while you scroll less.'
             : 'Push-ups, crunches and planks, counted by your camera.'}
         </Body>
       </View>
-      <View style={styles.glyphRow}>
-        {EXERCISE_IDS.map((e) => (
-          <ExerciseGlyph key={e} exercise={e} size={48} />
-        ))}
-      </View>
-      <View style={{ gap: space.md }}>
+      {canBlock ? (
+        <FocusArt />
+      ) : (
+        <View style={styles.glyphRow}>
+          {EXERCISE_IDS.map((e, k) => (
+            <Animated.View
+              key={e}
+              entering={fadeIn(350 + k * 70)}
+              style={[styles.glyphTile, { backgroundColor: c.glass, borderColor: c.glassLine }]}
+            >
+              <ExerciseGlyph exercise={e} size={34} />
+            </Animated.View>
+          ))}
+        </View>
+      )}
+      <Glass style={{ gap: space.md }}>
         {canBlock && <Point text="Tough on purpose: locked apps stay shut until you earn the time." />}
         <Point text="Every rep counted by the camera, so what you earn is real." />
         <Point text="Honest calories, shown as a range. Video never leaves your phone." />
-      </View>
+      </Glass>
       <View style={{ gap: space.md }}>
         <Button label="Let's stay fit" size="lg" onPress={next} />
         <Button label="Skip, just count reps" variant="ghost" onPress={skip} />
       </View>
-    </>
+    </Stagger>
   );
 }
 
@@ -286,12 +300,13 @@ const FEEL_LABEL: Record<Feel, string> = {
 
 /** Phone time and how it leaves you, on one screen: both shape the plan. */
 function PhoneStep({ p, set, next }: StepProps) {
+  const c = usePalette();
   const [picked, setPicked] = useState(p.phoneHours !== null);
   const days = p.phoneHours !== null ? wakingDaysPerYear(p.phoneHours) : null;
   const toggle = (f: Feel) => set({ feel: p.feel.includes(f) ? p.feel.filter((x) => x !== f) : [...p.feel, f] });
   const adds = [p.feel.includes('sleep') && 'a bedtime lock', p.feel.includes('start') && 'a weekday work lock'].filter(Boolean);
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title title="How long is your phone in your hand each day?" detail="A guess is fine." />
       <View style={styles.chips} accessibilityRole="radiogroup">
         {PHONE_HOURS.map(([h, label]) => (
@@ -307,14 +322,17 @@ function PhoneStep({ p, set, next }: StepProps) {
         ))}
       </View>
       {days !== null && (
-        <View
-          style={styles.card}
-          accessible
-          accessibilityLabel={`About ${days} days a year, awake, on your phone. An estimate from your answer.`}
-        >
-          <Big value={`${days} days`} label={`${days} days a year`} />
-          <Body size={type.detail}>a year, awake, on your phone. An estimate from your answer.</Body>
-        </View>
+        <FeatureCard>
+          <Atmosphere palette={onFeaturePalette(c)}>
+            <View accessible accessibilityLabel={`About ${days} days a year, awake, on your phone. An estimate from your answer.`}>
+              {/* The number fades in again each time the answer changes. */}
+              <Animated.View key={days} entering={fadeIn()} style={{ alignSelf: 'flex-start' }}>
+                <Big value={String(days)} unit="days" label={`${days} days a year`} />
+              </Animated.View>
+              <Body size={type.detail}>a year, awake, on your phone. An estimate from your answer.</Body>
+            </View>
+          </Atmosphere>
+        </FeatureCard>
       )}
       <View style={{ gap: space.sm }}>
         <Label>After scrolling, you feel (optional)</Label>
@@ -333,7 +351,7 @@ function PhoneStep({ p, set, next }: StepProps) {
       <Body tone="muted" size={type.caption}>
         In a 2025 study of 467 adults, two weeks with less mobile internet on their phones improved their focus and mood.
       </Body>
-    </>
+    </Stagger>
   );
 }
 
@@ -360,7 +378,7 @@ function BodyStep({ p, set, next }: StepProps) {
       repGoal: t === 'stronger' ? (p.repGoal ?? { exercise: 'pushup', reps: 20 }) : p.repGoal,
     });
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title title="Let's stay fit" detail="Both questions are optional and stay on this phone." />
       <View style={{ gap: space.sm }}>
         <Label>Your body now</Label>
@@ -408,7 +426,7 @@ function BodyStep({ p, set, next }: StepProps) {
           Skip both and your plan is about screen time, with workouts to earn it.
         </Body>
       )}
-    </>
+    </Stagger>
   );
 }
 
@@ -419,7 +437,7 @@ function TierStep({ p, set, next }: StepProps) {
   const rules = applyTier(DEFAULT_RULES, p.tier, p.feel);
   const locks = rules.lockTimes.map((l) => l.name).join(' and ');
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title title="How tough should it be?" detail="You can change this later in Screen time." />
       <View style={{ gap: space.sm }}>
         {TIERS.map((t) => (
@@ -432,7 +450,7 @@ function TierStep({ p, set, next }: StepProps) {
           />
         ))}
       </View>
-      <View style={styles.card}>
+      <Glass style={styles.cardGap}>
         {(
           [
             ['Free each day', formatMin(rules.dailyLimitMin ?? 0)],
@@ -446,12 +464,12 @@ function TierStep({ p, set, next }: StepProps) {
         ).map(([k, v]) => (
           <PlanRow key={k} k={k} v={v} />
         ))}
-      </View>
+      </Glass>
       {p.tier === 'committed' && (
         <Note>Strict lasts 7 days: no unlocks, and apps can’t come off the list. 100 verified push-ups end it early.</Note>
       )}
       <Button label="Continue" size="lg" onPress={next} />
-    </>
+    </Stagger>
   );
 }
 
@@ -484,7 +502,7 @@ function YouStep({ p, set, next, safety, setSafety }: StepProps) {
   // A calorie plan needs sex, height and activity; otherwise weight and age are enough for each set's calories.
   const full = p.aim === 'lose-fat' || p.aim === 'get-stronger';
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title
         title="A bit about you"
         detail={
@@ -589,7 +607,7 @@ function YouStep({ p, set, next, safety, setSafety }: StepProps) {
         <Note>Check with your doctor before you start. Trueline will start you on Easy, and you can stop any time.</Note>
       )}
       <Button label="Continue" size="lg" onPress={next} />
-    </>
+    </Stagger>
   );
 }
 
@@ -637,7 +655,7 @@ function GoalStep(props: StepProps) {
   const { p, set, safety } = props;
   if (p.aim === 'lose-fat' && (p.age < 18 || safety.includes('pregnancy'))) {
     return (
-      <>
+      <Stagger gap={space.lg}>
         <Title
           title="Let's not set a weight-loss goal"
           detail={
@@ -647,7 +665,7 @@ function GoalStep(props: StepProps) {
           }
         />
         <Button label="Stay active instead" size="lg" onPress={() => set({ aim: 'stay-active' })} />
-      </>
+      </Stagger>
     );
   }
   if (p.aim === 'lose-fat') return <WeightGoal {...props} />;
@@ -675,7 +693,7 @@ function WeightGoal({ p, set, next }: StepProps) {
 
   if (tooLight) {
     return (
-      <>
+      <Stagger gap={space.lg}>
         <Title
           title={under ? 'Losing weight isn’t advised for you' : 'You are already at a healthy weight'}
           detail={
@@ -689,14 +707,14 @@ function WeightGoal({ p, set, next }: StepProps) {
           size="lg"
           onPress={() => set({ aim: 'get-stronger', repGoal: p.repGoal ?? { exercise: 'pushup', reps: 20 } })}
         />
-      </>
+      </Stagger>
     );
   }
 
   const plan = weightPlan(bodyOf(p), target, p.pace, undefined, planWorkoutKcalPerDay(p));
   const imperial = p.units === 'imperial';
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title title="Where do you want to get to?" detail={`You weigh ${weight(p.weightKg, p.units)} now.`} />
       {imperial ? (
         <NumberField
@@ -736,14 +754,14 @@ function WeightGoal({ p, set, next }: StepProps) {
       </Body>
       <DaysPicker {...{ p, set }} />
       <Button label="See my plan" size="lg" onPress={next} />
-    </>
+    </Stagger>
   );
 }
 
 function StrengthGoal({ p, set, next }: StepProps) {
   const g = p.repGoal ?? { exercise: 'pushup' as const, reps: 20 };
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title title="Pick your big set" detail="One set, strict form, counted by the camera." />
       <Segmented
         label="Exercise"
@@ -768,13 +786,13 @@ function StrengthGoal({ p, set, next }: StepProps) {
       </Body>
       <DaysPicker {...{ p, set }} />
       <Button label="See my plan" size="lg" onPress={next} />
-    </>
+    </Stagger>
   );
 }
 
 function ActiveGoal({ p, set, next }: StepProps) {
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title
         title="How many days a week?"
         detail={
@@ -785,7 +803,7 @@ function ActiveGoal({ p, set, next }: StepProps) {
       />
       <DaysPicker {...{ p, set }} hideLabel />
       <Button label="See my plan" size="lg" onPress={next} />
-    </>
+    </Stagger>
   );
 }
 
@@ -803,6 +821,7 @@ function DaysPicker({ p, set, hideLabel }: Pick<StepProps, 'p' | 'set'> & { hide
 }
 
 function PlanStep({ p, next, safety, canBlock }: StepProps) {
+  const c = usePalette();
   const st = applyTier(DEFAULT_RULES, p.tier, p.feel);
   const tierPlan = TIER_PLANS[p.tier];
   const b = bodyOf(p);
@@ -855,7 +874,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
     head = (
       <>
         <Label>Your plan gives back</Label>
-        <Big value={`${back} h`} label={`${back} hours a week`} />
+        <Big value={String(back)} unit="h" label={`${back} hours a week`} />
         <Strong size={type.callout}>a week, compared with {p.phoneHours} h a day now</Strong>
       </>
     );
@@ -879,23 +898,27 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
   }
 
   return (
-    <>
-      <View style={{ gap: space.sm }}>{head}</View>
-      <View style={styles.card}>
+    <Stagger gap={space.lg}>
+      <FeatureCard>
+        <Atmosphere palette={onFeaturePalette(c)}>
+          <View style={{ gap: space.sm }}>{head}</View>
+        </Atmosphere>
+      </FeatureCard>
+      <Glass style={styles.cardGap}>
         {rows.map(([k, v]) => (
           <PlanRow key={k} k={k} v={v} />
         ))}
-      </View>
+      </Glass>
       {note && <Body size={type.note}>{note}</Body>}
       {canBlock && (
-        <View style={styles.card}>
+        <Glass style={styles.cardGap}>
           <Label>Your screen time</Label>
           <PlanRow k="Free each day" v={formatMin(st.dailyLimitMin ?? 0)} />
           <PlanRow k="Each set earns" v={tierEarnText(st)} />
           <PlanRow k="Earn up to" v={`${formatMin(st.earning.dailyCapMin)} a day`} />
           <PlanRow k="Lock times" v={st.lockTimes.map((l) => l.name).join(' and ')} />
           <PlanRow k="How tough" v={tierPlan.title} />
-        </View>
+        </Glass>
       )}
       {noDiet && (
         <Note>
@@ -915,7 +938,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
         {lose ? 'Not medical advice. Your weekly weigh-in is the real check.' : 'Not medical advice.'}
       </Body>
       <Button label="Looks good" size="lg" onPress={next} />
-    </>
+    </Stagger>
   );
 }
 
@@ -925,8 +948,9 @@ function AccessStep({ next }: StepProps) {
   const [asked, setAsked] = useState(false);
 
   const ask = async () => {
-    setAsked(true);
     const ok = camera.hasPermission || (await camera.requestPermission());
+    // Only after the answer: "Camera access is off" must not show behind the system prompt.
+    setAsked(true);
     try {
       const m = await DeviceMotion.getPermissionsAsync();
       // Android's motion sensors need no permission (expo-sensors would ask for "physical activity", which isn't needed).
@@ -940,7 +964,7 @@ function AccessStep({ next }: StepProps) {
 
   const deniedCamera = asked && !camera.hasPermission;
   return (
-    <>
+    <Stagger gap={space.lg}>
       <Title title="Trueline needs your camera to see your reps" />
       <View style={{ gap: space.md }}>
         <Point text="It runs on this phone. Nothing is recorded or uploaded." />
@@ -966,22 +990,33 @@ function AccessStep({ next }: StepProps) {
           Motion is off: the level check will ask you to confirm the phone is set instead.
         </Body>
       )}
-    </>
+    </Stagger>
   );
 }
 
 function RotationStep({ next }: StepProps) {
   const c = rotationCopy(Platform.OS);
+  const ios = Platform.OS === 'ios';
   return (
-    <>
-      <Title title={c.title} detail={c.body} />
-      <View style={{ gap: space.md }}>
-        <Point text="Swipe down from the top-right corner of the screen." />
-        <Point text="Find the lock with a circular arrow. If it is highlighted, tap it so it turns off." />
-        <Point text="That's it: the picture now turns with the phone." />
-      </View>
-      <Button label={c.ok.replace(', start', '')} size="lg" onPress={next} />
-    </>
+    <Stagger gap={space.lg}>
+      {/* On iPhone the steps below say how, so the paragraph only says why (its first sentence). */}
+      <Title title={c.title} detail={ios ? c.body.slice(0, c.body.indexOf('. ') + 1) : c.body} />
+      {ios && (
+        <View style={{ gap: space.md }}>
+          <Point text="Swipe down from the top-right corner of the screen." />
+          <Point text="Find the lock with a circular arrow. If it is highlighted, tap it so it turns off." />
+          <Point text="That's it: the picture now turns with the phone." />
+        </View>
+      )}
+      <Button
+        label={c.ok.replace(', start', '')}
+        size="lg"
+        onPress={() => {
+          confirmRotationOff();
+          next();
+        }}
+      />
+    </Stagger>
   );
 }
 
@@ -996,12 +1031,19 @@ function Title({ title, detail }: { title: string; detail?: string }) {
   );
 }
 
-/** A big number on the plan, in the display face. */
-function Big({ value, label }: { value: string; label: string }) {
+/** A big number on a gradient card, in the wide face, with its unit set smaller beside it. */
+function Big({ value, unit, label }: { value: string; unit?: string; label: string }) {
   return (
-    <Display size={type.hero} tone="vial" style={{ fontFamily: font.displayBlack }} accessibilityLabel={label}>
-      {value}
-    </Display>
+    <View style={styles.big} accessible accessibilityLabel={label}>
+      <Display size={type.hero} style={{ fontFamily: font.wide, letterSpacing: -1 }} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Display>
+      {unit && (
+        <Display size={type.headline} style={{ fontFamily: font.wide }}>
+          {unit}
+        </Display>
+      )}
+    </View>
   );
 }
 
@@ -1019,12 +1061,17 @@ function Lane({
   onPress: () => void;
   multi?: boolean;
 }) {
+  const c = usePalette();
   return (
     <Pressable
       accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.option, selected && styles.selected, pressed && { opacity: 0.85 }]}
+      style={({ pressed }) => [
+        styles.option,
+        { backgroundColor: c.glass, borderColor: selected ? c.vialText : c.glassLine },
+        pressed && { transform: [{ scale: 0.98 }] },
+      ]}
     >
       <View style={{ flex: 1, gap: 4 }}>
         <Strong size={type.callout}>{title}</Strong>
@@ -1034,21 +1081,31 @@ function Lane({
           </Body>
         )}
       </View>
-      <View style={[styles.mark, multi && styles.markSquare, selected && styles.markOn]} />
+      <View style={[styles.mark, { borderColor: selected ? c.vialText : c.line }, multi && styles.markSquare]}>
+        {selected && (
+          <Animated.View entering={fadeIn()} style={[styles.markDot, { backgroundColor: c.vialText }, multi && styles.markDotSquare]} />
+        )}
+      </View>
     </Pressable>
   );
 }
 
 /** One plan line: what on the left, the number on the right. */
+/** A plan line: the name on the left, the value on the right. Parts joined by " · " go on their own lines. */
 function PlanRow({ k, v }: { k: string; v: string }) {
+  const lines = v.split(' · ');
   return (
-    <View style={styles.planRow} accessible accessibilityLabel={`${k}: ${v}`}>
-      <Body tone="muted" size={type.detail}>
+    <View style={styles.planRow} accessible accessibilityLabel={`${k}: ${lines.join(', ')}`}>
+      <Body tone="muted" size={type.detail} style={{ flexShrink: 0 }}>
         {k}
       </Body>
-      <Strong size={type.detail} style={{ flexShrink: 1, textAlign: 'right' }}>
-        {v}
-      </Strong>
+      <View style={{ flexShrink: 1, alignItems: 'flex-end' }}>
+        {lines.map((line) => (
+          <Strong key={line} size={type.detail} style={{ textAlign: 'right' }}>
+            {line}
+          </Strong>
+        ))}
+      </View>
     </View>
   );
 }
@@ -1067,6 +1124,7 @@ function Segmented<T extends string>({
   /** One line about the current choice, instead of a description under every option. */
   hint?: string;
 }) {
+  const c = usePalette();
   return (
     <View style={{ gap: space.sm }}>
       <Label>{label}</Label>
@@ -1077,9 +1135,13 @@ function Segmented<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ checked: value === v }}
             onPress={() => onChange(v)}
-            style={[styles.choice, value === v && styles.selected]}
+            style={({ pressed }) => [
+              styles.choice,
+              value === v ? { backgroundColor: c.vial, borderColor: c.vialText } : { backgroundColor: c.glass, borderColor: c.glassLine },
+              pressed && { transform: [{ scale: 0.97 }] },
+            ]}
           >
-            <Strong size={type.detail} style={{ textAlign: 'center' }}>
+            <Strong size={type.detail} style={{ textAlign: 'center', color: value === v ? c.vialInk : c.chalk }}>
               {l}
             </Strong>
           </Pressable>
@@ -1140,7 +1202,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    backgroundColor: color.ground,
     zIndex: 2,
   },
   header: {
@@ -1154,10 +1215,9 @@ const styles = StyleSheet.create({
   },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   markLine: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.vial },
-  progress: { flexDirection: 'row', gap: 4, marginTop: space.xs },
-  dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: color.line },
-  page: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  glyphRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, justifyContent: 'center', paddingVertical: space.xl },
+  page: { paddingHorizontal: space.xl, paddingTop: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  glyphRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center', paddingVertical: space.sm },
+  glyphTile: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   option: {
@@ -1165,15 +1225,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: color.lineSoft,
   },
-  selected: { borderColor: color.vial, backgroundColor: color.raised },
-  mark: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: color.line },
-  markOn: { borderColor: color.vial, backgroundColor: color.vial },
-  markSquare: { borderRadius: 6 },
+  mark: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  markSquare: { borderRadius: 7 },
+  markDot: { width: 12, height: 12, borderRadius: 6 },
+  markDotSquare: { borderRadius: 3 },
   row: { flexDirection: 'row', gap: space.md },
   choice: {
     flex: 1,
@@ -1181,27 +1239,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.surface,
+    borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: color.lineSoft,
   },
-  card: {
-    gap: space.sm,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.lineSoft,
-  },
+  cardGap: { gap: space.sm },
+  big: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   warn: {
     gap: space.sm,
     padding: space.lg,
-    borderRadius: radius.md,
+    borderRadius: 22,
     backgroundColor: color.cueSoft,
     borderWidth: 1,
     borderColor: color.cue,
   },
   tick: { width: 14, height: 4, borderRadius: 2, backgroundColor: color.vial, marginTop: 10 },
-  planRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md, flexWrap: 'wrap' },
+  planRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
 });

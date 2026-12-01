@@ -11,8 +11,14 @@ import { applyTier, FEELS, TIERS, type Feel, type Tier } from '@/screentime/tier
 import type { LockTime, ScreenTimeRules, Strictness } from '@/screentime/types';
 import { EXERCISE_IDS } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
-import { Body, Button, Chip, Display, Label, Mono, Strong } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { AccessArt } from '@/features/screentime/AccessArt';
+import { Glass, Glow, TopScrim } from '@/features/today/Surfaces';
+import { usePalette } from '@/ui/palette';
+import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
+import { Stagger } from '@/ui/Stagger';
+import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
+import { space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 type Step = 'why' | 'access' | 'blocked' | 'allowed' | 'limit' | 'locks' | 'strictness' | 'done';
@@ -36,6 +42,8 @@ const LIMITS: [number | null, string][] = [
  */
 export default function ScreenTimeSetup() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
+  const c = usePalette();
   const guard = useTapGuard();
   const st = getScreenTime();
   const reconnect = st.meta.setUp;
@@ -128,225 +136,238 @@ export default function ScreenTimeSetup() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={back} hitSlop={12}>
-          <Label tone="chalk">{STEPS.indexOf(step) === 0 || reconnect ? 'Close' : 'Back'}</Label>
-        </Pressable>
-        {!reconnect && (
-          <Mono size={type.small} tone="muted">
-            {`${STEPS.indexOf(step) + 1} / ${STEPS.length}`}
-          </Mono>
-        )}
-      </View>
-
-      {step === 'why' && (
-        <Block title="Earn your scroll">
-          <Body tone="muted">
-            Pick the apps that take more of your day than you&apos;d like. Trueline blocks them during lock times and once your daily limit
-            is used up. Do a set (push-ups, crunches or a plank) and you earn minutes to open them again.
-          </Body>
-          <Body tone="muted">
-            {Platform.OS === 'ios'
-              ? "Trueline uses Apple's Screen Time. Apple only tells us tokens for the apps you pick, never their names or what you do in them. Nothing leaves your phone."
-              : 'Trueline needs to see which app is open (usage access) and to show its blocked screen over other apps. Nothing leaves your phone.'}
-          </Body>
-          {access === 'unsupported' ? (
-            <Body tone="cue">
-              {Platform.OS === 'ios'
-                ? 'This build of Trueline was made without Screen Time (it needs iOS 17.4 or later and a build with the Family Controls capability).'
-                : "This phone can't run Trueline's screen time yet."}
-            </Body>
-          ) : (
-            <Button label="Next" onPress={next} />
-          )}
-        </Block>
-      )}
-
-      {step === 'access' && (
-        <Block title={reconnect ? 'Turn access back on' : 'Give access'}>
-          <Body tone="muted">
-            {Platform.OS === 'ios'
-              ? 'iPhone will ask you to allow Screen Time access, using Face ID or your passcode.'
-              : 'Android will open two settings screens: turn on Usage access, then Display over other apps, for Trueline.'}
-          </Body>
-          {access === 'needs-permission' && asked && !busy && (
-            <Body tone="cue" size={type.note}>
-              {Platform.OS === 'android'
-                ? 'One is still off. Tap Allow access again and turn on the next screen too (Usage access and Display over other apps).'
-                : 'Access isn\u2019t on yet. Without it Trueline can\u2019t block anything.'}
-            </Body>
-          )}
-          {access === 'ready' ? (
-            <Strong>Access is on.</Strong>
-          ) : (
-            <Button label={busy ? 'Waiting…' : 'Allow access'} disabled={busy || access === 'unsupported'} onPress={guard(askAccess)} />
-          )}
-          {access === 'ready' && Platform.OS === 'android' && (
-            <>
-              <Body tone="muted" size={type.note}>
-                {batteryOk
-                  ? 'Background running is allowed: battery savers will leave blocking alone.'
-                  : "Some phones stop apps in the background to save battery, which would stop blocking. In the list that opens, find Trueline and choose \u201cDon't optimise\u201d (or \u201cUnrestricted\u201d)."}
-              </Body>
-              {!batteryOk && (
-                <Button variant="ghost" size="sm" label="Open battery settings" onPress={() => ScreenTime?.openSettings?.('battery')} />
-              )}
-            </>
-          )}
-          {access === 'ready' && !reconnect && <Button variant="ghost" label="Next" onPress={next} />}
-          {access === 'ready' && reconnect && <Button label="Done" onPress={() => router.back()} />}
-        </Block>
-      )}
-
-      {step === 'blocked' && (
-        <Block title="Which apps eat your time?">
-          <Body tone="muted">
-            {Platform.OS === 'ios'
-              ? 'Pick apps, whole categories (Social, Games, Entertainment…) or websites (Websites tab). You can change this later.'
-              : 'Pick apps or whole categories (Social, Games, Entertainment…). You can change this later.'}
-          </Body>
-          <Strong>{countLabel(rules.blocked)}</Strong>
-          <Button
-            variant="ghost"
-            label="Pick apps"
-            onPress={guard(async () => {
-              const picked = await pickApps('Blocked apps', rules.blocked);
-              if (!picked) return;
-              const bad = selectionProblem(picked);
-              setPickError(bad);
-              if (bad) return;
-              set({ blocked: picked });
-              setPickedBlocked(true);
-            })}
-          />
-          {pickError && (
-            <Body tone="cue" size={type.note}>
-              {pickError}
-            </Body>
-          )}
-          <Button label="Next" disabled={countLabel(rules.blocked) === 'None picked'} onPress={next} />
-        </Block>
-      )}
-
-      {step === 'allowed' && (
-        <Block title="Always allowed">
-          <Body tone="muted">
-            Apps that should never be blocked, even when their whole category is (Phone, Messages, Maps, your bank…). Optional.
-          </Body>
-          <Strong>{countLabel(rules.allowed)}</Strong>
-          <Button
-            variant="ghost"
-            label="Pick apps"
-            onPress={guard(async () => {
-              const picked = await pickApps('Always allowed', rules.allowed);
-              if (!picked) return;
-              const bad = selectionProblem(picked);
-              setPickError(bad);
-              if (!bad) set({ allowed: picked });
-            })}
-          />
-          {pickError && (
-            <Body tone="cue" size={type.note}>
-              {pickError}
-            </Body>
-          )}
-          <Button label="Next" onPress={next} />
-        </Block>
-      )}
-
-      {step === 'limit' && (
-        <Block title="Daily limit">
-          <Body tone="muted">How long a day can you use those apps outside lock times? After that, only earned time opens them.</Body>
-          <View style={styles.chips}>
-            {LIMITS.map(([v, l]) => (
-              <Chip key={l} label={l} selected={rules.dailyLimitMin === v} onPress={() => set({ dailyLimitMin: v })} />
-            ))}
+    <View style={{ flex: 1, backgroundColor: c.ground }}>
+      <Glow />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      >
+        <View style={{ gap: space.sm }}>
+          <View style={styles.header}>
+            <BackPill label={STEPS.indexOf(step) === 0 || reconnect ? 'Close' : '‹ Back'} onPress={back} />
+            {!reconnect && <Label tone="muted">{`${STEPS.indexOf(step) + 1} of ${STEPS.length}`}</Label>}
           </View>
-          <Button label="Next" onPress={next} />
-        </Block>
-      )}
+          {!reconnect && <ProgressBar value={(STEPS.indexOf(step) + 1) / STEPS.length} />}
+        </View>
 
-      {step === 'locks' && (
-        <Block title="Lock times">
-          <Body tone="muted">Times when the apps don&apos;t open at all. Sleep is on to start with. You can add your own times later.</Body>
-          {LOCK_PRESETS.map((p) => {
-            const on = rules.lockTimes.some((l) => l.name === p.name);
-            return (
+        {step === 'why' && (
+          <Block title="Earn your scroll">
+            <Body tone="muted">
+              Pick the apps that take more of your day than you&apos;d like. Trueline blocks them during lock times and once your daily
+              limit is used up. Do a set (push-ups, crunches or a plank) and you earn minutes to open them again.
+            </Body>
+            <Body tone="muted">
+              {Platform.OS === 'ios'
+                ? "Trueline uses Apple's Screen Time. Apple only tells us tokens for the apps you pick, never their names or what you do in them. Nothing leaves your phone."
+                : 'Trueline needs to see which app is open (usage access) and to show its blocked screen over other apps. Nothing leaves your phone.'}
+            </Body>
+            {access === 'unsupported' ? (
+              <Body tone="cue">{UNSUPPORTED_TEXT}</Body>
+            ) : (
+              <Button label="Next" onPress={next} />
+            )}
+          </Block>
+        )}
+
+        {step === 'access' && (
+          <Block title={reconnect ? 'Turn access back on' : 'Give access'}>
+            <Body tone="muted">
+              {Platform.OS === 'ios'
+                ? 'iPhone will ask you to allow Screen Time access, using Face ID or your passcode. Then it asks to send notifications: tapping Earn time on a blocked app sends one that opens Trueline.'
+                : 'Android will open two settings screens: turn on Usage access, then Display over other apps, for Trueline.'}
+            </Body>
+            <AccessArt ready={access === 'ready'} />
+            {access === 'needs-permission' && asked && !busy && (
+              <Body tone="cue" size={type.note}>
+                {Platform.OS === 'android'
+                  ? 'One is still off. Tap Allow access again and turn on the next screen too (Usage access and Display over other apps).'
+                  : 'Access isn\u2019t on yet. Without it Trueline can\u2019t block anything.'}
+              </Body>
+            )}
+            {access === 'ready' ? (
+              <Strong>Access is on.</Strong>
+            ) : (
+              <Button label={busy ? 'Waiting…' : 'Allow access'} disabled={busy || access === 'unsupported'} onPress={guard(askAccess)} />
+            )}
+            {access === 'ready' && Platform.OS === 'android' && (
+              <>
+                <Body tone="muted" size={type.note}>
+                  {batteryOk
+                    ? 'Background running is allowed: battery savers will leave blocking alone.'
+                    : "Some phones stop apps in the background to save battery, which would stop blocking. In the list that opens, find Trueline and choose \u201cDon't optimise\u201d (or \u201cUnrestricted\u201d)."}
+                </Body>
+                {!batteryOk && (
+                  <Button variant="ghost" size="sm" label="Open battery settings" onPress={() => ScreenTime?.openSettings?.('battery')} />
+                )}
+              </>
+            )}
+            {access === 'ready' && !reconnect && <Button variant="ghost" label="Next" onPress={next} />}
+            {access === 'ready' && reconnect && <Button label="Done" onPress={() => router.back()} />}
+          </Block>
+        )}
+
+        {step === 'blocked' && (
+          <Block title="Which apps eat your time?">
+            <Body tone="muted">
+              {Platform.OS === 'ios'
+                ? 'Pick apps, whole categories (Social, Games, Entertainment…) or websites (Websites tab). You can change this later.'
+                : 'Pick apps or whole categories (Social, Games, Entertainment…). You can change this later.'}
+            </Body>
+            <Strong>{countLabel(rules.blocked)}</Strong>
+            <Button
+              variant="ghost"
+              label="Pick apps"
+              onPress={guard(async () => {
+                const picked = await pickApps('Blocked apps', rules.blocked);
+                if (!picked) return;
+                const bad = selectionProblem(picked);
+                setPickError(bad);
+                if (bad) return;
+                set({ blocked: picked });
+                setPickedBlocked(true);
+              })}
+            />
+            {pickError && (
+              <Body tone="cue" size={type.note}>
+                {pickError}
+              </Body>
+            )}
+            <Button label="Next" disabled={countLabel(rules.blocked) === 'None picked'} onPress={next} />
+          </Block>
+        )}
+
+        {step === 'allowed' && (
+          <Block title="Always allowed">
+            <Body tone="muted">
+              Apps that should never be blocked, even when their whole category is (Phone, Messages, Maps, your bank…). Optional.
+            </Body>
+            <Strong>{countLabel(rules.allowed)}</Strong>
+            <Button
+              variant="ghost"
+              label="Pick apps"
+              onPress={guard(async () => {
+                const picked = await pickApps('Always allowed', rules.allowed);
+                if (!picked) return;
+                const bad = selectionProblem(picked);
+                setPickError(bad);
+                if (!bad) set({ allowed: picked });
+              })}
+            />
+            {pickError && (
+              <Body tone="cue" size={type.note}>
+                {pickError}
+              </Body>
+            )}
+            <Button label="Next" onPress={next} />
+          </Block>
+        )}
+
+        {step === 'limit' && (
+          <Block title="Daily limit">
+            <Body tone="muted">How long a day can you use those apps outside lock times? After that, only earned time opens them.</Body>
+            <View style={styles.chips}>
+              {LIMITS.map(([v, l]) => (
+                <Chip key={l} label={l} selected={rules.dailyLimitMin === v} onPress={() => set({ dailyLimitMin: v })} />
+              ))}
+            </View>
+            <Button label="Next" onPress={next} />
+          </Block>
+        )}
+
+        {step === 'locks' && (
+          <Block title="Lock times">
+            <Body tone="muted">
+              Times when the apps don&apos;t open at all. Sleep is on to start with. You can add your own times later.
+            </Body>
+            {LOCK_PRESETS.map((p) => {
+              const on = rules.lockTimes.some((l) => l.name === p.name);
+              return (
+                <Pressable
+                  key={p.name}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => toggleLock(p)}
+                  style={({ pressed }) => [
+                    styles.option,
+                    { backgroundColor: c.glass, borderColor: on ? c.vialText : c.glassLine },
+                    pressed && { transform: [{ scale: 0.98 }] },
+                  ]}
+                >
+                  <Strong>{p.name}</Strong>
+                  <Body tone="muted" size={type.caption}>
+                    {describeLock({ id: '', ...p })}
+                  </Body>
+                </Pressable>
+              );
+            })}
+            <Button label="Next" onPress={next} />
+          </Block>
+        )}
+
+        {step === 'strictness' && (
+          <Block title="How strict?">
+            {(
+              [
+                ['nudge', 'Nudge', 'Changes apply at once. The blocked screen offers "1 more minute", three times a day.'],
+                ['standard', 'Standard', 'Making things easier waits until midnight. One 10-minute emergency unlock a day.'],
+                [
+                  'strict',
+                  'Strict (7 days)',
+                  "No unlocks, apps can't come off the list, and any easing waits 24 hours. To end it early: 100 verified push-ups.",
+                ],
+              ] as [Strictness, string, string][]
+            ).map(([v, label, hint]) => (
               <Pressable
-                key={p.name}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                onPress={() => toggleLock(p)}
-                style={[styles.option, on && styles.optionOn]}
+                key={v}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: rules.strictness === v }}
+                onPress={() => set({ strictness: v })}
+                style={({ pressed }) => [
+                  styles.option,
+                  { backgroundColor: c.glass, borderColor: rules.strictness === v ? c.vialText : c.glassLine },
+                  pressed && { transform: [{ scale: 0.98 }] },
+                ]}
               >
-                <Strong>{p.name}</Strong>
+                <Strong>{label}</Strong>
                 <Body tone="muted" size={type.caption}>
-                  {describeLock({ id: '', ...p })}
+                  {hint}
                 </Body>
               </Pressable>
-            );
-          })}
-          <Button label="Next" onPress={next} />
-        </Block>
-      )}
+            ))}
+            <Button label="Next" onPress={next} />
+          </Block>
+        )}
 
-      {step === 'strictness' && (
-        <Block title="How strict?">
-          {(
-            [
-              ['nudge', 'Nudge', 'Changes apply at once. The blocked screen offers "1 more minute", three times a day.'],
-              ['standard', 'Standard', 'Making things easier waits until midnight. One 10-minute emergency unlock a day.'],
-              [
-                'strict',
-                'Strict (7 days)',
-                "No unlocks, apps can't come off the list, and any easing waits 24 hours. To end it early: 100 verified push-ups.",
-              ],
-            ] as [Strictness, string, string][]
-          ).map(([v, label, hint]) => (
-            <Pressable
-              key={v}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: rules.strictness === v }}
-              onPress={() => set({ strictness: v })}
-              style={[styles.option, rules.strictness === v && styles.optionOn]}
-            >
-              <Strong>{label}</Strong>
-              <Body tone="muted" size={type.caption}>
-                {hint}
-              </Body>
-            </Pressable>
-          ))}
-          <Button label="Next" onPress={next} />
-        </Block>
-      )}
-
-      {step === 'done' && (
-        <Block title="Ready">
-          <Summary label="Blocked" value={countLabel(rules.blocked)} />
-          <Summary label="Always allowed" value={countLabel(rules.allowed)} />
-          <Summary label="Daily limit" value={rules.dailyLimitMin === null ? 'None' : formatMin(rules.dailyLimitMin)} />
-          <Summary label="Lock times" value={rules.lockTimes.length ? rules.lockTimes.map(describeLock).join('\n') : 'None'} />
-          <Summary
-            label="Earning"
-            value={`Up to ${formatMin(rules.earning.dailyCapMin)} a day · ${tierText(rules.earning.rates.pushup, rules.earning.milestoneMin, 'push-ups')}`}
-          />
-          <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
-          <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
-        </Block>
-      )}
-    </ScrollView>
+        {step === 'done' && (
+          <Block title="Ready">
+            <Glass style={{ gap: space.sm }}>
+              <Summary label="Blocked" value={countLabel(rules.blocked)} />
+              <Summary label="Always allowed" value={countLabel(rules.allowed)} />
+              <Summary label="Daily limit" value={rules.dailyLimitMin === null ? 'None' : formatMin(rules.dailyLimitMin)} />
+              <Summary label="Lock times" value={rules.lockTimes.length ? rules.lockTimes.map(describeLock).join('\n') : 'None'} />
+              <Summary
+                label="Earning"
+                value={[`Up to ${formatMin(rules.earning.dailyCapMin)} a day`, ...tierText(rules.earning.rates.pushup, rules.earning.milestoneMin, 'push-ups').split(' · ')].join('\n')}
+              />
+              <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
+            </Glass>
+            <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
+          </Block>
+        )}
+      </ScrollView>
+      <TopScrim />
+    </View>
   );
 }
 
+/** One step: its title and pieces appear top to bottom. */
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <View style={{ gap: space.lg }}>
-      <Display size={type.headline}>{title}</Display>
-      {children}
+    <View>
+      <Stagger key={title} gap={space.lg}>
+        <Display size={type.headline}>{title}</Display>
+        {children}
+      </Stagger>
     </View>
   );
 }
@@ -354,9 +375,9 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 function Summary({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.summary}>
-      <Mono size={type.small} tone="muted" style={{ width: 110 }}>
+      <Body size={type.note} tone="muted" style={{ width: 110 }}>
         {label}
-      </Mono>
+      </Body>
       <Body size={type.note} style={{ flex: 1 }}>
         {value}
       </Body>
@@ -378,11 +399,8 @@ const styles = StyleSheet.create({
   option: {
     gap: 2,
     padding: space.lg,
-    borderRadius: radius.lg,
+    borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: color.lineSoft,
-    backgroundColor: color.surface,
   },
-  optionOn: { borderColor: color.vial },
   summary: { flexDirection: 'row', gap: space.md, paddingVertical: space.xs },
 });

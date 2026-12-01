@@ -7,14 +7,14 @@ import type { Banner } from '@/session/useSessionController';
 import { DepthGauge } from '@/ui/DepthGauge';
 import { LineGauge } from '@/ui/LineGauge';
 import { Body, Button, Display, Label, Mono } from '@/ui/primitives';
+import { StretchNumber } from '@/ui/StretchNumber';
 import { Tally } from '@/ui/Tally';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { move as color, radius, space, type } from '@/ui/theme';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { useSettings } from '@/storage/settings';
 
 /** The giant rep counter column, readable from across a room. */
 export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot; repMarks: boolean[]; compact: boolean }) {
-  const pop = useSharedValue(1);
   const [{ voice }] = useSettings();
   // With a screen reader on and the voice coach off, each rep is read out once. Android: the count
   // is a live region (below). iPhone has no live regions, so it is announced. Doing both on
@@ -25,10 +25,6 @@ export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot
       if (on) AccessibilityInfo.announceForAccessibility(String(snap.reps));
     });
   }, [snap.reps, voice]);
-  useEffect(() => {
-    if (snap.reps > 0) pop.value = withSequence(withTiming(1.12, { duration: 90 }), withTiming(1, { duration: 220 }));
-  }, [snap.reps, pop]);
-  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const lastClean = snap.lastRep?.clean ?? true;
   const size = compact ? 120 : type.liveCount;
 
@@ -42,18 +38,10 @@ export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot
       accessibilityLiveRegion={!voice ? 'polite' : 'none'}
     >
       <Label>{snap.targetReps ? `Reps · target ${snap.targetReps}` : 'Reps'}</Label>
-      <Animated.View style={popStyle}>
-        <Display
-          size={size}
-          tone={snap.reps > 0 && !lastClean ? 'cue' : 'chalk'}
-          style={{ fontFamily: font.displayBlack }}
-          accessibilityLabel={`${snap.reps} reps`}
-        >
-          {snap.reps}
-        </Display>
-      </Animated.View>
+      {/* Each rep squeezes the number and springs it wide again: the screen moves with you. */}
+      <StretchNumber value={String(snap.reps)} size={size} color={snap.reps > 0 && !lastClean ? color.cue : color.chalk} bump={snap.reps} />
       <View style={styles.subRow}>
-        <Mono tone="good">{`${snap.cleanReps} clean`}</Mono>
+        <Mono tone="chalk2">{`${snap.cleanReps} clean`}</Mono>
         <Mono tone="muted">{formatDuration(snap.elapsedMs)}</Mono>
       </View>
       <Tally reps={repMarks} height={compact ? 22 : 28} maxGroups={compact ? 6 : 8} />
@@ -86,10 +74,13 @@ export function TimerColumn({ snap, compact }: { snap: SessionSnapshot; compact:
       }`}
     >
       <Label>{target ? `${name}${which} · target ${formatDuration(target)}${each}` : `${name}${which}`}</Label>
+      {/* One line whatever the time: the narrower cut of the display face, shrunk if it still won't fit
+          (the landscape side bar is about 230 pt wide; "12:30" in the wide cut needs twice that). */}
       <Display
         size={size}
         tone={tone}
-        style={{ fontFamily: font.displayBlack, fontVariant: ['tabular-nums'] }}
+        fit
+        style={{ fontFamily: 'AnybodyBlack80', fontVariant: ['tabular-nums'] }}
         accessibilityLabel={`${Math.floor(goodMs / 1000)} seconds in good form`}
       >
         {formatDuration(goodMs)}

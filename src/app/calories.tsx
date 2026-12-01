@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { GlowScroll } from '@/features/today/Surfaces';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import { TYPICAL_SET, typicalSetKcal } from '@/fitness/energy';
 import { kcalText } from '@/fitness/format';
 import { AddWeightForCalories, useEnergyBody } from '@/features/energy/Calories';
 import { Body, Display, Label, Mono, Strong } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { color, space, type } from '@/ui/theme';
 
 /**
  * How calories are worked out: the method, the sources and how far off it can
@@ -15,16 +17,12 @@ import { color, radius, space, type } from '@/ui/theme';
  */
 export default function CaloriesInfo() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const body = useEnergyBody();
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
+    <GlowScroll contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
-          <Label tone="chalk">‹ Back</Label>
-        </Pressable>
+        <BackPill label="‹ Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
       <Display size={type.headline}>How calories are worked out</Display>
       <Body tone="muted">
@@ -80,7 +78,7 @@ export default function CaloriesInfo() {
         is the real check. This is not medical advice; if food or weight feels hard to manage, talk to your doctor or an eating-disorder
         helpline.
       </Section>
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -106,8 +104,8 @@ const styles = StyleSheet.create({
   card: {
     gap: space.md,
     padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    borderRadius: 26,
+    backgroundColor: color.glass,
     borderWidth: 1,
     borderColor: color.lineSoft,
   },

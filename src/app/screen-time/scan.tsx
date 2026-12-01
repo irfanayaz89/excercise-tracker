@@ -1,15 +1,18 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scanKey } from '@/screentime/store';
-import { Body, Button, Display, Label } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { Body, Button, Display } from '@/ui/primitives';
+import { still as color, radius, space, type } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
 
 /** Scan the QR key to end a key lock (or any running focus). */
-export default function ScanKeyScreen() {
+function ScanKeyScreenBody() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const [permission, requestPermission] = useCameraPermissions();
   const [message, setMessage] = useState<string | null>(null);
   const done = useRef(false);
@@ -27,12 +30,10 @@ export default function ScanKeyScreen() {
   };
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.xl }]}>
+    <View style={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.xl }]}>
       <View style={styles.header}>
         <Display size={type.displayM}>Scan my key</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Cancel</Label>
-        </Pressable>
+        <BackPill label="Cancel" onPress={() => router.back()} />
       </View>
       {!permission ? null : permission.granted ? (
         <View style={styles.frame}>
@@ -71,3 +72,12 @@ const styles = StyleSheet.create({
   },
   frame: { width: '100%', aspectRatio: 1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: color.raised },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function ScanKeyScreen() {
+  return (
+    <Atmosphere palette={color}>
+      <ScanKeyScreenBody />
+    </Atmosphere>
+  );
+}

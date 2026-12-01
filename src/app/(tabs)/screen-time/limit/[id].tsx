@@ -1,14 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
 import { appLimitProblem, EMPTY_SELECTION, MAX_APP_LIMITS } from '@/screentime/rules';
 import { getScreenTime } from '@/screentime/store';
 import type { AppLimit } from '@/screentime/types';
-import { Body, Button, Chip, Display, Label } from '@/ui/primitives';
+import { Body, Button, Chip, Display } from '@/ui/primitives';
 import { Section, ToggleRow } from '@/ui/rows';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { still as color, font, space, type } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 const MINUTES: [number | null, string][] = [
@@ -37,8 +39,7 @@ const PROBLEM: Record<NonNullable<ReturnType<typeof appLimitProblem>>, string> =
  * Add or edit a per-app limit: which apps, how many minutes a day and (Android) how many opens.
  * Changes follow the strictness rules like any other: making a limit easier waits.
  */
-export default function AppLimitEditor() {
-  const insets = useSafeAreaInsets();
+function AppLimitEditorBody() {
   const guard = useTapGuard();
   const { id } = useLocalSearchParams<{ id: string }>();
   const existing = getScreenTime().rules.appLimits.find((l) => l.id === id) ?? null;
@@ -72,16 +73,14 @@ export default function AppLimitEditor() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
+    <GlowScroll
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
         <Display size={type.displayM}>{isNew ? 'New app limit' : limit.name || 'App limit'}</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Cancel</Label>
-        </Pressable>
+        <BackPill label="Cancel" onPress={() => router.back()} />
       </View>
 
       <Section title="Apps">
@@ -179,7 +178,7 @@ export default function AppLimitEditor() {
           />
         )}
       </View>
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -194,7 +193,16 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  pad: { padding: space.lg, gap: space.md },
-  input: { padding: space.lg, color: color.chalk, fontFamily: font.body, fontSize: 17 },
-  note: { padding: space.lg, borderRadius: radius.lg, backgroundColor: color.raised },
+  pad: { paddingVertical: space.lg, gap: space.md },
+  input: { paddingVertical: space.lg, color: color.chalk, fontFamily: font.body, fontSize: 17 },
+  note: { padding: space.lg, borderRadius: 22, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function AppLimitEditor() {
+  return (
+    <Atmosphere palette={color}>
+      <AppLimitEditorBody />
+    </Atmosphere>
+  );
+}

@@ -3,6 +3,7 @@
 import type { SessionSummary } from '@/engine/session';
 import { setWorth } from '../earn';
 import { DEFAULT_RULES, DEFAULT_RATES } from '../rules';
+import { budgetDots, dayBudget, formatShort } from '../summary';
 import { applyTier, hoursBackPerWeek, tierLocks, wakingDaysPerYear } from '../tiers';
 
 const pushups = (clean: number): SessionSummary => ({
@@ -76,5 +77,40 @@ describe('tiers', () => {
     expect(hoursBackPerWeek(4, 60)).toBe(21);
     // Already under the allowance: nothing back, never negative.
     expect(hoursBackPerWeek(1, 90)).toBe(0);
+  });
+});
+
+describe('the day budget on Home', () => {
+  const log = (usedMin: number, earnedMin: number, earnedUsedMin: number) => ({ ...freshLog, usedMin, earnedMin, earnedUsedMin });
+  const freshLog = { day: '2026-11-30', usedMin: 0, earnedMin: 0, earnedUsedMin: 0, grants: [], unlocks: [] };
+
+  test('free plus earned, less what was used', () => {
+    const b = dayBudget({ ...DEFAULT_RULES, dailyLimitMin: 60 }, log(20, 40, 0))!;
+    expect(b).toMatchObject({ total: 100, used: 20, left: 80 });
+    expect(formatShort(b.left)).toBe('1h20');
+  });
+
+  test('use past the limit counts only up to it; no limit means no budget', () => {
+    expect(dayBudget({ ...DEFAULT_RULES, dailyLimitMin: 60 }, log(90, 0, 0))!.left).toBe(0);
+    expect(dayBudget({ ...DEFAULT_RULES, dailyLimitMin: null }, log(10, 0, 0))).toBeNull();
+  });
+
+  test('one dot a minute, in order: used, free, earned', () => {
+    const { per, dots } = budgetDots(dayBudget({ ...DEFAULT_RULES, dailyLimitMin: 60 }, log(20, 40, 0))!);
+    expect(per).toBe(1);
+    expect(dots).toHaveLength(100);
+    expect(dots.slice(0, 20).every((d) => d === 'used')).toBe(true);
+    expect(dots.filter((d) => d === 'free')).toHaveLength(40);
+    expect(dots.slice(-40).every((d) => d === 'earned')).toBe(true);
+  });
+
+  test('a long day uses fewer, bigger dots', () => {
+    const { per, dots } = budgetDots(dayBudget({ ...DEFAULT_RULES, dailyLimitMin: 180 }, log(0, 60, 0))!);
+    expect(per).toBe(2);
+    expect(dots).toHaveLength(120);
+  });
+
+  test('short figures', () => {
+    expect([formatShort(45), formatShort(120), formatShort(65)]).toEqual(['45m', '2h', '1h05']);
   });
 });

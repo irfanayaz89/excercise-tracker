@@ -24,7 +24,8 @@ import { useSettings, type Settings } from '@/storage/settings';
 import { PlankGhost } from '@/ui/Diagrams';
 import { Button, Label } from '@/ui/primitives';
 import { SkeletonOverlay } from '@/ui/SkeletonOverlay';
-import { color, radius, space } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
+import { move as color, radius, space } from '@/ui/theme';
 import { isExercise, isTimed, viewFor } from '@/engine/exercises';
 
 /** Something worth saving: a counted rep, or a second of plank in good form. */
@@ -38,7 +39,16 @@ function goBack() {
   else router.replace('/');
 }
 
+/** The workout always uses the Move palette, whatever the phone's theme: it's read from the floor. */
 export default function SessionScreen() {
+  return (
+    <Atmosphere palette={color}>
+      <SessionBody />
+    </Atmosphere>
+  );
+}
+
+function SessionBody() {
   // One set uses the settings it started with; changes apply to the next set.
   const [liveSettings] = useSettings();
   const params = useLocalSearchParams<{ demo?: string; ex?: string; level?: string; view?: string }>();
@@ -581,6 +591,8 @@ function Hud({
             label={confirmEnd ? 'Tap again to finish' : worked ? (plank ? 'Finish' : 'Finish set') : 'Close'}
             variant={confirmEnd ? 'danger' : 'quiet'}
             size="sm"
+            // The side bar is narrow, and the set is read from the floor: the label stays its size.
+            maxScale={1.2}
             onPress={requestEnd}
             style={{ alignSelf: landscape ? 'stretch' : 'flex-end' }}
           />

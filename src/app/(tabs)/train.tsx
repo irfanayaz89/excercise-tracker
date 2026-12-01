@@ -1,34 +1,27 @@
-import { Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
+import { TAB_BAR_ROOM, TOP_GAP } from '@/ui/StepChrome';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
+import { Stagger } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EXERCISE_IDS, EXERCISES, isTimed } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { HistoryList } from '@/features/history/HistoryList';
-import { AddWeightForCalories, CaloriesHow } from '@/features/energy/Calories';
-import { ScreenTimeCard } from '@/features/screentime/ScreenTimeCard';
-import { kgToLb, lbToKg, scaleKcal, weightPlan, workoutKcal, ZERO_KCAL } from '@/fitness/energy';
+import { kgToLb, lbToKg, scaleKcal, weightPlan, workoutKcal } from '@/fitness/energy';
 import { ProjectionCard } from '@/features/energy/Projection';
-import { dayMonth, kcal, kcalText, weight, WHY_LABELS } from '@/fitness/format';
-import { daysSinceLastSet, goalProgress, planWorkoutKcalPerDay, setsKcal, weekStreak } from '@/fitness/goal';
+import { dayMonth, kcal, weight, WHY_LABELS } from '@/fitness/format';
+import { goalProgress, planWorkoutKcalPerDay, setsKcal } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
-import {
-  activeDays,
-  countSessions,
-  dailyTotals,
-  firstSessionAt,
-  listSessions,
-  listSessionsSince,
-  type SessionRow,
-} from '@/storage/history';
+import { dailyTotals, firstSessionAt, listSessions, listSessionsSince, type SessionRow } from '@/storage/history';
 import { bodyOf, LIMITS, useProfile, withWeighIn, type Profile } from '@/storage/profile';
-import { GOAL_TARGETS, useSettings } from '@/storage/settings';
+import { useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { NumberField } from '@/ui/NumberField';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Strong } from '@/ui/primitives';
 import { color, font, radius, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { CARD_RADIUS, FeatureCard, Glass, Glow, MenuButton, TopScrim, onFeaturePalette } from '@/features/today/Surfaces';
+import { Atmosphere, usePalette } from '@/ui/palette';
 
 const show = (e: Exercise, v: number) => (isTimed(e) ? formatDuration(v) : String(v));
 
@@ -39,7 +32,6 @@ const startOfDay = (daysAgo = 0) => {
   d.setDate(d.getDate() - daysAgo);
   return d.getTime();
 };
-const startOfToday = () => startOfDay(0);
 
 /**
  * The planned date stays the goal, but when today's weight puts the finish more than two weeks
@@ -49,11 +41,11 @@ const behindTo = (planned: number, fromToday: number) =>
   Number.isFinite(fromToday) && fromToday > planned + 14 * 86_400_000 ? `; from today's weight, about ${dayMonth(fromToday)}` : '';
 
 /**
- * Home: the goal as a big filling number, today's work and what it burned,
- * every exercise one tap away, and recent sets.
+ * Train: the goal and how far along it is, every exercise one tap away, the 30/60-day outlook
+ * and recent sets.
  */
-export default function Home() {
-  const insets = useSafeAreaInsets();
+export default function Train() {
+  const c = usePalette();
   const guard = useTapGuard();
   const [settings] = useSettings();
   const [profile, setProfile] = useProfile();
@@ -62,19 +54,15 @@ export default function Home() {
   const [goalRows, setGoalRows] = useState<SessionRow[]>([]);
   // The last two weeks of sets (calorie outlook), and one entry per active day ever (streaks).
   const [recent, setRecent] = useState<SessionRow[]>([]);
-  const [days, setDays] = useState<number[]>([]);
   const [firstFx, setFirstFx] = useState<number | null>(null);
   const [filter, setFilter] = useState<Exercise | 'all'>('all');
-  const [totalSets, setTotalSets] = useState(0);
   const fx = profile?.repGoal?.exercise ?? 'pushup';
 
   const reload = useCallback(() => {
     setRows(listSessions());
-    setTotalSets(countSessions());
     // Totals need every set of the last 7 days, not just the latest 60.
     setWeekRows(listSessionsSince(startOfDay(6)));
     setRecent(listSessionsSince(startOfDay(13)));
-    setDays(activeDays());
     setFirstFx(firstSessionAt(fx));
     const g = profile?.repGoal;
     setGoalRows(profile && profile.aim === 'get-stronger' && g ? listSessions(2000, profile.startedAt, g.exercise) : []);
@@ -107,15 +95,9 @@ export default function Home() {
   }, [reload, focused]);
 
   const week = useMemo(() => dailyTotals(weekRows, 7), [weekRows]);
-  const today = week[week.length - 1]?.byExercise;
-  const todayRows = weekRows.filter((r) => r.startedAt >= startOfToday());
   const weekTotal = (e: Exercise) => week.reduce((s, d) => s + d.byExercise[e], 0);
-  const doneToday = EXERCISE_IDS.filter((e) => (today?.[e] ?? 0) > 0);
   // Picked exercises first, the rest after in the usual order.
   const order = [...settings.focus, ...EXERCISE_IDS.filter((e) => !settings.focus.includes(e))];
-  const daily = settings.dailyGoal === 'none' ? null : GOAL_TARGETS[settings.dailyGoal];
-  const repsToday = (today?.pushup ?? 0) + (today?.crunch ?? 0) + (today?.pullup ?? 0);
-  const holdToday = (today?.plank ?? 0) + (today?.sidePlank ?? 0);
   // A filter reads that exercise's own sets, not just those among the latest 60.
   // "Show more" adds 30 at a time; one extra row tells whether there is more to show.
   const [limit, setLimit] = useState(30);
@@ -157,222 +139,154 @@ export default function Home() {
       ? weightPlan(bodyOf(profile), profile.targetKg, profile.pace).dailyDeficit
       : 0;
 
-  const streakTarget = Math.min(profile?.daysPerWeek ?? 2, 3);
-  const streak = useMemo(
-    () =>
-      weekStreak(
-        days.map((startedAt) => ({ startedAt })),
-        streakTarget,
-      ),
-    [days, streakTarget],
-  );
-  const away = daysSinceLastSet(rows);
-
-  if (settings.experience === null) return <Redirect href="/welcome" />;
-
-  const burned = body ? setsKcal(todayRows, body) : ZERO_KCAL;
-  const weekBurned = body ? setsKcal(weekRows, body) : ZERO_KCAL;
   const editGoal = guard(() => router.push({ pathname: '/welcome', params: { redo: '1' } }));
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
-      <View style={styles.header}>
-        <View style={styles.wordmark}>
-          <View style={styles.markLine} />
-          <Display size={type.displayS} style={{ letterSpacing: 5 }}>
-            TRUELINE
-          </Display>
-        </View>
-        <Pressable accessibilityRole="button" onPress={guard(() => router.push('/settings'))} hitSlop={12}>
-          <Label tone="chalk">Settings</Label>
-        </Pressable>
-      </View>
+    <View style={{ flex: 1, backgroundColor: color.ground }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+      >
+        <Glow />
+        <Stagger>
+          <View style={styles.header}>
+            <Display size={type.pageHero} accessibilityRole="header">
+              Train
+            </Display>
+            <MenuButton onPress={guard(() => router.push('/settings'))} />
+          </View>
 
-      {away !== null && away >= 7 && (
-        <View style={styles.back}>
-          <Label tone="vial">Welcome back</Label>
-          <Body size={type.detail}>
-            {`It's been ${away} days. Everything you did is still here: ${totalSets} sets saved. Start with an easy set; any set counts.`}
-          </Body>
-        </View>
-      )}
-
-      {profile && progress ? (
-        <GoalBlock profile={profile} progress={progress} onEdit={editGoal} onWeigh={(kg) => setProfile(withWeighIn(profile, kg))} />
-      ) : (
-        <View style={{ gap: space.md }}>
-          <Display size={type.headline}>No goal yet</Display>
-          <Body tone="muted">Set one and Trueline works out the calories, a target date and how far along you are.</Body>
-          <Button label="Set a goal" size="lg" onPress={editGoal} />
-        </View>
-      )}
-
-      <View style={{ gap: space.md }}>
-        <View style={styles.todayHead}>
-          <Label>Today</Label>
-          {(streak.current > 0 || streak.best > 0) && (
-            <Mono
-              size={type.small}
-              tone={streak.current > 0 ? 'vial' : 'muted'}
-              accessibilityLabel={`Weekly streak: ${streak.current} ${streak.current === 1 ? 'week' : 'weeks'} in a row with ${streakTarget} workout days. Best ${streak.best}`}
-            >
-              {streak.current > 0
-                ? `${streak.current}-week streak${streak.thisWeekMet ? '' : `, ${streakTarget} days to keep it`}`
-                : `Best streak ${streak.best} ${streak.best === 1 ? 'week' : 'weeks'}`}
-            </Mono>
-          )}
-        </View>
-        {doneToday.length === 0 ? (
-          <Display size={type.headline}>Nothing yet today</Display>
-        ) : (
-          <>
-            <View style={styles.todayRow}>
-              {doneToday.map((e) => (
-                <View key={e}>
-                  <Display size={type.big} style={{ fontFamily: font.displayBlack }}>
-                    {show(e, today![e])}
-                  </Display>
-                  <Mono size={type.small} tone="muted">
-                    {EXERCISES[e].unit}
-                  </Mono>
-                </View>
-              ))}
-            </View>
-            {profile && burned.kcal > 0 && (
-              <Body
-                size={type.detail}
-                tone="muted"
-                accessibilityLabel={`About ${Math.max(1, Math.round(burned.kcal))} calories burned in sets today`}
-              >
-                <Strong size={type.detail} tone="chalk">
-                  {kcalText(burned)}
-                </Strong>
-                {' burned in sets today, above resting.'}
+          {profile && progress ? (
+            // The goal on a gradient card, its text in white.
+            <FeatureCard>
+              <Atmosphere palette={onFeaturePalette(c)}>
+                <GoalBlock profile={profile} progress={progress} onEdit={editGoal} onWeigh={(kg) => setProfile(withWeighIn(profile, kg))} />
+              </Atmosphere>
+            </FeatureCard>
+          ) : (
+            <Glass style={{ gap: space.sm }}>
+              <Strong>No fitness goal yet</Strong>
+              <Body tone="muted" size={type.note}>
+                Set one and Trueline works out the calories, a target date and how far along you are.
               </Body>
-            )}
-          </>
-        )}
-        {profile && weekBurned.kcal >= 1 && (
-          <View style={{ gap: space.xs }}>
-            <Body size={type.detail} tone="muted">
-              <Strong size={type.detail} tone="chalk">
-                {kcalText(weekBurned)}
-              </Strong>
-              {' in the last 7 days.'}
+              <Button label="Set a goal" variant="ghost" onPress={editGoal} />
+            </Glass>
+          )}
+
+          <View style={{ gap: space.md }}>
+            <Label>Exercises</Label>
+            <View style={styles.grid}>
+              {order.map((e, i) => {
+                const last = settings.exercise === e;
+                return (
+                  <Pressable
+                    key={e}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${EXERCISES[e].label}. ${EXERCISES[e].tagline}. ${show(e, weekTotal(e))}${isTimed(e) ? '' : ` ${EXERCISES[e].unit}`} in the last 7 days`}
+                    onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: e } }))}
+                    style={({ pressed }) => [
+                      styles.tile,
+                      // The last one fills the row when the count is odd.
+                      i === order.length - 1 && order.length % 2 === 1 && { flexBasis: '100%' },
+                      last ? { backgroundColor: c.vial } : { backgroundColor: c.glass, borderColor: c.glassLine, borderWidth: 1 },
+                      pressed && { transform: [{ scale: 0.98 }] },
+                    ]}
+                  >
+                    <View style={styles.tileTop}>
+                      <View style={[styles.bubble, { backgroundColor: last ? 'rgba(255,255,255,0.55)' : c.glassLine }]}>
+                        {last ? (
+                          <Atmosphere palette={{ ...c, chalk: c.vialInk, line: c.vialInk, muted: c.vialInk }}>
+                            <ExerciseGlyph exercise={e} active size={40} />
+                          </Atmosphere>
+                        ) : (
+                          <ExerciseGlyph exercise={e} active size={40} />
+                        )}
+                      </View>
+                      <View style={[styles.badge, { backgroundColor: last ? 'rgba(29,26,5,0.10)' : c.glass }]}>
+                        <Text style={[styles.badgeText, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.3}>
+                          {show(e, weekTotal(e))}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ gap: 2 }}>
+                      <Text style={[styles.tileTitle, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.4}>
+                        {EXERCISES[e].label}
+                      </Text>
+                      <Text style={[styles.tileSub, { color: last ? c.vialInk : c.muted }]} maxFontSizeMultiplier={1.4}>
+                        {EXERCISES[e].tagline}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Body tone="muted" size={type.caption}>
+              Numbers are the last 7 days.
             </Body>
-            <CaloriesHow />
           </View>
-        )}
-        {!profile && doneToday.length > 0 && <AddWeightForCalories />}
-        {daily && (
-          <View
-            style={styles.goal}
-            accessibilityLabel={`Daily target: ${repsToday} of ${daily.reps} reps, ${formatDuration(holdToday)} of ${formatDuration(daily.holdMs)} plank`}
-          >
-            {/* "Daily target", so it isn't confused with the goal at the top of Home. */}
-            <Label>Daily target</Label>
-            <GoalBar label="Reps" value={repsToday} target={daily.reps} text={`${repsToday} / ${daily.reps}`} />
-            <GoalBar
-              label="Plank"
-              value={holdToday}
-              target={daily.holdMs}
-              text={`${formatDuration(holdToday)} / ${formatDuration(daily.holdMs)}`}
+
+          {/* The outlook comes after today's work and the exercises: doing a set is the main job here. */}
+          {profile && perSession && (
+            <ProjectionCard
+              perSession={perSession}
+              perWeek={profile.daysPerWeek}
+              units={profile.units}
+              dailyDeficit={deficit}
+              forecast={forecast}
+              targetChangeKg={deficit > 0 && profile.targetKg !== null ? profile.weightKg - profile.targetKg : null}
             />
-          </View>
-        )}
-      </View>
+          )}
 
-      <ScreenTimeCard guard={guard} />
-
-      <View style={{ gap: space.md }}>
-        <Label>Exercises</Label>
-        <View style={styles.grid}>
-          {order.map((e) => {
-            const last = settings.exercise === e;
-            return (
-              <Pressable
-                key={e}
-                accessibilityRole="button"
-                accessibilityLabel={`${EXERCISES[e].label}. ${EXERCISES[e].tagline}. ${show(e, weekTotal(e))}${isTimed(e) ? '' : ` ${EXERCISES[e].unit}`} in the last 7 days`}
-                onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: e } }))}
-                style={({ pressed }) => [styles.card, last && styles.cardLast, pressed && { opacity: 0.85 }]}
-              >
-                <ExerciseGlyph exercise={e} active size={56} />
-                <View style={{ gap: 2 }}>
-                  <Strong size={type.callout}>{EXERCISES[e].label}</Strong>
-                  <Mono size={type.small} tone={last ? 'vial' : 'muted'}>
-                    {EXERCISES[e].tagline}
-                  </Mono>
-                </View>
-                <View style={styles.cardFoot}>
-                  <Mono size={type.small} tone="muted">
-                    Last 7 days
-                  </Mono>
-                  <Strong size={type.detail}>{show(e, weekTotal(e))}</Strong>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* The outlook comes after today's work and the exercises: doing a set is the main job here. */}
-      {profile && perSession && (
-        <ProjectionCard
-          perSession={perSession}
-          perWeek={profile.daysPerWeek}
-          units={profile.units}
-          dailyDeficit={deficit}
-          forecast={forecast}
-          targetChangeKg={deficit > 0 && profile.targetKg !== null ? profile.weightKg - profile.targetKg : null}
-        />
-      )}
-
-      <View style={{ gap: space.md }}>
-        <Label>Recent sets</Label>
-        {rows.length > 0 && (
-          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show sets of">
-            <Chip
-              label="All"
-              selected={filter === 'all'}
-              onPress={() => {
-                setFilter('all');
-                setLimit(30);
-              }}
-            />
-            {EXERCISE_IDS.map((e) => (
-              <Chip
-                key={e}
-                label={EXERCISES[e].label}
-                selected={filter === e}
-                onPress={() => {
-                  setFilter(e);
-                  setLimit(30);
-                }}
+          <View style={{ gap: space.md }}>
+            <Label>Recent sets</Label>
+            {rows.length > 0 && (
+              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show sets of">
+                <Chip
+                  label="All"
+                  selected={filter === 'all'}
+                  onPress={() => {
+                    setFilter('all');
+                    setLimit(30);
+                  }}
+                />
+                {EXERCISE_IDS.map((e) => (
+                  <Chip
+                    key={e}
+                    label={EXERCISES[e].label}
+                    selected={filter === e}
+                    onPress={() => {
+                      setFilter(e);
+                      setLimit(30);
+                    }}
+                  />
+                ))}
+              </View>
+            )}
+            <Glass style={{ paddingVertical: space.xs }}>
+              <HistoryList
+                body={body}
+                rows={shown.slice(0, limit)}
+                guard={guard}
+                empty={
+                  rows.length === 0
+                    ? 'No sets yet. Pick an exercise above; each finished set is saved here.'
+                    : 'No sets of this exercise yet.'
+                }
               />
-            ))}
+            </Glass>
+            {shown.length > limit && <Button label="Show more" variant="ghost" size="sm" onPress={() => setLimit((n) => n + 30)} />}
           </View>
-        )}
-        <HistoryList
-          body={body}
-          rows={shown.slice(0, limit)}
-          guard={guard}
-          empty={
-            rows.length === 0 ? 'No sets yet. Pick an exercise above; each finished set is saved here.' : 'No sets of this exercise yet.'
-          }
-        />
-        {shown.length > limit && <Button label="Show more" variant="ghost" size="sm" onPress={() => setLimit((n) => n + 30)} />}
-      </View>
-      {rows.length === 0 && (
-        <Body tone="muted" size={type.caption}>
-          More exercises are on the way.
-        </Body>
-      )}
-    </ScrollView>
+          {rows.length === 0 && (
+            <Body tone="muted" size={type.caption}>
+              More exercises are on the way.
+            </Body>
+          )}
+        </Stagger>
+      </ScrollView>
+      <TopScrim />
+    </View>
   );
 }
 
@@ -417,6 +331,8 @@ function GoalBlock({
   const unit = lose && imperial ? progress.unit.replace('kg', 'lb') : progress.unit;
   const of = lose && imperial ? `of ${Math.round(kgToLb(Math.max(p.startKg, p.weightKg) - p.targetKg!))} lb` : progress.of;
   const reached = progress.met && (p.aim === 'lose-fat' || p.aim === 'get-stronger');
+  // The card's colours (white on the gradient), not the page's.
+  const pal = usePalette();
 
   return (
     <View style={{ gap: space.md }}>
@@ -434,18 +350,18 @@ function GoalBlock({
         </Pressable>
       </View>
       <View style={styles.score} accessible accessibilityLabel={`${value} ${unit}, ${of}`}>
-        <Display size={type.hero} tone={progress.met ? 'good' : 'chalk'} style={{ fontFamily: font.displayBlack }}>
+        <Display size={type.hero} fit tone={progress.met ? 'good' : 'chalk'} style={{ fontFamily: font.displayBlack }}>
           {value}
         </Display>
         <Mono size={type.small} tone="muted" style={{ marginBottom: 14 }}>
           {`${unit}, ${of}`}
         </Mono>
       </View>
-      <View style={styles.track}>
+      <View style={[styles.track, { backgroundColor: pal.line }]}>
         <View
           style={[
             styles.fill,
-            { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: progress.met ? color.good : color.vial },
+            { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: progress.met ? pal.good : pal.vial },
           ]}
         />
       </View>
@@ -511,29 +427,17 @@ function GoalBlock({
   );
 }
 
-/** One line of the daily goal: a thin bar that turns green when met. */
-function GoalBar({ label, value, target, text }: { label: string; value: number; target: number; text: string }) {
-  const k = Math.min(1, value / Math.max(1, target));
-  return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Mono size={type.small} tone="muted">
-          {label}
-        </Mono>
-        <Mono size={type.small} tone={k >= 1 ? 'good' : 'chalk'}>
-          {k >= 1 ? `${text} ✓` : text}
-        </Mono>
-      </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${Math.round(k * 100)}%`, backgroundColor: k >= 1 ? color.good : color.vial }]} />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 168, borderRadius: CARD_RADIUS, padding: space.lg, justifyContent: 'space-between' },
+  tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.xs },
+  bubble: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },
+  badgeText: { fontFamily: font.bodySemi, fontSize: type.caption },
+  tileTitle: { fontFamily: font.bodySemi, fontSize: 19 },
+  tileSub: { fontFamily: font.body, fontSize: type.caption },
   goal: { gap: space.sm, marginTop: space.xs },
-  track: { height: 6, borderRadius: 3, backgroundColor: color.lineSoft, overflow: 'hidden' },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   // Wraps at large text sizes instead of pushing Settings off the screen.
@@ -558,10 +462,10 @@ const styles = StyleSheet.create({
   back: {
     gap: space.xs,
     padding: space.lg,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     backgroundColor: color.surface,
     borderWidth: 1,
-    borderColor: color.vial,
+    borderColor: color.vialText,
   },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   score: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, flexWrap: 'wrap' },
@@ -574,25 +478,9 @@ const styles = StyleSheet.create({
     borderColor: color.good,
   },
   todayRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  card: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    gap: space.md,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderWidth: 1.5,
-    borderColor: color.lineSoft,
-  },
-  cardLast: { borderColor: color.vial },
-  cardFoot: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    columnGap: space.md,
-    rowGap: space.xs,
-    alignItems: 'baseline',
-  },
+  weekRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
+  tallies: { flexDirection: 'row', gap: space.md, alignItems: 'flex-end' },
+  tallyDay: { alignItems: 'center', gap: 4, minWidth: 20 },
+  tallyEmpty: { width: 3, height: 26, backgroundColor: color.lineSoft },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

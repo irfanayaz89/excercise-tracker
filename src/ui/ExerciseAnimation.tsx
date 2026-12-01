@@ -82,7 +82,7 @@ export function ExerciseAnimation({
       }
     >
       {/* ── camera view ── */}
-      <SvgText x="10" y="54" fontSize={8} fill={color.vial} fontFamily={font.mono}>
+      <SvgText x="10" y="54" fontSize={8} fill={color.vialText} fontFamily={font.mono}>
         {front || pull ? 'CAMERA VIEW · FACING YOU' : facing ? 'CAMERA VIEW · FACING IT' : 'CAMERA VIEW · SIDE-ON'}
       </SvgText>
       <G stroke={color.muted} strokeWidth={1.5} fill="none" strokeLinecap="round">
@@ -97,7 +97,16 @@ export function ExerciseAnimation({
       </SvgText>
       <Line x1="12" y1={FLOOR_Y + 1.5} x2="218" y2={FLOOR_Y + 1.5} stroke={color.line} strokeWidth={2} />
       {exercise === 'plank' && !front && (
-        <Line x1="34" y1={FLOOR_Y - 28} x2="208" y2={FLOOR_Y - 3} stroke={color.vial} strokeWidth={1} strokeDasharray="4 4" opacity={0.6} />
+        <Line
+          x1="34"
+          y1={FLOOR_Y - 28}
+          x2="208"
+          y2={FLOOR_Y - 3}
+          stroke={color.vialText}
+          strokeWidth={1}
+          strokeDasharray="4 4"
+          opacity={0.6}
+        />
       )}
       {pull && <Line x1="70" y1={BAR_Y} x2="160" y2={BAR_Y} stroke={color.muted} strokeWidth={3} strokeLinecap="round" />}
       <G stroke={color.chalk} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none">
@@ -109,7 +118,7 @@ export function ExerciseAnimation({
 
       {/* ── from above ── */}
       <Line x1="229" y1="60" x2="229" y2="152" stroke={color.lineSoft} strokeWidth={1} />
-      <SvgText x="275" y="54" fontSize={8} fill={color.vial} fontFamily={font.mono} textAnchor="middle">
+      <SvgText x="275" y="54" fontSize={8} fill={color.vialText} fontFamily={font.mono} textAnchor="middle">
         FROM ABOVE
       </SvgText>
       {pull ? (
@@ -134,20 +143,20 @@ function SideMap({ distance, portrait }: { distance: string; portrait: boolean }
         YOU, ON THE MAT
       </SvgText>
       {/* sight line from the phone to the hips, at a right angle to the body */}
-      <Line x1="270" y1="119" x2="270" y2="94" stroke={color.vial} strokeWidth={1.5} strokeDasharray="4 3" />
-      <Path d="M270 89 L276 89 L276 83" stroke={color.vial} strokeWidth={1.2} fill="none" />
-      <SvgText x="280" y="101" fontSize={8} fill={color.vial} fontFamily={font.mono}>
+      <Line x1="270" y1="119" x2="270" y2="94" stroke={color.vialText} strokeWidth={1.5} strokeDasharray="4 3" />
+      <Path d="M270 89 L276 89 L276 83" stroke={color.vialText} strokeWidth={1.2} fill="none" />
+      <SvgText x="280" y="101" fontSize={8} fill={color.vialText} fontFamily={font.mono}>
         90°
       </SvgText>
       <SvgText x="276" y="114" fontSize={8} fill={color.chalk} fontFamily={font.mono}>
         {distance}
       </SvgText>
       {portrait ? (
-        <Rect x="265.5" y="120" width="9" height="16" rx="2" fill={color.raised} stroke={color.vial} strokeWidth={1.5} />
+        <Rect x="265.5" y="120" width="9" height="16" rx="2" fill={color.raised} stroke={color.vialText} strokeWidth={1.5} />
       ) : (
-        <Rect x="262" y="122" width="16" height="9" rx="2" fill={color.raised} stroke={color.vial} strokeWidth={1.5} />
+        <Rect x="262" y="122" width="16" height="9" rx="2" fill={color.raised} stroke={color.vialText} strokeWidth={1.5} />
       )}
-      <Circle cx="270" cy={portrait ? 123 : 124.5} r="1.6" fill={color.vial} />
+      <Circle cx="270" cy={portrait ? 123 : 124.5} r="1.6" fill={color.vialText} />
       <SvgText x="270" y="148" fontSize={7} fill={color.muted} fontFamily={font.mono} textAnchor="middle">
         PHONE · HIP LEVEL
       </SvgText>
@@ -165,11 +174,11 @@ function FrontMap({ distance, portrait }: { distance: string; portrait: boolean 
       <Rect x="262" y={headY - 8} width="16" height={feetY - headY + 16} rx="3" fill={color.raised} stroke={color.line} strokeWidth={1} />
       <Line x1="270" y1={headY + 5} x2="270" y2={feetY} stroke={color.chalk} strokeWidth={3} strokeLinecap="round" />
       <Circle cx="270" cy={headY} r="4" fill={color.chalk} />
-      <Line x1="270" y1={phoneY + 5} x2="270" y2={headY - 6} stroke={color.vial} strokeWidth={1.5} strokeDasharray="4 3" />
+      <Line x1="270" y1={phoneY + 5} x2="270" y2={headY - 6} stroke={color.vialText} strokeWidth={1.5} strokeDasharray="4 3" />
       {portrait ? (
-        <Rect x="265.5" y={phoneY - 8} width="9" height="16" rx="2" fill={color.raised} stroke={color.vial} strokeWidth={1.5} />
+        <Rect x="265.5" y={phoneY - 8} width="9" height="16" rx="2" fill={color.raised} stroke={color.vialText} strokeWidth={1.5} />
       ) : (
-        <Rect x="262" y={phoneY - 4.5} width="16" height="9" rx="2" fill={color.raised} stroke={color.vial} strokeWidth={1.5} />
+        <Rect x="262" y={phoneY - 4.5} width="16" height="9" rx="2" fill={color.raised} stroke={color.vialText} strokeWidth={1.5} />
       )}
       <SvgText x="284" y={(phoneY + headY) / 2 + 3} fontSize={8} fill={color.chalk} fontFamily={font.mono}>
         {distance}
@@ -192,11 +201,11 @@ function BarMap({ distance }: { distance: string }) {
       <SvgText x="275" y="68" fontSize={7} fill={color.muted} fontFamily={font.mono} textAnchor="middle">
         YOU, UNDER THE BAR
       </SvgText>
-      <Line x1="270" y1={phoneY - 9} x2="270" y2={barY + 13} stroke={color.vial} strokeWidth={1.5} strokeDasharray="4 3" />
+      <Line x1="270" y1={phoneY - 9} x2="270" y2={barY + 13} stroke={color.vialText} strokeWidth={1.5} strokeDasharray="4 3" />
       <SvgText x="276" y={(phoneY + barY) / 2 + 6} fontSize={8} fill={color.chalk} fontFamily={font.mono}>
         {distance}
       </SvgText>
-      <Rect x="265.5" y={phoneY - 8} width="9" height="16" rx="2" fill={color.raised} stroke={color.vial} strokeWidth={1.5} />
+      <Rect x="265.5" y={phoneY - 8} width="9" height="16" rx="2" fill={color.raised} stroke={color.vialText} strokeWidth={1.5} />
       <SvgText x="270" y="148" fontSize={7} fill={color.muted} fontFamily={font.mono} textAnchor="middle">
         PHONE · WAIST HIGH
       </SvgText>

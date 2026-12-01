@@ -1,17 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScreenTime, type InstalledApp } from '../../../modules/screen-time/src';
+import { ScreenTime, type InstalledApp } from '../../../../modules/screen-time/src';
 import { finishPick } from '@/screentime/edit';
 import { EMPTY_SELECTION } from '@/screentime/rules';
 import type { Selection } from '@/screentime/types';
-import { Body, Button, Display, Label, Mono, Strong } from '@/ui/primitives';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { Glow } from '@/features/today/Surfaces';
+import { Body, Button, Display, Mono, Strong } from '@/ui/primitives';
+import { still as color, font, radius, space, type } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
 
 /** Android's app picker (iPhone uses Apple's own). Lists launchable apps with their categories. */
-export default function AppPicker() {
+function AppPickerBody() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const { title, current } = useLocalSearchParams<{ title?: string; current?: string }>();
   const start = useMemo<Selection>(() => {
     try {
@@ -45,13 +49,12 @@ export default function AppPicker() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.ground, paddingTop: insets.top + space.lg }}>
+    <View style={{ flex: 1, backgroundColor: color.ground, paddingTop: topPad }}>
+      <Glow />
       <View style={[styles.pad, { gap: space.md }]}>
         <View style={styles.header}>
           <Display size={type.displayM}>{title ?? 'Pick apps'}</Display>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-            <Label tone="chalk">Cancel</Label>
-          </Pressable>
+          <BackPill label="Cancel" onPress={() => router.back()} />
         </View>
         {categories.length > 0 && (
           <View style={styles.chips}>
@@ -145,8 +148,8 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: color.vial, borderColor: color.vial },
   search: {
     height: 44,
-    borderRadius: radius.md,
-    backgroundColor: color.surface,
+    borderRadius: 22,
+    backgroundColor: color.glass,
     paddingHorizontal: space.md,
     color: color.chalk,
     fontFamily: font.body,
@@ -162,3 +165,12 @@ const styles = StyleSheet.create({
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: color.line },
   boxOn: { backgroundColor: color.vial, borderColor: color.vial },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function AppPicker() {
+  return (
+    <Atmosphere palette={color}>
+      <AppPickerBody />
+    </Atmosphere>
+  );
+}

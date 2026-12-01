@@ -7,12 +7,16 @@ import type { Exercise } from '@/engine/types';
 import { TECHNIQUE } from '@/features/exercise/technique';
 import { TechniqueSteps } from '@/features/exercise/TechniqueList';
 import { PLACEMENT, rotationCopy } from '@/session/copy';
+import { rotationRecentlyConfirmed } from '@/session/rotationCheck';
 import { targetFor, useSettings, type Settings } from '@/storage/settings';
 import { HoldDiagram, RepDiagram } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
+import { Glow } from '@/features/today/Surfaces';
 import { Body, Button, Display, Label, Strong } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { Stagger } from '@/ui/Stagger';
+import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 /**
@@ -26,6 +30,7 @@ import { useTapGuard } from '@/ui/useTapGuard';
  */
 export default function Guide() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const guard = useTapGuard();
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ ex?: string; view?: string }>();
@@ -48,25 +53,26 @@ export default function Guide() {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>
-      <View style={[styles.top, { paddingTop: insets.top + space.lg }]}>
+      <Glow />
+      <View style={[styles.top, { paddingTop: topPad }]}>
         <View style={styles.header}>
           <Label tone="vial">{`${viewOnly ? 'How to' : 'Before your set'} · ${EXERCISES[exercise].label}`}</Label>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-            <Label tone="chalk">Close</Label>
-          </Pressable>
+          <BackPill label="Close" onPress={() => router.back()} />
         </View>
-        <View style={styles.progress} accessible accessibilityLabel={`Step ${page + 1} of ${pages.length}`}>
-          {pages.map((_, i) => (
-            <View key={i} style={[styles.dot, i <= page && { backgroundColor: color.vial }]} />
-          ))}
+        <View accessible accessibilityLabel={`Step ${page + 1} of ${pages.length}`}>
+          <ProgressBar value={(page + 1) / pages.length} />
         </View>
         <Label>{`Step ${page + 1} of ${pages.length}`}</Label>
       </View>
 
-      <ScrollView ref={scroll} contentContainerStyle={[styles.page, { paddingBottom: space.xl }]}>
-        <Display size={type.headline}>{p.title}</Display>
-        <View style={{ gap: space.lg }}>{p.body}</View>
-      </ScrollView>
+      <View style={{ flex: 1 }}>
+        <ScrollView ref={scroll} contentContainerStyle={[styles.page, { paddingBottom: space.xl }]}>
+          <Stagger key={page} gap={space.xl}>
+            <Display size={type.headline}>{p.title}</Display>
+            <View style={{ gap: space.lg }}>{p.body}</View>
+          </Stagger>
+        </ScrollView>
+      </View>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.nav}>
@@ -110,7 +116,7 @@ function guidePages(exercise: Exercise, s: Settings, art: number, update: (p: Pa
         {!pull && <OrientationPicker value={s.orientation} onChange={(orientation) => update({ orientation })} />}
         <ExerciseAnimation exercise={exercise} orientation={pull ? 'portrait' : s.orientation} width={art} view={camView} />
         <Body tone="muted">{placementText(exercise, s)}</Body>
-        {!pull && s.orientation === 'landscape' && <RotationNote />}
+        {!pull && s.orientation === 'landscape' && !rotationRecentlyConfirmed() && <RotationNote />}
       </>
     ),
   };
@@ -218,7 +224,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    backgroundColor: color.ground,
     zIndex: 2,
   },
   header: {
@@ -229,23 +234,19 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
     alignItems: 'center',
   },
-  progress: { flexDirection: 'row', gap: space.xs, marginTop: space.sm },
-  dot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: color.line },
-  page: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.xl, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  page: { paddingHorizontal: space.xl, paddingTop: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
   note: {
     gap: space.xs,
     padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    borderRadius: 22,
+    backgroundColor: color.glass,
     borderWidth: 1,
-    borderColor: color.lineSoft,
+    borderColor: color.glassLine,
   },
   footer: {
     gap: space.md,
     paddingHorizontal: space.xl,
     paddingTop: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.line,
     backgroundColor: color.ground,
     width: '100%',
     maxWidth: 560,
@@ -256,7 +257,7 @@ const styles = StyleSheet.create({
   warn: {
     gap: space.xs,
     padding: space.lg,
-    borderRadius: radius.md,
+    borderRadius: 22,
     backgroundColor: color.cueSoft,
     borderWidth: 1,
     borderColor: color.cue,

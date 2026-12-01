@@ -8,7 +8,7 @@ import { PLACEMENT, REALITY_COPY, SOFT_HINT_COPY, framingCopy, noRoomTip, phoneC
 import { SetupDiagram } from '@/ui/Diagrams';
 import { LevelVial } from '@/ui/LevelVial';
 import { Body, Button, Display, Label, Mono } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { move as color, radius, space, type } from '@/ui/theme';
 import { isTimed } from '@/engine/exercises';
 
 /** Step 1: get the phone standing level on the floor. */

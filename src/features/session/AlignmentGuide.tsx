@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } fr
 import type { SessionSnapshot } from '@/engine/session';
 import { Label, Strong } from '@/ui/primitives';
 import type { PreviewFit } from '@/ui/SkeletonOverlay';
-import { color, radius, space, type } from '@/ui/theme';
+import { move as color, radius, space, type } from '@/ui/theme';
 
 type Edge = 'left' | 'right';
 

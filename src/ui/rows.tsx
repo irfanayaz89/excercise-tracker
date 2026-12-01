@@ -1,15 +1,23 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Body, Chip, Label, Strong } from './primitives';
-import { color, radius, space, type } from './theme';
+import { usePalette } from './palette';
+import { space, type } from './theme';
 
 /** Grouped rows used by Settings and the Screen Time screens. */
-/** A titled card of rows. No title when the page itself already says what the card is. */
+/**
+ * A titled group of rows: a rounded glass card, rows divided by hairlines. No title when the page
+ * itself already says what the group is.
+ */
 export function Section({ title, children }: { title?: string; children: ReactNode }) {
+  const c = usePalette();
   return (
-    <View style={{ gap: space.md }}>
+    <View style={{ gap: space.sm }}>
       {title ? <Label tone="vial">{title}</Label> : null}
-      <View style={styles.section}>{children}</View>
+      <View style={[styles.section, { backgroundColor: c.glass, borderColor: c.glassLine }]}>
+        {/* The last row's divider tucks under the group's edge. */}
+        <View style={{ marginBottom: -StyleSheet.hairlineWidth }}>{children}</View>
+      </View>
     </View>
   );
 }
@@ -27,8 +35,9 @@ export function ToggleRow({
   onChange: (v: boolean) => void;
   disabled?: boolean;
 }) {
+  const c = usePalette();
   return (
-    <View style={[styles.row, disabled && { opacity: 0.45 }]}>
+    <View style={[styles.row, { borderBottomColor: c.line }, disabled && { opacity: 0.45 }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Strong>{label}</Strong>
         <Body tone="muted" size={type.caption}>
@@ -39,8 +48,8 @@ export function ToggleRow({
         value={value}
         disabled={disabled}
         onValueChange={onChange}
-        trackColor={{ false: color.raised, true: color.vial }}
-        thumbColor={value ? color.vialInk : color.chalk2}
+        trackColor={{ false: c.raised, true: c.vial }}
+        thumbColor={value ? c.vialInk : c.chalk2}
         accessibilityLabel={label}
       />
     </View>
@@ -60,8 +69,9 @@ export function ChoiceRow({
   options: [string, string][];
   onChange: (v: string) => void;
 }) {
+  const c = usePalette();
   return (
-    <View style={[styles.row, { flexDirection: 'column', alignItems: 'stretch' }]}>
+    <View style={[styles.row, { borderBottomColor: c.line, flexDirection: 'column', alignItems: 'stretch' }]}>
       <Strong>{label}</Strong>
       <Body tone="muted" size={type.caption}>
         {hint}
@@ -89,13 +99,19 @@ export function LinkRow({
   onPress: () => void;
   disabled?: boolean;
 }) {
+  const c = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, disabled && { opacity: 0.45 }, pressed && { backgroundColor: color.raised }]}
+      style={({ pressed }) => [
+        styles.row,
+        { borderBottomColor: c.line },
+        disabled && { opacity: 0.45 },
+        pressed && { opacity: 0.6 },
+      ]}
     >
       <View style={{ flex: 1, gap: 2 }}>
         <Strong>{label}</Strong>
@@ -110,19 +126,20 @@ export function LinkRow({
           {value}
         </Body>
       ) : null}
-      <Label tone="muted">›</Label>
+      <Text style={{ color: c.muted, fontSize: type.emphasis }} accessible={false}>
+        ›
+      </Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { borderRadius: radius.lg, borderWidth: 1, borderColor: color.lineSoft, backgroundColor: color.surface, overflow: 'hidden' },
+  section: { borderRadius: 24, borderWidth: 1, paddingHorizontal: space.lg, overflow: 'hidden' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
-    padding: space.lg,
+    paddingVertical: space.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.line,
   },
 });
