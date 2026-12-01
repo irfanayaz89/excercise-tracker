@@ -16,7 +16,7 @@ import { AccessArt } from '@/features/screentime/AccessArt';
 import { FixedHeader, Glass, Glow, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
-import { Stagger } from '@/ui/Stagger';
+import { Actions, Stagger } from '@/ui/Stagger';
 import { BackPill, ProgressBar } from '@/ui/StepChrome';
 import { UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
 import { space, type } from '@/ui/theme';
@@ -137,8 +137,9 @@ export default function ScreenTimeSetup() {
     });
   };
 
+  // Left and right padding keeps clear of the notch, camera cutout or a side navigation bar in landscape.
   return (
-    <View style={{ flex: 1, backgroundColor: c.ground }}>
+    <View style={{ flex: 1, backgroundColor: c.ground, paddingLeft: insets.left, paddingRight: insets.right }}>
       <Glow />
       <ScrollView
         style={{ flex: 1 }}
@@ -158,7 +159,13 @@ export default function ScreenTimeSetup() {
                 ? "Trueline uses Apple's Screen Time. Apple only tells us tokens for the apps you pick, never their names or what you do in them. Nothing leaves your phone."
                 : 'Trueline needs to see which app is open (usage access) and to show its blocked screen over other apps. Nothing leaves your phone.'}
             </Body>
-            {access === 'unsupported' ? <Body tone="cue">{UNSUPPORTED_TEXT}</Body> : <Button label="Next" onPress={next} />}
+            {access === 'unsupported' ? (
+              <Body tone="cue">{UNSUPPORTED_TEXT}</Body>
+            ) : (
+              <Actions>
+                <Button label="Next" onPress={next} />
+              </Actions>
+            )}
           </Block>
         )}
 
@@ -194,8 +201,11 @@ export default function ScreenTimeSetup() {
                 )}
               </>
             )}
-            {access === 'ready' && !reconnect && <Button variant="ghost" label="Next" onPress={next} />}
-            {access === 'ready' && reconnect && <Button label="Done" onPress={() => router.back()} />}
+            {access === 'ready' && (
+              <Actions>
+                {reconnect ? <Button label="Done" onPress={() => router.back()} /> : <Button variant="ghost" label="Next" onPress={next} />}
+              </Actions>
+            )}
           </Block>
         )}
 
@@ -225,7 +235,9 @@ export default function ScreenTimeSetup() {
                 {pickError}
               </Body>
             )}
-            <Button label="Next" disabled={countLabel(rules.blocked) === 'None picked'} onPress={next} />
+            <Actions>
+              <Button label="Next" disabled={countLabel(rules.blocked) === 'None picked'} onPress={next} />
+            </Actions>
           </Block>
         )}
 
@@ -251,7 +263,9 @@ export default function ScreenTimeSetup() {
                 {pickError}
               </Body>
             )}
-            <Button label="Next" onPress={next} />
+            <Actions>
+              <Button label="Next" onPress={next} />
+            </Actions>
           </Block>
         )}
 
@@ -263,7 +277,9 @@ export default function ScreenTimeSetup() {
                 <Chip key={l} label={l} selected={rules.dailyLimitMin === v} onPress={() => set({ dailyLimitMin: v })} />
               ))}
             </View>
-            <Button label="Next" onPress={next} />
+            <Actions>
+              <Button label="Next" onPress={next} />
+            </Actions>
           </Block>
         )}
 
@@ -293,7 +309,9 @@ export default function ScreenTimeSetup() {
                 </Pressable>
               );
             })}
-            <Button label="Next" onPress={next} />
+            <Actions>
+              <Button label="Next" onPress={next} />
+            </Actions>
           </Block>
         )}
 
@@ -327,7 +345,9 @@ export default function ScreenTimeSetup() {
                 </Body>
               </Pressable>
             ))}
-            <Button label="Next" onPress={next} />
+            <Actions>
+              <Button label="Next" onPress={next} />
+            </Actions>
           </Block>
         )}
 
@@ -344,7 +364,9 @@ export default function ScreenTimeSetup() {
               />
               <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
             </Glass>
-            <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
+            <Actions>
+              <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
+            </Actions>
           </Block>
         )}
       </ScrollView>
@@ -364,7 +386,7 @@ export default function ScreenTimeSetup() {
 /** One step: its title and pieces appear top to bottom. */
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <View>
+    <View style={{ flexGrow: 1 }}>
       <Stagger key={title} gap={space.lg}>
         <Display size={type.headline}>{title}</Display>
         {children}
@@ -387,7 +409,7 @@ function Summary({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  page: { flexGrow: 1, paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

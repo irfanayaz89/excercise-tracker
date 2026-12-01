@@ -94,6 +94,7 @@ export function FixedHeader({
 }) {
   const c = usePalette();
   const top = useTopPad();
+  const { left, right } = useSafeAreaInsets();
   const [h, setH] = useState(0);
   const layout = (e: LayoutChangeEvent) => {
     const next = Math.round(e.nativeEvent.layout.height);
@@ -103,8 +104,11 @@ export function FixedHeader({
   return (
     <>
       {h > 0 && <HeaderBackdrop height={h} ground={c.ground} raised={raised} />}
-      <View style={[styles.fixed, styles.fixedRow, { paddingTop: top }]} onLayout={layout} pointerEvents="box-none">
-        {children}
+      {/* Full width and clear of side cutouts in landscape; the row itself is centred like the page. */}
+      <View style={[styles.fixed, { paddingTop: top, paddingLeft: left, paddingRight: right }]} onLayout={layout} pointerEvents="box-none">
+        <View style={styles.fixedRow} pointerEvents="box-none">
+          {children}
+        </View>
       </View>
     </>
   );

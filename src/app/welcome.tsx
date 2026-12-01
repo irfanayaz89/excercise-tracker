@@ -54,7 +54,7 @@ import { NumberField } from '@/ui/NumberField';
 import { Body, Button, Chip, Display, Label, LinkText, Strong } from '@/ui/primitives';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Atmosphere, usePalette } from '@/ui/palette';
-import { fadeIn, Stagger } from '@/ui/Stagger';
+import { Actions, fadeIn, Stagger } from '@/ui/Stagger';
 import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
 import { AccentFill } from '@/ui/AccentFill';
 import { confirmRotationOff } from '@/session/rotationCheck';
@@ -168,8 +168,9 @@ export default function Welcome() {
     },
   });
 
+  // Left and right padding keeps clear of the notch, camera cutout or a side navigation bar in landscape.
   return (
-    <View style={{ flex: 1, backgroundColor: c.ground }}>
+    <View style={{ flex: 1, backgroundColor: c.ground, paddingLeft: insets.left, paddingRight: insets.right }}>
       <Glow />
       <View style={[styles.top, { paddingTop: topPad }]}>
         <View style={styles.header}>
@@ -268,13 +269,13 @@ function HookStep({ next, skip, canBlock }: StepProps) {
           ))}
         </View>
       )}
-      <View style={{ gap: space.md }}>
+      <Actions>
         <Button label="Make my plan" size="lg" onPress={next} />
         <Button label="Skip, just count reps" variant="ghost" onPress={skip} />
         <Body tone="muted" size={type.note} style={{ textAlign: 'center' }}>
           Video never leaves your phone.
         </Body>
-      </View>
+      </Actions>
     </Stagger>
   );
 }
@@ -346,10 +347,12 @@ function PhoneStep({ p, set, next }: StepProps) {
           </Body>
         )}
       </View>
-      <Button label="Continue" size="lg" disabled={!picked} onPress={next} />
-      <Body tone="muted" size={type.caption}>
-        In a 2025 study of 467 adults, two weeks with less mobile internet on their phones improved their focus and mood.
-      </Body>
+      <Actions>
+        <Button label="Continue" size="lg" disabled={!picked} onPress={next} />
+        <Body tone="muted" size={type.caption}>
+          In a 2025 study of 467 adults, two weeks with less mobile internet on their phones improved their focus and mood.
+        </Body>
+      </Actions>
     </Stagger>
   );
 }
@@ -419,12 +422,14 @@ function BodyStep({ p, set, next }: StepProps) {
           ))}
         </View>
       </More>
-      <Button label="Continue" size="lg" onPress={next} />
-      {p.bodyTarget === null && p.bodyNow === null && (
-        <Body tone="muted" size={type.note} style={{ textAlign: 'center' }}>
-          Skip both and your plan is about screen time, with workouts to earn it.
-        </Body>
-      )}
+      <Actions>
+        <Button label="Continue" size="lg" onPress={next} />
+        {p.bodyTarget === null && p.bodyNow === null && (
+          <Body tone="muted" size={type.note} style={{ textAlign: 'center' }}>
+            Skip both and your plan is about screen time, with workouts to earn it.
+          </Body>
+        )}
+      </Actions>
     </Stagger>
   );
 }
@@ -467,7 +472,9 @@ function TierStep({ p, set, next }: StepProps) {
       {p.tier === 'committed' && (
         <Note>Strict lasts 7 days: no unlocks, and apps can’t come off the list. 100 verified push-ups end it early.</Note>
       )}
-      <Button label="Continue" size="lg" onPress={next} />
+      <Actions>
+        <Button label="Continue" size="lg" onPress={next} />
+      </Actions>
     </Stagger>
   );
 }
@@ -605,7 +612,9 @@ function YouStep({ p, set, next, safety, setSafety }: StepProps) {
       {(safety.includes('heart') || safety.includes('injury')) && (
         <Note>Check with your doctor before you start. Trueline will start you on Easy, and you can stop any time.</Note>
       )}
-      <Button label="Continue" size="lg" onPress={next} />
+      <Actions>
+        <Button label="Continue" size="lg" onPress={next} />
+      </Actions>
     </Stagger>
   );
 }
@@ -663,7 +672,9 @@ function GoalStep(props: StepProps) {
               : 'While pregnant or soon after birth, dieting to lose weight isn’t advised. Ask your midwife or doctor what suits you; gentle, regular workouts are the plan here.'
           }
         />
-        <Button label="Stay active instead" size="lg" onPress={() => set({ aim: 'stay-active' })} />
+        <Actions>
+          <Button label="Stay active instead" size="lg" onPress={() => set({ aim: 'stay-active' })} />
+        </Actions>
       </Stagger>
     );
   }
@@ -701,11 +712,13 @@ function WeightGoal({ p, set, next }: StepProps) {
               : `At your height, going under ${weight(floor, p.units)} would put you below a healthy weight (BMI 18.5), so Trueline won't set a weight-loss goal. Building strength is a better aim.`
           }
         />
-        <Button
-          label="Get stronger instead"
-          size="lg"
-          onPress={() => set({ aim: 'get-stronger', repGoal: p.repGoal ?? { exercise: 'pushup', reps: 20 } })}
-        />
+        <Actions>
+          <Button
+            label="Get stronger instead"
+            size="lg"
+            onPress={() => set({ aim: 'get-stronger', repGoal: p.repGoal ?? { exercise: 'pushup', reps: 20 } })}
+          />
+        </Actions>
       </Stagger>
     );
   }
@@ -752,7 +765,9 @@ function WeightGoal({ p, set, next }: StepProps) {
           : 'Your body already runs on very little, so eating less is not safe. Workouts and strength are the way forward.'}
       </Body>
       <DaysPicker {...{ p, set }} />
-      <Button label="See my plan" size="lg" onPress={next} />
+      <Actions>
+        <Button label="See my plan" size="lg" onPress={next} />
+      </Actions>
     </Stagger>
   );
 }
@@ -784,7 +799,9 @@ function StrengthGoal({ p, set, next }: StepProps) {
           : 'A good first target is about twice what you can do today.'}
       </Body>
       <DaysPicker {...{ p, set }} />
-      <Button label="See my plan" size="lg" onPress={next} />
+      <Actions>
+        <Button label="See my plan" size="lg" onPress={next} />
+      </Actions>
     </Stagger>
   );
 }
@@ -801,7 +818,9 @@ function ActiveGoal({ p, set, next }: StepProps) {
         }
       />
       <DaysPicker {...{ p, set }} hideLabel />
-      <Button label="See my plan" size="lg" onPress={next} />
+      <Actions>
+        <Button label="See my plan" size="lg" onPress={next} />
+      </Actions>
     </Stagger>
   );
 }
@@ -882,7 +901,9 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
     head = (
       <>
         <Label>Earn more screen time</Label>
-        <Strong size={type.callout}>{`An hour for ${workText(st.earning.rates.pushup, st.earning.firstStepPe, 'push-ups')}, then twice the work for each hour after`}</Strong>
+        <Strong
+          size={type.callout}
+        >{`An hour for ${workText(st.earning.rates.pushup, st.earning.firstStepPe, 'push-ups')}, then twice the work for each hour after`}</Strong>
       </>
     );
     rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, crunches and planks'], burn];
@@ -937,7 +958,9 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
       <Body tone="muted" size={type.caption}>
         {lose ? 'Not medical advice. Your weekly weigh-in is the real check.' : 'Not medical advice.'}
       </Body>
-      <Button label="Looks good" size="lg" onPress={next} />
+      <Actions>
+        <Button label="Looks good" size="lg" onPress={next} />
+      </Actions>
     </Stagger>
   );
 }
@@ -971,25 +994,27 @@ function AccessStep({ next }: StepProps) {
         <Point text="The camera is only on while a set is running." />
         <Point text="Motion sensors check the phone stands level, so angles read true." />
       </View>
-      {deniedCamera ? (
-        <>
-          <Body tone="cue">
-            Camera access is off. You can turn it on in Settings any time; until then you can still explore the guides.
+      <Actions>
+        {deniedCamera ? (
+          <>
+            <Body tone="cue">
+              Camera access is off. You can turn it on in Settings any time; until then you can still explore the guides.
+            </Body>
+            <Button label="Open Settings" size="lg" onPress={() => void Linking.openSettings()} />
+            <Button label="Continue without camera" variant="ghost" onPress={next} />
+          </>
+        ) : (
+          <>
+            <Button label={camera.hasPermission ? 'Continue' : 'Allow camera'} size="lg" onPress={() => void ask()} />
+            {!camera.hasPermission && <Button label="Not now" variant="ghost" onPress={next} />}
+          </>
+        )}
+        {motion === 'denied' && (
+          <Body tone="muted" size={type.caption}>
+            Motion is off: the level check will ask you to confirm the phone is set instead.
           </Body>
-          <Button label="Open Settings" size="lg" onPress={() => void Linking.openSettings()} />
-          <Button label="Continue without camera" variant="ghost" onPress={next} />
-        </>
-      ) : (
-        <>
-          <Button label={camera.hasPermission ? 'Continue' : 'Allow camera'} size="lg" onPress={() => void ask()} />
-          {!camera.hasPermission && <Button label="Not now" variant="ghost" onPress={next} />}
-        </>
-      )}
-      {motion === 'denied' && (
-        <Body tone="muted" size={type.caption}>
-          Motion is off: the level check will ask you to confirm the phone is set instead.
-        </Body>
-      )}
+        )}
+      </Actions>
     </Stagger>
   );
 }
@@ -1008,14 +1033,16 @@ function RotationStep({ next }: StepProps) {
           <Point text="That's it: the picture now turns with the phone." />
         </View>
       )}
-      <Button
-        label={c.ok.replace(', start', '')}
-        size="lg"
-        onPress={() => {
-          confirmRotationOff();
-          next();
-        }}
-      />
+      <Actions>
+        <Button
+          label={c.ok.replace(', start', '')}
+          size="lg"
+          onPress={() => {
+            confirmRotationOff();
+            next();
+          }}
+        />
+      </Actions>
     </Stagger>
   );
 }
@@ -1216,7 +1243,7 @@ const styles = StyleSheet.create({
   },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   markLine: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.vial },
-  page: { paddingHorizontal: space.xl, paddingTop: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  page: { flexGrow: 1, paddingHorizontal: space.xl, paddingTop: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
   glyphRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center', paddingVertical: space.sm },
   glyphTile: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: space.md },

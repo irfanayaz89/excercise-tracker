@@ -1,6 +1,7 @@
 import { Children, Fragment, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInUp } from 'react-native-reanimated';
+import { space } from './theme';
 
 /**
  * The app's one entrance: a soft fade with a short drift down from above, no bounce. Reduced
@@ -56,7 +57,12 @@ export function Stagger({
   return (
     <>
       {items.map(({ child, key }, i) => (
-        <Piece key={key} delay={settled ? 0 : start + i * step} spaced={i > 0 && gap > 0 ? gap : 0}>
+        <Piece
+          key={key}
+          delay={settled ? 0 : start + i * step}
+          spaced={i > 0 && gap > 0 ? gap : 0}
+          bottom={isValidElement(child) && child.type === Actions}
+        >
           {child}
         </Piece>
       ))}
@@ -65,15 +71,28 @@ export function Stagger({
 }
 
 /**
- * One piece. A piece that renders nothing (a note with nothing to say) is lifted out of the flow,
- * so it adds no gap; it comes back as soon as it has something to show.
+ * A step's buttons (and any small print that goes with them), as the last piece of a Stagger. When
+ * the screen has room to spare they sit at the bottom, by the thumb; when the content is long they
+ * simply follow it. The screen's content container needs `flexGrow: 1` for the room to exist.
  */
-function Piece({ delay, spaced, children }: { delay: number; spaced: number; children: ReactNode }) {
+export function Actions({ children, gap = space.md }: { children: ReactNode; gap?: number }) {
+  return <View style={{ gap }}>{children}</View>;
+}
+
+/**
+ * One piece. A piece that renders nothing (a note with nothing to say) is lifted out of the flow,
+ * so it adds no gap; it comes back as soon as it has something to show. `bottom` pushes it to the
+ * end of the screen (see Actions), keeping at least the usual gap above it.
+ */
+function Piece({ delay, spaced, bottom, children }: { delay: number; spaced: number; bottom: boolean; children: ReactNode }) {
   const [empty, setEmpty] = useState(false);
   return (
     <Animated.View
       onLayout={(e) => setEmpty(e.nativeEvent.layout.height === 0)}
-      style={[spaced > 0 && !empty ? { marginTop: spaced } : null, empty && styles.empty]}
+      style={[
+        bottom ? { marginTop: 'auto', paddingTop: spaced } : spaced > 0 && !empty ? { marginTop: spaced } : null,
+        empty && styles.empty,
+      ]}
       entering={riseIn(delay)}
     >
       {children}
