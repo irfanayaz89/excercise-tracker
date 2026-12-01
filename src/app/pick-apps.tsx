@@ -3,7 +3,7 @@ import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScreenTime, type InstalledApp } from '../../../../modules/screen-time/src';
+import { ScreenTime, type InstalledApp } from '../../modules/screen-time/src';
 import { finishPick } from '@/screentime/edit';
 import { EMPTY_SELECTION } from '@/screentime/rules';
 import type { Selection } from '@/screentime/types';
@@ -12,7 +12,11 @@ import { Body, Button, Display, Mono, Strong } from '@/ui/primitives';
 import { still as color, font, radius, space, type } from '@/ui/theme';
 import { Atmosphere } from '@/ui/palette';
 
-/** Android's app picker (iPhone uses Apple's own). Lists launchable apps with their categories. */
+/**
+ * Android's app picker (iPhone uses Apple's own). Lists launchable apps with their categories. It's a
+ * top-level screen, so it opens over whatever asked for it (Screen Time setup or the Focus tab) and
+ * Done or Cancel goes straight back there.
+ */
 function AppPickerBody() {
   const insets = useSafeAreaInsets();
   const topPad = useTopPad();

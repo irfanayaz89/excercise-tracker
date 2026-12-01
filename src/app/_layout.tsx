@@ -64,13 +64,13 @@ export default function RootLayout() {
 }
 
 /**
- * The clock is light on the night screens (Focus and its parts, the live set) and over sheets
+ * The clock is light on the night screens (Focus and its parts, the Android app list, the live set) and over sheets
  * (Settings and what opens from it, over a dimmed screen); otherwise it follows the phone.
  */
 function useClockStyle(): 'light' | 'dark' {
   const path = usePathname();
   const { redo } = useGlobalSearchParams<{ redo?: string }>();
-  const night = (path.startsWith('/screen-time') && path !== '/screen-time/setup') || path === '/session';
+  const night = (path.startsWith('/screen-time') && path !== '/screen-time/setup') || path === '/pick-apps' || path === '/session';
   const sheet = path === '/settings' || (path === '/welcome' && !!redo);
   if (night || sheet) return 'light';
   return scheme === 'light' ? 'dark' : 'light';
@@ -125,11 +125,7 @@ function AppShell({ intro, endIntro }: { intro: boolean; endIntro: () => void })
       <SafeAreaProvider>
         <StatusBar style={clock} animated />
         <Stack
-          screenLayout={({ route, children }) => (
-            <SheetInsets route={route}>
-              {children}
-            </SheetInsets>
-          )}
+          screenLayout={({ route, children }) => <SheetInsets route={route}>{children}</SheetInsets>}
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: color.ground },
@@ -145,6 +141,7 @@ function AppShell({ intro, endIntro }: { intro: boolean; endIntro: () => void })
           <Stack.Screen name="summary/[id]" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="screen-time/setup" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
+          <Stack.Screen name="pick-apps" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="earn" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="calories" options={{ animation: 'slide_from_bottom' }} />
         </Stack>

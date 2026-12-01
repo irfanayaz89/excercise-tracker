@@ -203,7 +203,7 @@ export default function ScreenTimeSetup() {
             )}
             {access === 'ready' && (
               <Actions>
-                {reconnect ? <Button label="Done" onPress={() => router.back()} /> : <Button variant="ghost" label="Next" onPress={next} />}
+                {reconnect ? <Button label="Done" onPress={() => router.back()} /> : <Button label="Next" onPress={next} />}
               </Actions>
             )}
           </Block>
