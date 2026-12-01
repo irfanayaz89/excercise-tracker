@@ -29,6 +29,8 @@ export interface Palette {
   faint: string;
   /** The accent, for fills and marks. */
   vial: string;
+  /** The accent as a gradient, for highlighted and selected fills (light end first). Text on it is `vialInk`. */
+  vialGradient: [string, string];
   /** Text on the accent. */
   vialInk: string;
   /** The accent as text or a thin line on the ground (darker in the light theme, for contrast). */

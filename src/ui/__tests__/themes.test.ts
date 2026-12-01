@@ -43,6 +43,8 @@ describe.each(versions)('%s', (_name, p) => {
 
   test('the accent: text on it, and as text on the ground', () => {
     expect(contrast(p.vialInk, p.vial)).toBeGreaterThanOrEqual(4.5);
+    // Highlighted fills are the accent as a gradient: its text reads at both ends.
+    for (const stop of p.vialGradient) expect(contrast(p.vialInk, stop)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.vialText, p.ground)).toBeGreaterThanOrEqual(4.5);
   });
 

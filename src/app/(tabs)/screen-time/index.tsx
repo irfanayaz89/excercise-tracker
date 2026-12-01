@@ -60,6 +60,7 @@ import { FeatureCard, Glass, Glow, MenuButton, TopScrim, onFeaturePalette } from
 import { Atmosphere } from '@/ui/palette';
 import { TrueLine } from '@/ui/TrueLine';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { TabScrollMarker } from '@/ui/TabScrollMarker';
 
 const LIMITS: [number | null, string][] = [
   [null, 'None'],
@@ -829,14 +830,16 @@ function Header({ pane = 'main' }: { pane?: Pane }) {
 function Page({ insets, children }: { insets: { top: number; bottom: number }; children: React.ReactNode }) {
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
-      >
-        <Glow />
-        <Stagger>{children}</Stagger>
-      </ScrollView>
+      <TabScrollMarker>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+        >
+          <Glow />
+          <Stagger>{children}</Stagger>
+        </ScrollView>
+      </TabScrollMarker>
       <TopScrim />
     </View>
   );

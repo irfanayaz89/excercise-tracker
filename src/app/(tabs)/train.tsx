@@ -22,6 +22,8 @@ import { color, font, radius, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { CARD_RADIUS, FeatureCard, Glass, Glow, MenuButton, TopScrim, onFeaturePalette } from '@/features/today/Surfaces';
 import { Atmosphere, usePalette } from '@/ui/palette';
+import { AccentFill } from '@/ui/AccentFill';
+import { TabScrollMarker } from '@/ui/TabScrollMarker';
 
 const show = (e: Exercise, v: number) => (isTimed(e) ? formatDuration(v) : String(v));
 
@@ -143,148 +145,151 @@ export default function Train() {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>
-      <ScrollView
-        style={{ flex: 1 }}
-        keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
-      >
-        <Glow />
-        <Stagger>
-          <View style={styles.header}>
-            <Display size={type.pageHero} accessibilityRole="header">
-              Train
-            </Display>
-            <MenuButton onPress={guard(() => router.push('/settings'))} />
-          </View>
+      <TabScrollMarker>
+        <ScrollView
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+        >
+          <Glow />
+          <Stagger>
+            <View style={styles.header}>
+              <Display size={type.pageHero} accessibilityRole="header">
+                Train
+              </Display>
+              <MenuButton onPress={guard(() => router.push('/settings'))} />
+            </View>
 
-          {profile && progress ? (
-            // The goal on a gradient card, its text in white.
-            <FeatureCard>
-              <Atmosphere palette={onFeaturePalette(c)}>
-                <GoalBlock profile={profile} progress={progress} onEdit={editGoal} onWeigh={(kg) => setProfile(withWeighIn(profile, kg))} />
-              </Atmosphere>
-            </FeatureCard>
-          ) : (
-            <Glass style={{ gap: space.sm }}>
-              <Strong>No fitness goal yet</Strong>
-              <Body tone="muted" size={type.note}>
-                Set one and Trueline works out the calories, a target date and how far along you are.
-              </Body>
-              <Button label="Set a goal" variant="ghost" onPress={editGoal} />
-            </Glass>
-          )}
+            {profile && progress ? (
+              // The goal on a gradient card, its text in white.
+              <FeatureCard>
+                <Atmosphere palette={onFeaturePalette(c)}>
+                  <GoalBlock profile={profile} progress={progress} onEdit={editGoal} onWeigh={(kg) => setProfile(withWeighIn(profile, kg))} />
+                </Atmosphere>
+              </FeatureCard>
+            ) : (
+              <Glass style={{ gap: space.sm }}>
+                <Strong>No fitness goal yet</Strong>
+                <Body tone="muted" size={type.note}>
+                  Set one and Trueline works out the calories, a target date and how far along you are.
+                </Body>
+                <Button label="Set a goal" variant="ghost" onPress={editGoal} />
+              </Glass>
+            )}
 
-          <View style={{ gap: space.md }}>
-            <Label>Exercises</Label>
-            <View style={styles.grid}>
-              {order.map((e, i) => {
-                const last = settings.exercise === e;
-                return (
-                  <Pressable
-                    key={e}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${EXERCISES[e].label}. ${EXERCISES[e].tagline}. ${show(e, weekTotal(e))}${isTimed(e) ? '' : ` ${EXERCISES[e].unit}`} in the last 7 days`}
-                    onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: e } }))}
-                    style={({ pressed }) => [
-                      styles.tile,
-                      // The last one fills the row when the count is odd.
-                      i === order.length - 1 && order.length % 2 === 1 && { flexBasis: '100%' },
-                      last ? { backgroundColor: c.vial } : { backgroundColor: c.glass, borderColor: c.glassLine, borderWidth: 1 },
-                      pressed && { transform: [{ scale: 0.98 }] },
-                    ]}
-                  >
-                    <View style={styles.tileTop}>
-                      <View style={[styles.bubble, { backgroundColor: last ? 'rgba(255,255,255,0.55)' : c.glassLine }]}>
-                        {last ? (
-                          <Atmosphere palette={{ ...c, chalk: c.vialInk, line: c.vialInk, muted: c.vialInk }}>
+            <View style={{ gap: space.md }}>
+              <Label>Exercises</Label>
+              <View style={styles.grid}>
+                {order.map((e, i) => {
+                  const last = settings.exercise === e;
+                  return (
+                    <Pressable
+                      key={e}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${EXERCISES[e].label}. ${EXERCISES[e].tagline}. ${show(e, weekTotal(e))}${isTimed(e) ? '' : ` ${EXERCISES[e].unit}`} in the last 7 days`}
+                      onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: e } }))}
+                      style={({ pressed }) => [
+                        styles.tile,
+                        // The last one fills the row when the count is odd.
+                        i === order.length - 1 && order.length % 2 === 1 && { flexBasis: '100%' },
+                        last ? { backgroundColor: c.vial } : { backgroundColor: c.glass, borderColor: c.glassLine, borderWidth: 1 },
+                        pressed && { transform: [{ scale: 0.98 }] },
+                      ]}
+                    >
+                      {last && <AccentFill />}
+                      <View style={styles.tileTop}>
+                        <View style={[styles.bubble, { backgroundColor: last ? 'rgba(255,255,255,0.55)' : c.glassLine }]}>
+                          {last ? (
+                            <Atmosphere palette={{ ...c, chalk: c.vialInk, line: c.vialInk, muted: c.vialInk }}>
+                              <ExerciseGlyph exercise={e} active size={40} />
+                            </Atmosphere>
+                          ) : (
                             <ExerciseGlyph exercise={e} active size={40} />
-                          </Atmosphere>
-                        ) : (
-                          <ExerciseGlyph exercise={e} active size={40} />
-                        )}
+                          )}
+                        </View>
+                        <View style={[styles.badge, { backgroundColor: last ? 'rgba(29,26,5,0.10)' : c.glass }]}>
+                          <Text style={[styles.badgeText, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.3}>
+                            {show(e, weekTotal(e))}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={[styles.badge, { backgroundColor: last ? 'rgba(29,26,5,0.10)' : c.glass }]}>
-                        <Text style={[styles.badgeText, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.3}>
-                          {show(e, weekTotal(e))}
+                      <View style={{ gap: 2 }}>
+                        <Text style={[styles.tileTitle, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.4}>
+                          {EXERCISES[e].label}
+                        </Text>
+                        <Text style={[styles.tileSub, { color: last ? c.vialInk : c.muted }]} maxFontSizeMultiplier={1.4}>
+                          {EXERCISES[e].tagline}
                         </Text>
                       </View>
-                    </View>
-                    <View style={{ gap: 2 }}>
-                      <Text style={[styles.tileTitle, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.4}>
-                        {EXERCISES[e].label}
-                      </Text>
-                      <Text style={[styles.tileSub, { color: last ? c.vialInk : c.muted }]} maxFontSizeMultiplier={1.4}>
-                        {EXERCISES[e].tagline}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Body tone="muted" size={type.caption}>
+                Numbers are the last 7 days.
+              </Body>
             </View>
-            <Body tone="muted" size={type.caption}>
-              Numbers are the last 7 days.
-            </Body>
-          </View>
 
-          {/* The outlook comes after today's work and the exercises: doing a set is the main job here. */}
-          {profile && perSession && (
-            <ProjectionCard
-              perSession={perSession}
-              perWeek={profile.daysPerWeek}
-              units={profile.units}
-              dailyDeficit={deficit}
-              forecast={forecast}
-              targetChangeKg={deficit > 0 && profile.targetKg !== null ? profile.weightKg - profile.targetKg : null}
-            />
-          )}
+            {/* The outlook comes after today's work and the exercises: doing a set is the main job here. */}
+            {profile && perSession && (
+              <ProjectionCard
+                perSession={perSession}
+                perWeek={profile.daysPerWeek}
+                units={profile.units}
+                dailyDeficit={deficit}
+                forecast={forecast}
+                targetChangeKg={deficit > 0 && profile.targetKg !== null ? profile.weightKg - profile.targetKg : null}
+              />
+            )}
 
-          <View style={{ gap: space.md }}>
-            <Label>Recent sets</Label>
-            {rows.length > 0 && (
-              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show sets of">
-                <Chip
-                  label="All"
-                  selected={filter === 'all'}
-                  onPress={() => {
-                    setFilter('all');
-                    setLimit(30);
-                  }}
-                />
-                {EXERCISE_IDS.map((e) => (
+            <View style={{ gap: space.md }}>
+              <Label>Recent sets</Label>
+              {rows.length > 0 && (
+                <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Show sets of">
                   <Chip
-                    key={e}
-                    label={EXERCISES[e].label}
-                    selected={filter === e}
+                    label="All"
+                    selected={filter === 'all'}
                     onPress={() => {
-                      setFilter(e);
+                      setFilter('all');
                       setLimit(30);
                     }}
                   />
-                ))}
-              </View>
+                  {EXERCISE_IDS.map((e) => (
+                    <Chip
+                      key={e}
+                      label={EXERCISES[e].label}
+                      selected={filter === e}
+                      onPress={() => {
+                        setFilter(e);
+                        setLimit(30);
+                      }}
+                    />
+                  ))}
+                </View>
+              )}
+              <Glass style={{ paddingVertical: space.xs }}>
+                <HistoryList
+                  body={body}
+                  rows={shown.slice(0, limit)}
+                  guard={guard}
+                  empty={
+                    rows.length === 0
+                      ? 'No sets yet. Pick an exercise above; each finished set is saved here.'
+                      : 'No sets of this exercise yet.'
+                  }
+                />
+              </Glass>
+              {shown.length > limit && <Button label="Show more" variant="ghost" size="sm" onPress={() => setLimit((n) => n + 30)} />}
+            </View>
+            {rows.length === 0 && (
+              <Body tone="muted" size={type.caption}>
+                More exercises are on the way.
+              </Body>
             )}
-            <Glass style={{ paddingVertical: space.xs }}>
-              <HistoryList
-                body={body}
-                rows={shown.slice(0, limit)}
-                guard={guard}
-                empty={
-                  rows.length === 0
-                    ? 'No sets yet. Pick an exercise above; each finished set is saved here.'
-                    : 'No sets of this exercise yet.'
-                }
-              />
-            </Glass>
-            {shown.length > limit && <Button label="Show more" variant="ghost" size="sm" onPress={() => setLimit((n) => n + 30)} />}
-          </View>
-          {rows.length === 0 && (
-            <Body tone="muted" size={type.caption}>
-              More exercises are on the way.
-            </Body>
-          )}
-        </Stagger>
-      </ScrollView>
+          </Stagger>
+        </ScrollView>
+      </TabScrollMarker>
       <TopScrim />
     </View>
   );
@@ -429,7 +434,7 @@ function GoalBlock({
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 168, borderRadius: CARD_RADIUS, padding: space.lg, justifyContent: 'space-between' },
+  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 168, borderRadius: CARD_RADIUS, padding: space.lg, justifyContent: 'space-between', overflow: 'hidden' },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.xs },
   bubble: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },

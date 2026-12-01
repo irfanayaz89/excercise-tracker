@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { usePalette } from './palette';
 import { font, radius, space, type, type Palette } from './theme';
+import { AccentFill } from './AccentFill';
 
 type Tone = 'chalk' | 'chalk2' | 'muted' | 'faint' | 'vial' | 'good' | 'cue' | 'fault' | 'ink';
 
@@ -186,6 +187,7 @@ export function Button({ label, variant = 'vial', size = 'md', icon, style, disa
       ]}
       {...rest}
     >
+      {variant === 'vial' && !disabled && <AccentFill />}
       {icon}
       <Text
         // Button text is the plain reading face: big buttons follow headlines (1.3×) so they don't fill the screen.
@@ -234,6 +236,7 @@ export function Chip({
         pressed && { transform: [{ scale: 0.96 }] },
       ]}
     >
+      {selected && <AccentFill />}
       <Text
         maxFontSizeMultiplier={LABEL_SCALE}
         style={{ fontFamily: font.bodySemi, fontSize: type.note, color: selected ? c.vialInk : c.chalk2 }}
@@ -292,6 +295,7 @@ const styles = StyleSheet.create({
   // Pills, like the references: rounding is for things you press.
   btn: {
     borderRadius: radius.pill,
+    overflow: 'hidden',
     borderWidth: 1,
     paddingHorizontal: space.xl,
     paddingVertical: space.sm,
@@ -301,6 +305,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   chip: {
+    overflow: 'hidden',
     minWidth: 52,
     minHeight: 44,
     paddingVertical: space.xs,

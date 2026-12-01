@@ -25,6 +25,8 @@ import { Atmosphere, usePalette } from '@/ui/palette';
 import { Body, Label } from '@/ui/primitives';
 import { font, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { AccentFill } from '@/ui/AccentFill';
+import { TabScrollMarker } from '@/ui/TabScrollMarker';
 
 /** Local midnight `daysAgo` calendar days back (safe across clock changes). */
 const startOfDay = (daysAgo = 0) => {
@@ -138,289 +140,291 @@ export default function Today() {
   return (
     <View style={{ flex: 1, backgroundColor: c.ground }}>
       <ScrollYProvider value={scrollY}>
-        <Animated.ScrollView
-          style={{ flex: 1 }}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
-        >
-          <Glow />
-          <Stagger>
-            <View style={styles.header}>
-              <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Trueline">
-                <View style={[styles.markLine, { backgroundColor: c.vial }]} />
-                <Text style={[styles.wordmarkText, { color: c.chalk }]} maxFontSizeMultiplier={1.2}>
-                  TRUELINE
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Settings"
-                onPress={guard(() => router.push('/settings'))}
-                style={[styles.round, { backgroundColor: c.chalk }]}
-              >
-                <View style={styles.dots}>
-                  {[0, 1, 2, 3].map((i) => (
-                    <View key={i} style={[styles.dot, { backgroundColor: c.ground }]} />
-                  ))}
-                </View>
-              </Pressable>
-            </View>
-
-            <View style={{ gap: 2, marginTop: space.md }}>
-              <Body tone="muted" size={type.note}>
-                {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}
-              </Body>
-              <Text style={[styles.greeting, { color: c.chalk }]} maxFontSizeMultiplier={1.4} accessibilityRole="header">
-                {greeting(now.getHours())}
-              </Text>
-            </View>
-
-            {away !== null && away >= 7 && (
-              <Glass>
-                <Label tone="vial">Welcome back</Label>
-                <Body size={type.detail}>{`It's been ${away} days. All ${totalSets} sets are still here. Any set counts.`}</Body>
-              </Glass>
-            )}
-
-            <ScreenTimeHero guard={guard} />
-
-            {/* Two big actions, side by side. */}
-            <View style={styles.pair}>
-              <ActionTile
-                accent
-                onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: ex } }))}
-                label={
-                  screenOn && earnOpen
-                    ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${workText(st.rules.earning.rates[ex], ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)}`
-                    : screenOn
-                      ? `Earn time with ${EXERCISES[ex].label}`
-                      : `Start ${EXERCISES[ex].label}`
-                }
-                badge={screenOn && earnOpen ? `+${formatMin(st.rules.earning.stepMin)}` : undefined}
-                icon={<ExerciseGlyph exercise={ex} size={40} />}
-                title={screenOn ? `Earn\ntime` : `Start\n${EXERCISES[ex].label.toLowerCase()}`}
-              />
-              {screenOn ? (
-                <ActionTile
-                  onPress={guard(() => router.navigate('/screen-time'))}
-                  label="Screen time"
-                  badge={budget ? `${Math.round(budget.used)}/${Math.round(budget.total)}` : `${Math.round(st.today.usedMin)} min`}
-                  icon={<LockIcon color={c.chalk} />}
-                  title={'Screen\ntime'}
-                />
-              ) : (
-                <ActionTile
-                  onPress={guard(() => router.navigate('/train'))}
-                  label="All exercises"
-                  badge={String(EXERCISE_IDS.length)}
-                  icon={<ExerciseGlyph exercise="plank" size={40} />}
-                  title={'All\nexercises'}
-                />
-              )}
-            </View>
-
-            {/* Stat tiles: swipe for more. */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles} style={styles.tilesWrap}>
-              <StatTile label={'Reps\ntoday'} value={String(repsOf(today))} note={`yesterday ${repsOf(yesterday)}`} />
-              <StatTile
-                label={'Plank\ntoday'}
-                value={formatDuration(holdOf(today))}
-                note={`yesterday ${formatDuration(holdOf(yesterday))}`}
-              />
-              {body && (
-                <StatTile
-                  label={'Burned\ntoday'}
-                  value={String(Math.round(burned.kcal))}
-                  unit="kcal"
-                  note={`likely ${Math.round(burned.low)}–${Math.round(burned.high)}`}
-                />
-              )}
-              {screenOn && (
-                <StatTile
-                  accent
-                  label={'Earned\ntoday'}
-                  value={String(Math.round(st.today.earnedMin))}
-                  unit="min"
-                  note={`of ${formatMin(st.rules.earning.dailyCapMin)} a day`}
-                />
-              )}
-              <StatTile
-                label={'Weekly\nstreak'}
-                value={String(streak.current)}
-                unit={streak.current === 1 ? 'week' : 'weeks'}
-                note={`best ${streak.best}`}
-              />
-              <StatTile label={'Workout\ndays'} value={`${daysThisWeek}/${profile?.daysPerWeek ?? 3}`} note="this week" />
-              {screenOn && <StatTile label={'Focus\nheld'} value={String(focusMinutes(st.today))} unit="min" note="today" />}
-              {daily && (
-                <StatTile
-                  label={'Daily\ntarget'}
-                  value={`${Math.min(100, Math.round((repsOf(today) / daily.reps) * 100))}%`}
-                  note={`${repsOf(today)} of ${daily.reps} reps`}
-                />
-              )}
-            </ScrollView>
-
-            {/* The week on a gradient card. */}
-            <FeatureCard>
-              <View style={styles.cardHead}>
-                <Text style={[styles.cardTitle, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
-                  Your week
-                </Text>
-                {screenOn && (
-                  <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Chart shows">
-                    {(['screen', 'reps'] as const).map((k) => (
-                      <Pressable
-                        key={k}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: chart === k }}
-                        onPress={() => setChart(k)}
-                        style={[styles.segBtn, chart === k && { backgroundColor: c.onFeature }]}
-                      >
-                        <Text style={[styles.segText, { color: chart === k ? '#14202A' : c.onFeature }]} maxFontSizeMultiplier={1.3}>
-                          {k === 'screen' ? 'Screen time' : 'Reps'}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
-              </View>
-              <Reveal>
-                {(play) => <AreaChart play={play} points={points} format={(v) => (showScreen ? formatMin(v) : `${v} reps`)} />}
-              </Reveal>
-              <View>
-                <Text style={[styles.cardBig, { color: c.onFeature }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
-                  {showScreen ? formatMin(weekTotal) : String(weekTotal)}
-                </Text>
-                <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
-                  {showScreen ? 'in blocked apps, last 7 days' : 'reps, last 7 days'}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel="See all stats, by week and month"
-                onPress={guard(() => router.navigate('/stats'))}
-                hitSlop={8}
-                style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
-              >
-                <Text style={[styles.moreText, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
-                  See all stats
-                </Text>
-              </Pressable>
-            </FeatureCard>
-
-            {/* Today's minutes, one dot each. */}
-            {budget && budget.total > 0 && (
-              <Glass style={{ gap: space.md }}>
-                <Text style={[styles.cardTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.4}>
-                  Today&apos;s minutes
-                </Text>
-                <DotBudget budget={budget} />
-              </Glass>
-            )}
-
-            {/* Sets by exercise, as rings. */}
-            <FeatureCard>
-              <Text style={[styles.cardTitle, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
-                Sets by exercise
-              </Text>
-              {shares.length > 0 ? (
-                <>
-                  <View style={styles.legend}>
-                    {shares.map((s, i) => (
-                      <View key={s.exercise} style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: ringColors(c)[i] ?? c.onFeatureMuted }]} />
-                        <Text style={[styles.legendText, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
-                          {`${EXERCISES[s.exercise].label} ${Math.round(s.part * 100)}%`}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                  <View
-                    style={{ alignItems: 'center' }}
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel={`Sets this week: ${shares.map((s) => `${EXERCISES[s.exercise].label} ${s.sets}`).join(', ')}`}
-                  >
-                    <Reveal>{(play) => <RingChart play={play} parts={shares} />}</Reveal>
-                  </View>
-                </>
-              ) : (
-                <View style={{ alignItems: 'center', gap: space.md }}>
-                  <Reveal>{(play) => <RingChart play={play} parts={[]} />}</Reveal>
-                  <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
-                    No sets this week yet. Your first one fills a ring.
+        <TabScrollMarker>
+          <Animated.ScrollView
+            style={{ flex: 1 }}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
+          >
+            <Glow />
+            <Stagger>
+              <View style={styles.header}>
+                <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Trueline">
+                  <View style={[styles.markLine, { backgroundColor: c.vial }]} />
+                  <Text style={[styles.wordmarkText, { color: c.chalk }]} maxFontSizeMultiplier={1.2}>
+                    TRUELINE
                   </Text>
                 </View>
-              )}
-              <View>
-                <Text style={[styles.cardBig, { color: c.onFeature }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
-                  {weekRows.length}
-                </Text>
-                <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
-                  sets in the last 7 days
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Settings"
+                  onPress={guard(() => router.push('/settings'))}
+                  style={[styles.round, { backgroundColor: c.chalk }]}
+                >
+                  <View style={styles.dots}>
+                    {[0, 1, 2, 3].map((i) => (
+                      <View key={i} style={[styles.dot, { backgroundColor: c.ground }]} />
+                    ))}
+                  </View>
+                </Pressable>
+              </View>
+
+              <View style={{ gap: 2, marginTop: space.md }}>
+                <Body tone="muted" size={type.note}>
+                  {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}
+                </Body>
+                <Text style={[styles.greeting, { color: c.chalk }]} maxFontSizeMultiplier={1.4} accessibilityRole="header">
+                  {greeting(now.getHours())}
                 </Text>
               </View>
-            </FeatureCard>
 
-            {/* Coming up: rounded rows. */}
-            <View style={{ gap: space.sm }}>
-              <Label>Coming up</Label>
-              {next && (
-                <Row
-                  guard={guard}
-                  onPress={() => router.navigate('/screen-time')}
-                  icon={<LockIcon color={c.chalk} />}
-                  title={`${next.name} lock`}
-                  sub={
-                    next.running
-                      ? `Until ${formatClock(deviceZone, next.end, st.now)}`
-                      : `Starts ${formatClock(deviceZone, next.start, st.now)}`
+              {away !== null && away >= 7 && (
+                <Glass>
+                  <Label tone="vial">Welcome back</Label>
+                  <Body size={type.detail}>{`It's been ${away} days. All ${totalSets} sets are still here. Any set counts.`}</Body>
+                </Glass>
+              )}
+
+              <ScreenTimeHero guard={guard} />
+
+              {/* Two big actions, side by side. */}
+              <View style={styles.pair}>
+                <ActionTile
+                  accent
+                  onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: ex } }))}
+                  label={
+                    screenOn && earnOpen
+                      ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${workText(st.rules.earning.rates[ex], ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)}`
+                      : screenOn
+                        ? `Earn time with ${EXERCISES[ex].label}`
+                        : `Start ${EXERCISES[ex].label}`
                   }
+                  badge={screenOn && earnOpen ? `+${formatMin(st.rules.earning.stepMin)}` : undefined}
+                  icon={<ExerciseGlyph exercise={ex} size={40} />}
+                  title={screenOn ? `Earn\ntime` : `Start\n${EXERCISES[ex].label.toLowerCase()}`}
                 />
+                {screenOn ? (
+                  <ActionTile
+                    onPress={guard(() => router.navigate('/screen-time'))}
+                    label="Screen time"
+                    badge={budget ? `${Math.round(budget.used)}/${Math.round(budget.total)}` : `${Math.round(st.today.usedMin)} min`}
+                    icon={<LockIcon color={c.chalk} />}
+                    title={'Screen\ntime'}
+                  />
+                ) : (
+                  <ActionTile
+                    onPress={guard(() => router.navigate('/train'))}
+                    label="All exercises"
+                    badge={String(EXERCISE_IDS.length)}
+                    icon={<ExerciseGlyph exercise="plank" size={40} />}
+                    title={'All\nexercises'}
+                  />
+                )}
+              </View>
+
+              {/* Stat tiles: swipe for more. */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles} style={styles.tilesWrap}>
+                <StatTile label={'Reps\ntoday'} value={String(repsOf(today))} note={`yesterday ${repsOf(yesterday)}`} />
+                <StatTile
+                  label={'Plank\ntoday'}
+                  value={formatDuration(holdOf(today))}
+                  note={`yesterday ${formatDuration(holdOf(yesterday))}`}
+                />
+                {body && (
+                  <StatTile
+                    label={'Burned\ntoday'}
+                    value={String(Math.round(burned.kcal))}
+                    unit="kcal"
+                    note={`likely ${Math.round(burned.low)}–${Math.round(burned.high)}`}
+                  />
+                )}
+                {screenOn && (
+                  <StatTile
+                    accent
+                    label={'Earned\ntoday'}
+                    value={String(Math.round(st.today.earnedMin))}
+                    unit="min"
+                    note={`of ${formatMin(st.rules.earning.dailyCapMin)} a day`}
+                  />
+                )}
+                <StatTile
+                  label={'Weekly\nstreak'}
+                  value={String(streak.current)}
+                  unit={streak.current === 1 ? 'week' : 'weeks'}
+                  note={`best ${streak.best}`}
+                />
+                <StatTile label={'Workout\ndays'} value={`${daysThisWeek}/${profile?.daysPerWeek ?? 3}`} note="this week" />
+                {screenOn && <StatTile label={'Focus\nheld'} value={String(focusMinutes(st.today))} unit="min" note="today" />}
+                {daily && (
+                  <StatTile
+                    label={'Daily\ntarget'}
+                    value={`${Math.min(100, Math.round((repsOf(today) / daily.reps) * 100))}%`}
+                    note={`${repsOf(today)} of ${daily.reps} reps`}
+                  />
+                )}
+              </ScrollView>
+
+              {/* The week on a gradient card. */}
+              <FeatureCard>
+                <View style={styles.cardHead}>
+                  <Text style={[styles.cardTitle, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
+                    Your week
+                  </Text>
+                  {screenOn && (
+                    <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Chart shows">
+                      {(['screen', 'reps'] as const).map((k) => (
+                        <Pressable
+                          key={k}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: chart === k }}
+                          onPress={() => setChart(k)}
+                          style={[styles.segBtn, chart === k && { backgroundColor: c.onFeature }]}
+                        >
+                          <Text style={[styles.segText, { color: chart === k ? '#14202A' : c.onFeature }]} maxFontSizeMultiplier={1.3}>
+                            {k === 'screen' ? 'Screen time' : 'Reps'}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </View>
+                <Reveal>
+                  {(play) => <AreaChart play={play} points={points} format={(v) => (showScreen ? formatMin(v) : `${v} reps`)} />}
+                </Reveal>
+                <View>
+                  <Text style={[styles.cardBig, { color: c.onFeature }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
+                    {showScreen ? formatMin(weekTotal) : String(weekTotal)}
+                  </Text>
+                  <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
+                    {showScreen ? 'in blocked apps, last 7 days' : 'reps, last 7 days'}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel="See all stats, by week and month"
+                  onPress={guard(() => router.navigate('/stats'))}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={[styles.moreText, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
+                    See all stats
+                  </Text>
+                </Pressable>
+              </FeatureCard>
+
+              {/* Today's minutes, one dot each. */}
+              {budget && budget.total > 0 && (
+                <Glass style={{ gap: space.md }}>
+                  <Text style={[styles.cardTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.4}>
+                    Today&apos;s minutes
+                  </Text>
+                  <DotBudget budget={budget} />
+                </Glass>
               )}
-              {screenOn &&
-                st.rules.appLimits
-                  .filter((l) => l.enabled && l.dailyMin !== null)
-                  .map((l) => {
-                    const used = Math.min(l.dailyMin!, st.today.appUsed?.[l.id] ?? 0);
-                    return (
-                      <Row
-                        key={l.id}
-                        guard={guard}
-                        onPress={() => router.navigate('/screen-time')}
-                        icon={<LockIcon color={c.chalk} />}
-                        title={l.name}
-                        sub={
-                          used >= l.dailyMin!
-                            ? 'Limit used, locked today'
-                            : `${formatMin(l.dailyMin! - used)} left of ${formatMin(l.dailyMin!)}`
-                        }
-                      />
-                    );
-                  })}
-              {last ? (
-                <Row
-                  guard={guard}
-                  onPress={() => router.push({ pathname: '/summary/[id]', params: { id: last.id } })}
-                  icon={<ExerciseGlyph exercise={last.exercise} size={30} />}
-                  title={`Last set: ${isTimed(last.exercise) ? formatDuration(last.holdMs) : `${last.totalReps} ${EXERCISES[last.exercise].unit}`}`}
-                  sub={new Date(last.startedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
-                />
-              ) : (
-                <Row
-                  guard={guard}
-                  onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: ex } })}
-                  icon={<ExerciseGlyph exercise={ex} size={30} />}
-                  title="Your first set"
-                  sub={`${EXERCISES[ex].label}, counted by the camera`}
-                />
-              )}
-            </View>
-          </Stagger>
-        </Animated.ScrollView>
+
+              {/* Sets by exercise, as rings. */}
+              <FeatureCard>
+                <Text style={[styles.cardTitle, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
+                  Sets by exercise
+                </Text>
+                {shares.length > 0 ? (
+                  <>
+                    <View style={styles.legend}>
+                      {shares.map((s, i) => (
+                        <View key={s.exercise} style={styles.legendItem}>
+                          <View style={[styles.legendDot, { backgroundColor: ringColors(c)[i] ?? c.onFeatureMuted }]} />
+                          <Text style={[styles.legendText, { color: c.onFeature }]} maxFontSizeMultiplier={1.4}>
+                            {`${EXERCISES[s.exercise].label} ${Math.round(s.part * 100)}%`}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                    <View
+                      style={{ alignItems: 'center' }}
+                      accessible
+                      accessibilityRole="image"
+                      accessibilityLabel={`Sets this week: ${shares.map((s) => `${EXERCISES[s.exercise].label} ${s.sets}`).join(', ')}`}
+                    >
+                      <Reveal>{(play) => <RingChart play={play} parts={shares} />}</Reveal>
+                    </View>
+                  </>
+                ) : (
+                  <View style={{ alignItems: 'center', gap: space.md }}>
+                    <Reveal>{(play) => <RingChart play={play} parts={[]} />}</Reveal>
+                    <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
+                      No sets this week yet. Your first one fills a ring.
+                    </Text>
+                  </View>
+                )}
+                <View>
+                  <Text style={[styles.cardBig, { color: c.onFeature }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
+                    {weekRows.length}
+                  </Text>
+                  <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
+                    sets in the last 7 days
+                  </Text>
+                </View>
+              </FeatureCard>
+
+              {/* Coming up: rounded rows. */}
+              <View style={{ gap: space.sm }}>
+                <Label>Coming up</Label>
+                {next && (
+                  <Row
+                    guard={guard}
+                    onPress={() => router.navigate('/screen-time')}
+                    icon={<LockIcon color={c.chalk} />}
+                    title={`${next.name} lock`}
+                    sub={
+                      next.running
+                        ? `Until ${formatClock(deviceZone, next.end, st.now)}`
+                        : `Starts ${formatClock(deviceZone, next.start, st.now)}`
+                    }
+                  />
+                )}
+                {screenOn &&
+                  st.rules.appLimits
+                    .filter((l) => l.enabled && l.dailyMin !== null)
+                    .map((l) => {
+                      const used = Math.min(l.dailyMin!, st.today.appUsed?.[l.id] ?? 0);
+                      return (
+                        <Row
+                          key={l.id}
+                          guard={guard}
+                          onPress={() => router.navigate('/screen-time')}
+                          icon={<LockIcon color={c.chalk} />}
+                          title={l.name}
+                          sub={
+                            used >= l.dailyMin!
+                              ? 'Limit used, locked today'
+                              : `${formatMin(l.dailyMin! - used)} left of ${formatMin(l.dailyMin!)}`
+                          }
+                        />
+                      );
+                    })}
+                {last ? (
+                  <Row
+                    guard={guard}
+                    onPress={() => router.push({ pathname: '/summary/[id]', params: { id: last.id } })}
+                    icon={<ExerciseGlyph exercise={last.exercise} size={30} />}
+                    title={`Last set: ${isTimed(last.exercise) ? formatDuration(last.holdMs) : `${last.totalReps} ${EXERCISES[last.exercise].unit}`}`}
+                    sub={new Date(last.startedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
+                  />
+                ) : (
+                  <Row
+                    guard={guard}
+                    onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: ex } })}
+                    icon={<ExerciseGlyph exercise={ex} size={30} />}
+                    title="Your first set"
+                    sub={`${EXERCISES[ex].label}, counted by the camera`}
+                  />
+                )}
+              </View>
+            </Stagger>
+          </Animated.ScrollView>
+        </TabScrollMarker>
       </ScrollYProvider>
       <TopScrim />
     </View>
@@ -456,6 +460,7 @@ function ActionTile({
         pressed && { transform: [{ scale: 0.98 }] },
       ]}
     >
+      {accent && <AccentFill />}
       <View style={styles.actionTop}>
         <View style={[styles.iconBubble, { backgroundColor: accent ? 'rgba(255,255,255,0.55)' : c.glassLine }]}>
           {/* On the yellow tile the figure is drawn in dark ink, whatever the theme. */}
@@ -566,7 +571,7 @@ const styles = StyleSheet.create({
   dot: { width: 5, height: 5, borderRadius: 3 },
   greeting: { fontFamily: font.display, fontSize: 28, lineHeight: 34 },
   pair: { flexDirection: 'row', gap: space.md },
-  action: { flex: 1, minHeight: 176, borderRadius: CARD_RADIUS, padding: space.lg, justifyContent: 'space-between' },
+  action: { flex: 1, minHeight: 176, borderRadius: CARD_RADIUS, padding: space.lg, justifyContent: 'space-between', overflow: 'hidden' },
   actionTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.xs },
   iconBubble: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },

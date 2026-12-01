@@ -9,6 +9,7 @@ import { usePalette } from '@/ui/palette';
 import { Body, Button, Strong } from '@/ui/primitives';
 import { TrueLine } from '@/ui/TrueLine';
 import { font, space, type } from '@/ui/theme';
+import { AccentFill } from '@/ui/AccentFill';
 
 type Guard = (fn: () => void) => () => void;
 
@@ -127,6 +128,7 @@ export function EarnBar({ exercise, guard }: { exercise: Exercise; guard: Guard 
       onPress={open}
       style={({ pressed }) => [styles.bar, { backgroundColor: c.vial }, pressed && { opacity: 0.88 }]}
     >
+      <AccentFill />
       <Text style={[styles.barBig, { color: c.vialInk }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>
         {earning ? `+${formatMin(minutes)}` : EXERCISES[exercise].label}
       </Text>
@@ -202,7 +204,7 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: font.bodySemi, fontSize: 14 },
   headline: { fontFamily: font.wide, fontSize: 34, lineHeight: 38 },
   lost: { gap: space.xs, padding: space.lg, borderWidth: 1.5, borderRadius: 4 },
-  bar: { minHeight: 104, justifyContent: 'center', paddingHorizontal: space.xl, paddingVertical: space.md, marginHorizontal: -space.xl },
+  bar: { overflow: 'hidden', minHeight: 104, justifyContent: 'center', paddingHorizontal: space.xl, paddingVertical: space.md, marginHorizontal: -space.xl },
   barBig: { fontFamily: font.display, fontSize: 36, lineHeight: 42 },
   barSmall: { fontFamily: font.bodySemi, fontSize: 15 },
 });
