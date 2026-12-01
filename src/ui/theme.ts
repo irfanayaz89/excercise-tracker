@@ -1,7 +1,7 @@
 import { reloadAppAsync } from 'expo';
 import Storage from 'expo-sqlite/kv-store';
 import { themeChanges } from './themeChoice';
-import { isThemeName, THEMES, type ThemeName } from './themes';
+import { DEFAULT_THEME, THEMES, toThemeName, type ThemeName } from './themes';
 import { Appearance } from 'react-native';
 
 /**
@@ -61,9 +61,9 @@ const THEME_NAME_KEY = 'theme.palette.v1';
 function readThemeName(): ThemeName {
   try {
     const v = Storage.getItemSync(THEME_NAME_KEY);
-    return isThemeName(v) ? v : 'classic';
+    return toThemeName(v);
   } catch {
-    return 'classic';
+    return DEFAULT_THEME;
   }
 }
 

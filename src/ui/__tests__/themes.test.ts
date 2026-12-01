@@ -3,7 +3,7 @@
  * Every colour theme, light and dark (and Still), keeps its text readable: WCAG contrast for the
  * pairs the app actually draws. 4.5:1 for body text, 3:1 for large text and marks.
  */
-import { THEME_NAMES, THEMES } from '../themes';
+import { DEFAULT_THEME, THEME_NAMES, THEMES, toThemeName } from '../themes';
 import type { Palette } from '../theme';
 
 function rgb(c: string): [number, number, number] {
@@ -54,5 +54,16 @@ describe.each(versions)('%s', (_name, p) => {
 
   test('white text reads on both ends of the gradient cards', () => {
     for (const stop of p.feature) expect(contrast(p.onFeature, stop)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('saved theme names', () => {
+  test('removed themes move to the closest one, anything unknown to the default', () => {
+    expect(toThemeName('classic')).toBe('amber');
+    expect(toThemeName('charge')).toBe('sage');
+    expect(toThemeName('dusk')).toBe('lavender');
+    expect(toThemeName('lavender')).toBe('lavender');
+    expect(toThemeName(null)).toBe(DEFAULT_THEME);
+    expect(toThemeName('nope')).toBe('graphite');
   });
 });
