@@ -54,7 +54,7 @@ export default function SettingsScreen() {
         />
         <ChoiceRow
           label="Daily target"
-          hint="Reps count push-ups, pull-ups and crunches; plank time counts both planks. Home shows how far you are."
+          hint="Reps count push-ups, pull-ups and crunches; plank time counts both planks. Today shows how far you are."
           value={s.dailyGoal}
           options={[
             ['none', 'None'],

@@ -56,6 +56,7 @@ import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Atmosphere, usePalette } from '@/ui/palette';
 import { fadeIn, Stagger } from '@/ui/Stagger';
 import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { AccentFill } from '@/ui/AccentFill';
 import { confirmRotationOff } from '@/session/rotationCheck';
 import { color, font, space, type } from '@/ui/theme';
 
@@ -244,12 +245,12 @@ function HookStep({ next, skip, canBlock }: StepProps) {
   // Without Screen Time on this phone the story is just the exercises, so they stay.
   return (
     <Stagger gap={space.lg}>
-      <View style={{ gap: space.md, marginTop: space.lg }}>
-        <Display size={type.pageHero}>Reduce your screen time. Stay focused.</Display>
+      <View style={{ gap: space.md, marginTop: space.md }}>
+        <Display size={type.pageHero}>{canBlock ? 'Scroll less.\nEarn it back.' : 'Every rep, counted.'}</Display>
         <Body tone="muted">
           {canBlock
-            ? 'A different way to cut back: the apps that eat your day stay locked, and push-ups, crunches and planks earn the time back. You get fit while you scroll less.'
-            : 'Push-ups, crunches and planks, counted by your camera.'}
+            ? 'The apps that eat your day stay locked until you earn the time with push-ups, crunches and planks, counted by your camera.'
+            : 'Push-ups, crunches and planks, counted by your camera, with honest calories for each set.'}
         </Body>
       </View>
       {canBlock ? (
@@ -267,14 +268,12 @@ function HookStep({ next, skip, canBlock }: StepProps) {
           ))}
         </View>
       )}
-      <Glass style={{ gap: space.md }}>
-        {canBlock && <Point text="Tough on purpose: locked apps stay shut until you earn the time." />}
-        <Point text="Every rep counted by the camera, so what you earn is real." />
-        <Point text="Honest calories, shown as a range. Video never leaves your phone." />
-      </Glass>
       <View style={{ gap: space.md }}>
-        <Button label="Let's stay fit" size="lg" onPress={next} />
+        <Button label="Make my plan" size="lg" onPress={next} />
         <Button label="Skip, just count reps" variant="ghost" onPress={skip} />
+        <Body tone="muted" size={type.note} style={{ textAlign: 'center' }}>
+          Video never leaves your phone.
+        </Body>
       </View>
     </Stagger>
   );
@@ -379,7 +378,7 @@ function BodyStep({ p, set, next }: StepProps) {
     });
   return (
     <Stagger gap={space.lg}>
-      <Title title="Let's stay fit" detail="Both questions are optional and stay on this phone." />
+      <Title title="What's your aim?" detail="Both questions are optional and stay on this phone." />
       <View style={{ gap: space.sm }}>
         <Label>Your body now</Label>
         <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Your body now">
@@ -899,6 +898,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
 
   return (
     <Stagger gap={space.lg}>
+      <Title title="Your plan" detail="Change any of it later in Settings and Screen time." />
       <FeatureCard>
         <Atmosphere palette={onFeaturePalette(c)}>
           <View style={{ gap: space.sm }}>{head}</View>
@@ -1141,6 +1141,7 @@ function Segmented<T extends string>({
               pressed && { transform: [{ scale: 0.97 }] },
             ]}
           >
+            {value === v && <AccentFill />}
             <Strong size={type.detail} style={{ textAlign: 'center', color: value === v ? c.vialInk : c.chalk }}>
               {l}
             </Strong>
@@ -1241,6 +1242,7 @@ const styles = StyleSheet.create({
     padding: space.md,
     borderRadius: 20,
     borderWidth: 1.5,
+    overflow: 'hidden',
   },
   cardGap: { gap: space.sm },
   big: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
