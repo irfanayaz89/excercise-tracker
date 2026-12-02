@@ -33,6 +33,16 @@ class STWidget : AppWidgetProvider() {
       val text = textIn ?: (if (stale) PAUSED else prefs.getString(KEY, null)) ?: "Screen time is off"
       val views = RemoteViews(ctx.packageName, R.layout.st_widget)
       views.setTextViewText(R.id.st_widget_text, text)
+      // The app's colours in the chosen theme: ground behind, accent label, main text.
+      views.setTextColor(R.id.st_widget_label, STCore.themeColor(ctx, "vialText", "#7FB2FF"))
+      views.setTextColor(R.id.st_widget_text, STCore.themeColor(ctx, "chalk", "#ECEFF4"))
+      if (android.os.Build.VERSION.SDK_INT >= 31) {
+        views.setColorStateList(
+          R.id.st_widget_root,
+          "setBackgroundTintList",
+          android.content.res.ColorStateList.valueOf(STCore.themeColor(ctx, "ground", "#0B0D10")),
+        )
+      }
       ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
         views.setOnClickPendingIntent(R.id.st_widget_root, PendingIntent.getActivity(ctx, 1, it, PendingIntent.FLAG_IMMUTABLE))
       }

@@ -24,6 +24,20 @@ import { dayKey, deviceZone } from './time';
 import type { DayLog, Decision, Focus, ScreenTimeRules, Selection, Unlock } from './types';
 
 /**
+ * The colours the phone's own screens use (Android's blocked screen), in solid hex: the app's Still
+ * look in the chosen theme. The app sets them once at start (src/app/_layout.tsx); this module has no
+ * UI imports of its own, so it runs in tests as plain Node. Without them the phone keeps its defaults.
+ */
+export type NativeTheme = Record<
+  'ground' | 'surface' | 'raised' | 'line' | 'chalk' | 'chalk2' | 'muted' | 'vial' | 'vialInk' | 'vialText',
+  string
+>;
+let nativeTheme: NativeTheme | null = null;
+export function setNativeTheme(t: NativeTheme): void {
+  nativeTheme = t;
+}
+
+/**
  * Screen time state on the phone: the rules, and a log per day (today plus
  * the last two weeks, for history). Everything stays on the device.
  *
@@ -361,7 +375,7 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
       // The phone's report was taken above: save it before sending the plan, so a failed send can't lose it.
       publish(build(normalizeRules(rules), withToday(pastDays, today), meta, s.problems, focus, now));
       try {
-        problems = ScreenTime.sync(JSON.stringify(toNativePlan(deviceZone, rules, today, now, focus)));
+        problems = ScreenTime.sync(JSON.stringify({ ...toNativePlan(deviceZone, rules, today, now, focus), theme: nativeTheme }));
         meta.lastSync = now;
       } catch (e) {
         problems = [`Blocking couldn't be updated: ${e instanceof Error ? e.message : String(e)}`];

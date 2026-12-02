@@ -12,7 +12,22 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '@/features/splash/AnimatedSplash';
 import { SheetInsets } from '@/ui/SheetInsets';
 import { useScreenTimeSync } from '@/screentime/useScreenTimeSync';
-import { color, phoneScheme, restartForTheme, savedThemePref, scheme, themeRestart } from '@/ui/theme';
+import { color, phoneScheme, restartForTheme, savedThemePref, scheme, still, themeRestart } from '@/ui/theme';
+import { setNativeTheme } from '@/screentime/store';
+
+// The phone's blocked screen is drawn natively: it gets the same Still colours as the app's own.
+setNativeTheme({
+  ground: still.ground,
+  surface: still.surface,
+  raised: still.raised,
+  line: still.line,
+  chalk: still.chalk,
+  chalk2: still.chalk2,
+  muted: still.muted,
+  vial: still.vial,
+  vialInk: still.vialInk,
+  vialText: still.vialText,
+});
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
