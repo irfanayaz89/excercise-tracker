@@ -330,7 +330,7 @@ function PhoneStep({ p, set, next }: StepProps) {
           <Atmosphere palette={onFeaturePalette(c)}>
             <View accessible accessibilityLabel={`About ${days} days a year, awake, on your phone. An estimate from your answer.`}>
               {/* The number fades in again each time the answer changes. */}
-              <Animated.View key={days} entering={fadeIn()} style={{ alignSelf: 'flex-start' }}>
+              <Animated.View key={days} entering={fadeIn()} style={{ alignSelf: 'stretch' }}>
                 <Big value={String(days)} unit="days" label={`${days} days a year`} />
               </Animated.View>
               <Body size={type.detail}>a year, awake, on your phone. An estimate from your answer.</Body>
@@ -1075,11 +1075,12 @@ function Title({ title, detail }: { title: string; detail?: string }) {
 function Big({ value, unit, label }: { value: string; unit?: string; label: string }) {
   return (
     <View style={styles.big} accessible accessibilityLabel={label}>
-      <Display size={type.hero} style={{ fontFamily: font.wide, letterSpacing: -1 }} numberOfLines={1} adjustsFontSizeToFit>
+      {/* The number shrinks to fit beside its unit, inside the card's edges. */}
+      <Display size={type.hero} style={{ fontFamily: font.wide, letterSpacing: -1, flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Display>
       {unit && (
-        <Display size={type.headline} style={{ fontFamily: font.wide }}>
+        <Display size={type.headline} style={{ fontFamily: font.wide, flexShrink: 0 }} numberOfLines={1}>
           {unit}
         </Display>
       )}
