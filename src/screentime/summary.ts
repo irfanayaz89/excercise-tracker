@@ -102,7 +102,8 @@ export function summarizeDays(rules: ScreenTimeRules, days: DayLog[]): DaySummar
  */
 export function workText(r: { perCleanRep?: number; per10s?: number }, pe: number, unit: string): string {
   if (r.per10s !== undefined) {
-    const s = r.per10s > 0 ? Math.ceil((pe / r.per10s) * 10) : 0;
+    // Up to the next 5 s: always enough to earn it, and easier to read than "a 42 s plank".
+    const s = r.per10s > 0 ? Math.ceil(Math.ceil((pe / r.per10s) * 10 - 1e-9) / 5) * 5 : 0;
     const m = Math.floor(s / 60);
     const rest = s % 60;
     const time = m === 0 ? `${s} s` : rest === 0 ? `${m} min` : `${m} min ${rest} s`;

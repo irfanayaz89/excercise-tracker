@@ -629,7 +629,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
             </View>
           ))}
           <Body size={type.caption} tone="muted">
-            {`Each hour after takes twice the work of the one before (${Array.from({ length: maxSteps(st.rules) }, (_, i) => stepPrice(st.rules, i)).join(', ')} push-ups), and work carries over from set to set. Flagged reps count half.`}
+            {`Each hour after takes twice the work of the one before (${Array.from({ length: maxSteps(st.rules) }, (_, i) => workText(st.rules.earning.rates.pushup, stepPrice(st.rules, i), 'push-ups').replace(' push-ups', '')).join(', ')} push-ups), and work carries over from set to set. Flagged reps count half.`}
           </Body>
           <Rule style={{ marginVertical: space.sm }} />
           <View style={styles.adaptRow}>

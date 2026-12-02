@@ -3,7 +3,7 @@
 import type { SessionSummary } from '@/engine/session';
 import { ladderFor, setPe } from '../earn';
 import { DEFAULT_RULES, DEFAULT_RATES } from '../rules';
-import { budgetDots, dayBudget, formatShort } from '../summary';
+import { budgetDots, dayBudget, formatShort, ladderText } from '../summary';
 import { applyTier, hoursBackPerWeek, tierLocks, wakingDaysPerYear } from '../tiers';
 
 const pushups = (clean: number): SessionSummary => ({
@@ -50,13 +50,18 @@ describe('tiers', () => {
     expect(c.pushup.perFlaggedRep).toBeCloseTo(0.25);
     expect(c.pullup.perCleanRep).toBeCloseTo(1.25);
     expect(c.plank.per10s).toBeCloseTo(DEFAULT_RATES.plank.per10s! / 2);
-    expect(applyTier(DEFAULT_RULES, 'gentle', []).earning.rates.crunch.perCleanRep).toBeCloseTo(0.6);
+    expect(applyTier(DEFAULT_RULES, 'gentle', []).earning.rates.crunch.perCleanRep).toBeCloseTo(0.4 * (10 / 7));
   });
 
   test('the first extra hour takes 7 push-ups (Gentle), 10 (Steady) or 20 (Committed), doubling after', () => {
-    expect([hours('gentle', 6), hours('gentle', 7)]).toEqual([0, 1]);
+    expect([hours('gentle', 6), hours('gentle', 7), hours('gentle', 21)]).toEqual([0, 1, 2]);
     expect([hours('steady', 9), hours('steady', 10), hours('steady', 30)]).toEqual([0, 1, 2]);
     expect([hours('committed', 19), hours('committed', 20), hours('committed', 60)]).toEqual([0, 1, 2]);
+  });
+
+  test('each tier’s ladder doubles in whole push-ups', () => {
+    expect(ladderText(applyTier(DEFAULT_RULES, 'gentle', []))).toBe('1st hour: 7 push-ups · 2nd hour: 14 push-ups · 3rd hour: 28 push-ups');
+    expect(ladderText(applyTier(DEFAULT_RULES, 'committed', []))).toBe('1st hour: 20 push-ups · 2nd hour: 40 push-ups · 3rd hour: 80 push-ups');
   });
 
   test('"hard to start work" adds a Work lock at any tier, once', () => {

@@ -31,7 +31,8 @@ export const TIER_PLANS: Record<Tier, TierPlan> = {
     title: 'Gentle',
     detail: '1 h 30 min free a day, then 7 push-ups for an extra hour. Easy to keep up.',
     dailyLimitMin: 90,
-    minPerPushup: 1.5,
+    // 10/7, so the first hour is exactly 7 push-ups and the ladder doubles cleanly: 7, 14, 28.
+    minPerPushup: 10 / 7,
     strictness: 'nudge',
     locks: ['Sleep'],
   },
