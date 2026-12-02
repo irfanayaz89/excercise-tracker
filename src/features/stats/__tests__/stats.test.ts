@@ -2,7 +2,7 @@
 /** Weekly and monthly stats: calendar ranges, totals, the best day and run, screen time. */
 import type { SessionRow } from '@/storage/history';
 import type { DayLog } from '@/screentime/types';
-import { change, periodRange, periodStats } from '../stats';
+import { change, dayRange, periodRange, periodStats } from '../stats';
 
 // Wednesday 18 November 2026, noon, local time.
 const NOW = new Date(2026, 10, 18, 12, 0).getTime();
@@ -90,9 +90,33 @@ describe('screen time', () => {
 
   it('totals and a daily average over the days with a log', () => {
     const s = periodStats([], periodRange('week', 0, NOW), null, [log('2026-11-16', 40), log('2026-11-17', 80, 60), log('2026-11-10', 999)], NOW);
-    expect(s.screen).toEqual({ usedMin: 120, earnedMin: 60, avgUsedMin: 60, days: 2 });
+    expect(s.screen).toMatchObject({ usedMin: 120, earnedMin: 60, avgUsedMin: 60, days: 2, onPlanDays: null, finishedDays: 2 });
     expect(s.byDay[0].usedMin).toBe(40);
     expect(s.byDay[5].usedMin).toBeNull();
+  });
+
+  it('days on plan count earned time as allowed, and leave today out', () => {
+    // Limit 60: Mon 40 (on plan), Tue 80 with 30 earned (on plan), today Wed 200 (not over yet).
+    const logs = [log('2026-11-16', 40), log('2026-11-17', 80, 30), log('2026-11-18', 200)];
+    const s = periodStats([], periodRange('week', 0, NOW), null, logs, NOW, 60);
+    expect(s.screen).toMatchObject({ onPlanDays: 2, finishedDays: 2, usedMin: 320 });
+    // Tue 80 with only 10 earned went over.
+    const over = periodStats([], periodRange('week', 0, NOW), null, [log('2026-11-16', 40), log('2026-11-17', 80, 10)], NOW, 60);
+    expect(over.screen?.onPlanDays).toBe(1);
+  });
+
+  it('lightest and heaviest day, once there are two different finished days', () => {
+    const s = periodStats([], periodRange('week', 0, NOW), null, [log('2026-11-16', 40), log('2026-11-17', 95), log('2026-11-18', 5)], NOW);
+    expect(s.screen?.lightest).toEqual({ day: new Date(2026, 10, 16), usedMin: 40 });
+    expect(s.screen?.heaviest).toEqual({ day: new Date(2026, 10, 17), usedMin: 95 });
+    const one = periodStats([], periodRange('week', 0, NOW), null, [log('2026-11-16', 40)], NOW);
+    expect(one.screen?.lightest).toBeNull();
+  });
+
+  it('a single day: yesterday', () => {
+    const y = dayRange(new Date(2026, 10, 17));
+    const s = periodStats([set(at(10, 17), 'pushup', 20), set(at(10, 16), 'pushup', 5)], y, null, [log('2026-11-17', 80, 30)], NOW);
+    expect(s).toMatchObject({ reps: 20, sets: 1, screen: { usedMin: 80, earnedMin: 30 } });
   });
 });
 

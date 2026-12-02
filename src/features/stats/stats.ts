@@ -12,7 +12,7 @@ import type { SessionRow } from '@/storage/history';
 export type Period = 'week' | 'month';
 
 export interface Range {
-  period: Period;
+  period: Period | 'day';
   from: number;
   /** Exclusive: the first moment after the period. */
   to: number;
@@ -55,6 +55,19 @@ export function periodRange(period: Period, offset: number, now = Date.now()): R
   return { period, from: start.getTime(), to: end.getTime(), title, days };
 }
 
+/** One local day as a range (for "Yesterday"). */
+export function dayRange(day: Date): Range {
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+  return { period: 'day', from: start.getTime(), to: end.getTime(), title: start.toDateString(), days: [start] };
+}
+
+/** A day's screen time, for the lightest and heaviest day. */
+export interface ScreenDay {
+  day: Date;
+  usedMin: number;
+}
+
 export interface DayStat {
   day: Date;
   /** Counted reps (push-ups, pull-ups, crunches). */
@@ -95,7 +108,19 @@ export interface PeriodStats {
   /** The day with the most reps (or plank time when no reps), or null with no sets. */
   bestDay: DayStat | null;
   /** Screen time over the days that have a log: total used and earned, and the daily average used. */
-  screen: { usedMin: number; earnedMin: number; avgUsedMin: number; days: number } | null;
+  screen: {
+    usedMin: number;
+    earnedMin: number;
+    avgUsedMin: number;
+    days: number;
+    /** Finished days (not today) that stayed within the free time plus what was earned; null without a daily limit. */
+    onPlanDays: number | null;
+    /** Finished days with a log: the denominator for onPlanDays. */
+    finishedDays: number;
+    /** The finished days with the least and most use (null until there are two to compare). */
+    lightest: ScreenDay | null;
+    heaviest: ScreenDay | null;
+  } | null;
 }
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -106,6 +131,8 @@ export function periodStats(
   body: ExerciseBody | null,
   screenDays: DayLog[] = [],
   now = Date.now(),
+  /** The daily limit (free minutes), for "days on plan". */
+  limitMin: number | null = null,
 ): PeriodStats {
   const inRange = rows.filter((r) => r.startedAt >= range.from && r.startedAt < range.to);
   const todayKey = dayKey(new Date(now));
@@ -156,6 +183,11 @@ export function periodStats(
 
   const logged = byDay.filter((d) => d.usedMin !== null);
   const used = logged.reduce((s, d) => s + (d.usedMin ?? 0), 0);
+  // Today isn't over, so it's left out of the day-by-day comparisons.
+  const finished = logged.filter((d) => !d.today && !d.future);
+  const byUse = [...finished].sort((a, b) => (a.usedMin ?? 0) - (b.usedMin ?? 0));
+  const asScreenDay = (d: DayStat | undefined): ScreenDay | null => (d ? { day: d.day, usedMin: Math.round(d.usedMin ?? 0) } : null);
+  const twoOrMore = byUse.length >= 2 && (byUse[0].usedMin ?? 0) !== (byUse[byUse.length - 1].usedMin ?? 0);
   return {
     sets: inRange.length,
     reps: byDay.reduce((s, d) => s + d.reps, 0),
@@ -168,7 +200,17 @@ export function periodStats(
     byExercise,
     bestDay,
     screen: logged.length
-      ? { usedMin: used, earnedMin: logged.reduce((s, d) => s + (d.earnedMin ?? 0), 0), avgUsedMin: Math.round(used / logged.length), days: logged.length }
+      ? {
+          usedMin: used,
+          earnedMin: logged.reduce((s, d) => s + (d.earnedMin ?? 0), 0),
+          avgUsedMin: Math.round(used / logged.length),
+          days: logged.length,
+          // Earned time is allowed time: using it isn't going over.
+          onPlanDays: limitMin === null ? null : finished.filter((d) => (d.usedMin ?? 0) <= limitMin + (d.earnedMin ?? 0) + 0.5).length,
+          finishedDays: finished.length,
+          lightest: twoOrMore ? asScreenDay(byUse[0]) : null,
+          heaviest: twoOrMore ? asScreenDay(byUse[byUse.length - 1]) : null,
+        }
       : null,
   };
 }

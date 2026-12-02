@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { barsFor, StatBars } from '@/features/stats/StatBars';
-import { change, periodRange, periodStats, type DayStat, type Period, type PeriodStats } from '@/features/stats/stats';
+import { change, dayRange, periodRange, periodStats, type DayStat, type Period, type PeriodStats } from '@/features/stats/stats';
 import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { formatDuration } from '@/session/copy';
 import { useScreenTimeTick } from '@/screentime/store';
@@ -81,8 +81,15 @@ export default function StatsScreen() {
 
   const body = useMemo(() => (profile ? { weightKg: profile.weightKg, heightCm: profile.heightCm, sex: profile.sex } : null), [profile]);
   const screenOn = st.meta.setUp && st.availability !== 'unsupported';
-  const stats = useMemo(() => periodStats(rows, range, body, st.days, now), [rows, range, body, st.days, now]);
-  const last = useMemo(() => periodStats(rows, before, body, st.days, now), [rows, before, body, st.days, now]);
+  const limit = st.rules.dailyLimitMin;
+  const stats = useMemo(() => periodStats(rows, range, body, st.days, now, limit), [rows, range, body, st.days, now, limit]);
+  const last = useMemo(() => periodStats(rows, before, body, st.days, now, limit), [rows, before, body, st.days, now, limit]);
+  // Yesterday, for the screen time section (rows reach back to the period before, so it's loaded).
+  const yesterday = useMemo(() => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 1);
+    return periodStats(rows, dayRange(d), body, st.days, now, limit);
+  }, [rows, body, st.days, now, limit]);
 
   const metrics = (Object.keys(METRICS) as Metric[]).filter((m) => (m === 'kcal' ? body !== null : m === 'screen' ? screenOn : true));
   const m = METRICS[metrics.includes(metric) ? metric : 'reps'];
@@ -244,15 +251,14 @@ export default function StatsScreen() {
                           stats.bestDay.reps > 0 ? `${stats.bestDay.reps} reps` : `${formatDuration(stats.bestDay.holdMs)} of plank`
                         } in ${stats.bestDay.sets} ${stats.bestDay.sets === 1 ? 'set' : 'sets'}.`}
                       </Body>
-                      {stats.screen && screenOn && (
-                        <Body size={type.note} tone="muted">
-                          {`Screen time: ${formatMin(stats.screen.usedMin)} in blocked apps over ${stats.screen.days} ${stats.screen.days === 1 ? 'day' : 'days'}, ${formatMin(stats.screen.earnedMin)} of it earned with exercise.`}
-                        </Body>
-                      )}
                     </Glass>
                   </View>
                 )}
               </>
+            )}
+
+            {screenOn && stats.screen && (
+              <ScreenSection stats={stats} last={last} yesterday={offset === 0 ? yesterday : null} word={word} />
             )}
           </Stagger>
         </ScrollView>
@@ -265,6 +271,82 @@ export default function StatsScreen() {
           <MenuButton onPress={guard(() => router.push('/settings'))} />
         </View>
       </FixedHeader>
+    </View>
+  );
+}
+
+/**
+ * Screen time for the period, kept short: yesterday at a glance (this period only), four tiles
+ * (used, earned, a day, days on plan) and the lightest and heaviest day.
+ */
+function ScreenSection({
+  stats,
+  last,
+  yesterday,
+  word,
+}: {
+  stats: PeriodStats;
+  last: PeriodStats;
+  yesterday: PeriodStats | null;
+  word: string;
+}) {
+  const sc = stats.screen!;
+  // A day on average, against the period before: fair even while this one isn't over yet.
+  const avgChange = last.screen ? change(sc.avgUsedMin, last.screen.avgUsedMin) : null;
+  const avgNote =
+    avgChange === null || avgChange === 0 ? 'on average' : `${Math.abs(avgChange)}% ${avgChange < 0 ? 'less' : 'more'} than last ${word}`;
+  const y = yesterday?.screen ? yesterday : null;
+  const dayName = (d: Date) => d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  const exercised = (p: PeriodStats) => {
+    if (p.sets === 0) return 'No sets';
+    const parts = [p.reps > 0 && `${p.reps} reps`, p.holdMs > 0 && `${formatDuration(p.holdMs)} of plank`].filter(Boolean);
+    return `${parts.join(' and ')} in ${p.sets} ${p.sets === 1 ? 'set' : 'sets'}`;
+  };
+
+  return (
+    <View style={{ gap: space.md }}>
+      <Label>Screen time</Label>
+
+      {y && (
+        <Glass style={{ gap: space.sm }}>
+          <Strong>Yesterday</Strong>
+          <Line k="In blocked apps" v={formatMin(y.screen!.usedMin)} />
+          <Line k="Earned with exercise" v={formatMin(y.screen!.earnedMin)} />
+          <Line k="Exercise" v={exercised(y)} />
+        </Glass>
+      )}
+
+      <View style={styles.tiles}>
+        <Tile label="Used" value={formatMin(sc.usedMin)} note="in blocked apps" />
+        <Tile label="Earned" value={formatMin(sc.earnedMin)} note="with exercise" />
+        <Tile label="A day" value={formatMin(sc.avgUsedMin)} note={avgNote} />
+        {sc.onPlanDays !== null && sc.finishedDays > 0 ? (
+          <Tile label="On plan" value={`${sc.onPlanDays}/${sc.finishedDays}`} note="days within your time" />
+        ) : (
+          <Tile label="Days" value={String(sc.days)} note="with screen time" />
+        )}
+      </View>
+
+      {sc.lightest && sc.heaviest && (
+        <Glass style={{ gap: space.sm }}>
+          <Line k="Lightest day" v={`${dayName(sc.lightest.day)}, ${formatMin(sc.lightest.usedMin)}`} />
+          <Line k="Heaviest day" v={`${dayName(sc.heaviest.day)}, ${formatMin(sc.heaviest.usedMin)}`} />
+        </Glass>
+      )}
+    </View>
+  );
+}
+
+/** A label on the left and its value on the right. */
+function Line({ k, v }: { k: string; v: string }) {
+  return (
+    <View style={styles.line} accessible accessibilityLabel={`${k}: ${v}`}>
+      <Body tone="muted" size={type.detail} style={{ flexShrink: 0 }}>
+        {k}
+      </Body>
+      <Strong size={type.detail} style={{ flexShrink: 1, textAlign: 'right' }}>
+        {v}
+      </Strong>
     </View>
   );
 }
@@ -323,6 +405,7 @@ const styles = StyleSheet.create({
   delta: { alignSelf: 'flex-start', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 6 },
   deltaText: { fontFamily: font.bodySemi, fontSize: type.caption },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   tile: { width: '47%', flexGrow: 1, gap: 4 },
   exRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   exHead: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
