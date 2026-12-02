@@ -57,11 +57,34 @@ export interface Palette {
 }
 
 const THEME_NAME_KEY = 'theme.palette.v1';
+const THEME_KEY = 'theme.v1';
+
+/**
+ * A new install starts on Lavender, dark. Someone who used the app before these were the defaults
+ * (anything else is saved, but no theme is) keeps what they had: Graphite, following the phone.
+ */
+const FIRST_THEME: ThemeName = DEFAULT_THEME;
+const FIRST_PREF = 'dark';
+const EARLIER_THEME: ThemeName = 'graphite';
+const EARLIER_PREF = 'system';
+
+/** Nothing saved yet: this is the app's first launch after installing. */
+const freshInstall: boolean = (() => {
+  try {
+    return ['settings.v1', 'profile.v1', 'screentime.meta.v1', THEME_NAME_KEY, THEME_KEY].every((k) => Storage.getItemSync(k) === null);
+  } catch {
+    return false;
+  }
+})();
 
 function readThemeName(): ThemeName {
   try {
     const v = Storage.getItemSync(THEME_NAME_KEY);
-    return toThemeName(v);
+    if (v !== null) return toThemeName(v);
+    if (!freshInstall) return EARLIER_THEME;
+    // Saved straight away, so the next launch reads it back instead of guessing again.
+    Storage.setItemSync(THEME_NAME_KEY, FIRST_THEME);
+    return FIRST_THEME;
   } catch {
     return DEFAULT_THEME;
   }
@@ -78,12 +101,14 @@ export const move: Palette = theme.dark;
 export const still: Palette = { ...theme.dark, ...theme.still };
 
 export type ThemePref = 'system' | 'light' | 'dark';
-const THEME_KEY = 'theme.v1';
 
 function readPref(): ThemePref {
   try {
     const v = Storage.getItemSync(THEME_KEY);
-    return v === 'light' || v === 'dark' ? v : 'system';
+    if (v === 'light' || v === 'dark' || v === 'system') return v;
+    if (!freshInstall) return EARLIER_PREF;
+    Storage.setItemSync(THEME_KEY, FIRST_PREF);
+    return FIRST_PREF;
   } catch {
     return 'system';
   }
@@ -119,8 +144,8 @@ export const scheme: 'light' | 'dark' = themePref === 'system' ? systemScheme() 
 /** Saved for the next launch. `applyTheme` saves it and restarts the app so it shows at once. */
 export function saveThemePref(p: ThemePref): void {
   try {
-    if (p === 'system') Storage.removeItemSync(THEME_KEY);
-    else Storage.setItemSync(THEME_KEY, p);
+    // "Match phone" is saved too: no saved choice means a fresh install (Lavender, dark).
+    Storage.setItemSync(THEME_KEY, p);
   } catch {
     // Non-fatal: the theme stays as it is.
   }

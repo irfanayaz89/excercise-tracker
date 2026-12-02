@@ -68,6 +68,6 @@ describe('saved theme names', () => {
     expect(toThemeName('dusk')).toBe('lavender');
     expect(toThemeName('lavender')).toBe('lavender');
     expect(toThemeName(null)).toBe(DEFAULT_THEME);
-    expect(toThemeName('nope')).toBe('graphite');
+    expect(toThemeName('nope')).toBe('lavender');
   });
 });

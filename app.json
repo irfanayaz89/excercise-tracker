@@ -7,7 +7,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#111317",
+    "backgroundColor": "#120F1E",
     "ios": {
       "bundleIdentifier": "com.exercisetracker.trueline",
       "appleTeamId": "J26V956L84",
@@ -68,7 +68,7 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#111317",
+          "backgroundColor": "#120F1E",
           "imageWidth": 140
         }
       ],
