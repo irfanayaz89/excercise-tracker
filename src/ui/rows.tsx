@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Toggle } from './Toggle';
 import { Body, Chip, Label, Strong } from './primitives';
 import { usePalette } from './palette';
 import { space, type } from './theme';
@@ -36,23 +37,31 @@ export function ToggleRow({
   disabled?: boolean;
 }) {
   const c = usePalette();
+  // The whole row flips it, not just the small switch: one control for a screen reader too.
   return (
-    <View style={[styles.row, { borderBottomColor: c.line }, disabled && { opacity: 0.45 }]}>
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!value)}
+      style={({ pressed }) => [styles.row, { borderBottomColor: c.line }, disabled && { opacity: 0.45 }, pressed && { opacity: 0.8 }]}
+    >
       <View style={{ flex: 1, gap: 2 }}>
         <Strong>{label}</Strong>
         <Body tone="muted" size={type.caption}>
           {hint}
         </Body>
       </View>
-      <Switch
+      <Toggle
         value={value}
         disabled={disabled}
         onValueChange={onChange}
-        trackColor={{ false: c.raised, true: c.vial }}
-        thumbColor={value ? c.vialInk : c.chalk2}
-        accessibilityLabel={label}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
       />
-    </View>
+    </Pressable>
   );
 }
 
@@ -106,12 +115,7 @@ export function LinkRow({
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        { borderBottomColor: c.line },
-        disabled && { opacity: 0.45 },
-        pressed && { opacity: 0.6 },
-      ]}
+      style={({ pressed }) => [styles.row, { borderBottomColor: c.line }, disabled && { opacity: 0.45 }, pressed && { opacity: 0.6 }]}
     >
       <View style={{ flex: 1, gap: 2 }}>
         <Strong>{label}</Strong>

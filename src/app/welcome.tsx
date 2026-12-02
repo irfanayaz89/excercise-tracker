@@ -51,6 +51,7 @@ import {
 } from '@/storage/profile';
 import { SAFETY_FLAGS, useSettings, type SafetyFlag } from '@/storage/settings';
 import { NumberField } from '@/ui/NumberField';
+import { OptionRow } from '@/ui/OptionRow';
 import { Body, Button, Chip, Display, Label, LinkText, Strong } from '@/ui/primitives';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Atmosphere, usePalette } from '@/ui/palette';
@@ -399,7 +400,7 @@ function BodyStep({ p, set, next }: StepProps) {
       <View style={{ gap: space.sm }}>
         <Label>Where you want to go</Label>
         {BODY_TARGETS.map((t) => (
-          <Lane
+          <OptionRow
             key={t}
             title={BODY_TARGET_TEXT[t].title}
             detail={BODY_TARGET_TEXT[t].detail}
@@ -445,7 +446,7 @@ function TierStep({ p, set, next }: StepProps) {
       <Title title="How tough should it be?" detail="You can change this later in Screen time." />
       <View style={{ gap: space.sm }}>
         {TIERS.map((t) => (
-          <Lane
+          <OptionRow
             key={t}
             title={TIER_PLANS[t].title}
             detail={TIER_PLANS[t].detail}
@@ -559,7 +560,15 @@ function YouStep({ p, set, next, safety, setSafety }: StepProps) {
       {!full ? null : imperial ? (
         <View style={styles.pair}>
           <NumberField label="Height" value={ft} onChange={(f) => set({ heightCm: clampH(ftInToCm(f, inch)) })} min={4} max={7} unit="ft" />
-          <NumberField label="and" value={inch} onChange={(i) => set({ heightCm: clampH(ftInToCm(ft, i)) })} min={0} max={11} unit="in" />
+          <NumberField
+            label="and"
+            a11yName="Height inches"
+            value={inch}
+            onChange={(i) => set({ heightCm: clampH(ftInToCm(ft, i)) })}
+            min={0}
+            max={11}
+            unit="in"
+          />
         </View>
       ) : (
         <NumberField
@@ -954,6 +963,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
         units={p.units}
         dailyDeficit={plan && Number.isFinite(plan.weeks) ? plan.dailyDeficit : 0}
         targetChangeKg={plan && Number.isFinite(plan.weeks) ? p.weightKg - p.targetKg! : null}
+        body={{ weightKg: p.weightKg, heightCm: p.heightCm, sex: p.sex }}
       />
       <Body tone="muted" size={type.caption}>
         {lose ? 'Not medical advice. Your weekly weigh-in is the real check.' : 'Not medical advice.'}
@@ -1071,49 +1081,6 @@ function Big({ value, unit, label }: { value: string; unit?: string; label: stri
         </Display>
       )}
     </View>
-  );
-}
-
-/** A choice row: title, one line of detail and a mark (round for one choice, square for several). */
-function Lane({
-  title,
-  detail,
-  selected,
-  onPress,
-  multi,
-}: {
-  title: string;
-  detail?: string;
-  selected: boolean;
-  onPress: () => void;
-  multi?: boolean;
-}) {
-  const c = usePalette();
-  return (
-    <Pressable
-      accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.option,
-        { backgroundColor: c.glass, borderColor: selected ? c.vialText : c.glassLine },
-        pressed && { transform: [{ scale: 0.98 }] },
-      ]}
-    >
-      <View style={{ flex: 1, gap: 4 }}>
-        <Strong size={type.callout}>{title}</Strong>
-        {detail && (
-          <Body tone="muted" size={type.note}>
-            {detail}
-          </Body>
-        )}
-      </View>
-      <View style={[styles.mark, { borderColor: selected ? c.vialText : c.line }, multi && styles.markSquare]}>
-        {selected && (
-          <Animated.View entering={fadeIn()} style={[styles.markDot, { backgroundColor: c.vialText }, multi && styles.markDotSquare]} />
-        )}
-      </View>
-    </Pressable>
   );
 }
 
@@ -1248,18 +1215,6 @@ const styles = StyleSheet.create({
   glyphTile: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
-    borderRadius: 22,
-    borderWidth: 1.5,
-  },
-  mark: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  markSquare: { borderRadius: 7 },
-  markDot: { width: 12, height: 12, borderRadius: 6 },
-  markDotSquare: { borderRadius: 3 },
   row: { flexDirection: 'row', gap: space.md },
   choice: {
     flex: 1,

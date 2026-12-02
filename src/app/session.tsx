@@ -505,6 +505,7 @@ function Hud({
   requestEndRef: React.RefObject<(() => void) | null>;
 }) {
   const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
   const snap = useSnapshot(ctrl.store);
   const ui = useControllerUi(ctrl);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -587,11 +588,11 @@ function Hud({
         <View style={[styles.side, landscape ? styles.sideLandscape : styles.sidePortrait]} pointerEvents="box-none">
           {(counting || worked) &&
             (plank ? (
-              <TimerColumn snap={snap} compact={!landscape} />
+              <TimerColumn snap={snap} compact={!landscape} screenH={winH} />
             ) : (
-              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} />
+              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} screenH={winH} />
             ))}
-          <View style={{ flex: 1 }} />
+          <View style={{ flex: 1, minHeight: 0 }} />
           <Button
             label={confirmEnd ? 'Tap again to finish' : worked ? (plank ? 'Finish' : 'Finish set') : 'Close'}
             variant={confirmEnd ? 'danger' : 'quiet'}
@@ -619,6 +620,8 @@ const styles = StyleSheet.create({
   side: { gap: space.md },
   sideLandscape: {
     width: 260,
+    // The column never outgrows the screen: Finish stays on it however much is above.
+    overflow: 'hidden',
     marginLeft: space.lg,
     padding: space.lg,
     borderRadius: radius.lg,

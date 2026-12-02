@@ -214,7 +214,7 @@ export default function StatsScreen() {
                           key={e.exercise}
                           style={styles.exRow}
                           accessible
-                          accessibilityLabel={`${EXERCISES[e.exercise].label}: ${timed ? formatDuration(e.amount) : `${e.amount} reps`}, ${e.sets} sets, best ${timed ? formatDuration(e.best) : e.best}`}
+                          accessibilityLabel={`${EXERCISES[e.exercise].label}: ${timed ? formatDuration(e.amount) : `${e.amount} reps`}, ${e.sets} ${e.sets === 1 ? 'set' : 'sets'}, best ${timed ? formatDuration(e.best) : e.best}`}
                         >
                           <ExerciseGlyph exercise={e.exercise} size={34} />
                           <View style={{ flex: 1, gap: 4 }}>

@@ -55,6 +55,10 @@ describe.each(versions)('%s', (_name, p) => {
   test('white text reads on both ends of the gradient cards', () => {
     for (const stop of p.feature) expect(contrast(p.onFeature, stop)).toBeGreaterThanOrEqual(4.5);
   });
+
+  test('buttons on the gradient cards: card-coloured text on white', () => {
+    expect(contrast(p.feature[0], p.onFeature)).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe('saved theme names', () => {

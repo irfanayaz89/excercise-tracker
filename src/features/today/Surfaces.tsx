@@ -265,16 +265,23 @@ export function MenuButton({ onPress }: { onPress: () => void }) {
 }
 
 /** Text on a gradient card: the screen's palette with white text, so shared pieces render on it. */
-export function onFeaturePalette<P extends { onFeature: string; onFeatureMuted: string; vial: string }>(c: P): P {
+export function onFeaturePalette<P extends { onFeature: string; onFeatureMuted: string; vial: string; feature: [string, string] }>(c: P): P {
   return {
     ...c,
+    // The accent on the card is the card's white, with the card's own deep colour as the ink on it:
+    // a blue button (Graphite) on a blue card would vanish.
+    vial: c.onFeature,
+    vialGradient: [c.onFeature, c.onFeature] as [string, string],
+    vialInk: c.feature[0],
     chalk: c.onFeature,
     chalk2: c.onFeature,
     muted: c.onFeatureMuted,
     faint: c.onFeatureMuted,
     line: 'rgba(255,255,255,0.35)',
     lineSoft: 'rgba(255,255,255,0.25)',
-    vialText: c.vial,
+    // Accent text and links on the card are the card's own white: a blue accent (Graphite) on a
+    // blue card would vanish. Links stay underlined, so they still read as links.
+    vialText: c.onFeature,
     // Fills on the card are see-through white whatever the theme, so white text on them reads.
     raised: 'rgba(255,255,255,0.18)',
     surface: 'rgba(255,255,255,0.12)',

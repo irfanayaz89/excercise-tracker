@@ -1,10 +1,10 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
-import { TYPICAL_SET, typicalSetKcal } from '@/fitness/energy';
+import { TYPICAL_SET, typicalSetKcal, type ExerciseBody, type Sex } from '@/fitness/energy';
 import { kcalText } from '@/fitness/format';
 import { AddWeightForCalories, useEnergyBody } from '@/features/energy/Calories';
 import { Body, Display, Label, Mono, Strong } from '@/ui/primitives';
@@ -18,7 +18,14 @@ import { color, space, type } from '@/ui/theme';
 export default function CaloriesInfo() {
   const insets = useSafeAreaInsets();
   const topPad = useTopPad();
-  const body = useEnergyBody();
+  const saved = useEnergyBody();
+  // Opened from the first-launch plan, before the answers are saved: they come along as params.
+  const q = useLocalSearchParams<{ kg?: string; cm?: string; sex?: string }>();
+  const given: ExerciseBody | null =
+    q.kg && q.cm && Number(q.kg) > 0 && Number(q.cm) > 0
+      ? { weightKg: Number(q.kg), heightCm: Number(q.cm), sex: (['female', 'male'].includes(q.sex ?? '') ? q.sex : 'unspecified') as Sex }
+      : null;
+  const body = saved ?? given;
   return (
     <GlowScroll
       contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}

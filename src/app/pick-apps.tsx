@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime, type InstalledApp } from '../../modules/screen-time/src';
 import { finishPick } from '@/screentime/edit';
@@ -53,7 +53,8 @@ function AppPickerBody() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.ground, paddingTop: topPad }}>
+    // The keyboard pushes Done up with it instead of covering it (Android draws edge to edge).
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.ground, paddingTop: topPad }}>
       <Glow />
       <View style={[styles.pad, { gap: space.md }]}>
         <View style={styles.header}>
@@ -91,6 +92,8 @@ function AppPickerBody() {
       ) : (
         <FlatList
           data={shown}
+          // While searching, the first tap on an app picks it (not just closes the keyboard).
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(a) => a.packageName}
           contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: space.huge }}
           ListEmptyComponent={<Body tone="muted">No apps found.</Body>}
@@ -126,7 +129,7 @@ function AppPickerBody() {
           }}
         />
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

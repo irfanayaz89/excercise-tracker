@@ -380,7 +380,7 @@ function GoalBlock({
         <Display size={type.hero} fit tone={progress.met ? 'good' : 'chalk'} style={{ fontFamily: font.displayBlack }}>
           {value}
         </Display>
-        <Mono size={type.small} tone="muted" style={{ marginBottom: 14 }}>
+        <Mono size={type.small} tone="muted">
           {`${unit}, ${of}`}
         </Mono>
       </View>
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
     borderColor: color.vialText,
   },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  score: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, flexWrap: 'wrap' },
+  score: { flexDirection: 'row', alignItems: 'baseline', gap: space.md, flexWrap: 'wrap' },
   won: {
     gap: space.sm,
     padding: space.lg,

@@ -2,7 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Toggle } from '@/ui/Toggle';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
 import { describeLock, EMPTY_SELECTION, LOCK_PRESETS, lockProblem, MAX_LOCK_TIMES, MAX_APPS } from '@/screentime/rules';
 import { getScreenTime } from '@/screentime/store';
@@ -189,12 +190,10 @@ function LockEditorBody() {
                   : 'Fully locked: not even earned time opens them.'}
             </Body>
           </View>
-          <Switch
+          <Toggle
             value={lock.earnable && !noEarnHere}
             disabled={noEarnHere}
             onValueChange={(earnable) => set({ earnable })}
-            trackColor={{ false: color.raised, true: color.vial }}
-            thumbColor={lock.earnable ? color.vialInk : color.chalk2}
             accessibilityLabel="Earned time works"
           />
         </View>

@@ -18,8 +18,11 @@ export function NumberField({
   min,
   max,
   decimals = 0,
+  a11yName,
 }: {
   label: string;
+  /** What a screen reader calls the value, when the visible label alone isn't a name ("and" for inches). */
+  a11yName?: string;
   value: number;
   onChange: (v: number) => void;
   unit?: string;
@@ -72,13 +75,13 @@ export function NumberField({
         {unit ? <Text style={{ color: c.faint }}>{`  ${unit}`}</Text> : null}
       </Label>
       <View style={[styles.row, { backgroundColor: c.glass, borderColor: c.glassLine }]}>
-        <Step label="−" a11y={`Less ${label.toLowerCase()}`} onPress={() => nudge(-step)} disabled={value <= min} />
+        <Step label="−" a11y={`Less ${(a11yName ?? label).toLowerCase()}`} onPress={() => nudge(-step)} disabled={value <= min} />
         <View style={styles.valueBox} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
           <Text style={[styles.input, styles.measure]} onLayout={(e) => setTextW(e.nativeEvent.layout.width)} aria-hidden>
             {text || '0'}
           </Text>
           <TextInput
-            accessibilityLabel={`${label}${unit ? `, ${unit}` : ''}`}
+            accessibilityLabel={`${a11yName ?? label}${unit ? `, ${unit}` : ''}`}
             value={text}
             onChangeText={type}
             onFocus={() => setDraft(show(value))}
@@ -92,7 +95,7 @@ export function NumberField({
             style={[styles.input, { color: c.chalk, fontSize: 28 * fit, width: Math.max(28, Math.ceil(textW * fit) + 6) }]}
           />
         </View>
-        <Step label="+" a11y={`More ${label.toLowerCase()}`} onPress={() => nudge(step)} disabled={value >= max} />
+        <Step label="+" a11y={`More ${(a11yName ?? label).toLowerCase()}`} onPress={() => nudge(step)} disabled={value >= max} />
       </View>
       {outOfRange && (
         <View accessibilityLiveRegion="polite">

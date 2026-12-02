@@ -256,7 +256,9 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.xl,
     borderRadius: radius.lg,
-    backgroundColor: color.scrimStrong,
+    // Nearly solid: the frame guide and the camera picture behind would otherwise run through the text.
+    backgroundColor: color.ground,
+    opacity: 0.94,
     borderWidth: 1,
     borderColor: color.lineSoft,
     maxWidth: 520,

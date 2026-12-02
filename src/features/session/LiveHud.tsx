@@ -14,7 +14,28 @@ import { EXERCISES, isTimed } from '@/engine/exercises';
 import { useSettings } from '@/storage/settings';
 
 /** The giant rep counter column, readable from across a room. */
-export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot; repMarks: boolean[]; compact: boolean }) {
+/**
+ * The live number's size in the landscape side column: as big as the screen's height allows, with room
+ * left for the label, the tally and Finish under it (a phone on its side is only ~400 points tall).
+ */
+export function liveSize(screenH: number, scale = 1): number {
+  // About 270 points go to the safe areas, the label, the tally, the gaps and Finish; the number's
+  // line is a little taller than its size.
+  return Math.round(Math.max(64, Math.min(type.liveCount, (screenH - 270) * 0.8)) * scale);
+}
+
+export function CountColumn({
+  snap,
+  repMarks,
+  compact,
+  screenH = 1000,
+}: {
+  snap: SessionSnapshot;
+  repMarks: boolean[];
+  compact: boolean;
+  /** Screen height, so the number fits in landscape. */
+  screenH?: number;
+}) {
   const [{ voice }] = useSettings();
   // With a screen reader on and the voice coach off, each rep is read out once. Android: the count
   // is a live region (below). iPhone has no live regions, so it is announced. Doing both on
@@ -26,7 +47,7 @@ export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot
     });
   }, [snap.reps, voice]);
   const lastClean = snap.lastRep?.clean ?? true;
-  const size = compact ? 120 : type.liveCount;
+  const size = compact ? 120 : liveSize(screenH);
 
   return (
     // One stop for a screen reader, not four.
@@ -44,7 +65,8 @@ export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot
         <Mono tone="chalk2">{`${snap.cleanReps} clean`}</Mono>
         <Mono tone="muted">{formatDuration(snap.elapsedMs)}</Mono>
       </View>
-      <Tally reps={repMarks} height={compact ? 22 : 28} maxGroups={compact ? 6 : 8} />
+      {/* One row: the latest 30 reps. More rows would push Finish off a short landscape screen. */}
+      <Tally reps={repMarks} height={compact ? 22 : 28} maxGroups={6} />
     </View>
   );
 }
@@ -53,12 +75,12 @@ export function CountColumn({ snap, repMarks, compact }: { snap: SessionSnapshot
  * Plank: the giant clock. It shows time in good form, and changes colour with
  * the hold: chalk running, amber slipping, red stopped.
  */
-export function TimerColumn({ snap, compact }: { snap: SessionSnapshot; compact: boolean }) {
+export function TimerColumn({ snap, compact, screenH = 1000 }: { snap: SessionSnapshot; compact: boolean; screenH?: number }) {
   const h = snap.hold;
   const goodMs = h?.goodMs ?? 0;
   const target = snap.targetHoldMs;
   const tone = h?.state === 'broken' ? 'fault' : h?.state === 'warning' ? 'cue' : 'chalk';
-  const size = compact ? 104 : type.liveCount * 0.82;
+  const size = compact ? 104 : liveSize(screenH, 0.82);
   const breaks = h?.breaks ?? 0;
   const side = snap.exercise === 'sidePlank';
   const name = EXERCISES[snap.exercise].label;

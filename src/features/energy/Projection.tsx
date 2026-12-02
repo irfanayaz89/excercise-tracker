@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import type { Kcal } from '@/fitness/energy';
+import type { ExerciseBody, Kcal } from '@/fitness/energy';
 import { kcal, weight } from '@/fitness/format';
 import { forecastBest, projectWeightChange, projectWorkouts } from '@/fitness/projection';
 import type { Units } from '@/storage/profile';
@@ -22,6 +22,7 @@ export function ProjectionCard({
   dailyDeficit = 0,
   forecast = null,
   targetChangeKg = null,
+  body,
 }: {
   perSession: Kcal;
   perWeek: number;
@@ -32,6 +33,8 @@ export function ProjectionCard({
   forecast?: { label: string; best: number } | null;
   /** Kilograms left to the target weight: the band never goes past it. */
   targetChangeKg?: number | null;
+  /** Answers not saved yet (first launch), for the calories page behind the link. */
+  body?: ExerciseBody;
 }) {
   const cols = ([30, 60] as const).map((d) => {
     const work = projectWorkouts(perSession, perWeek, d);
@@ -75,7 +78,7 @@ export function ProjectionCard({
         <Body size={type.caption} tone="muted">
           Estimates, not promises.
         </Body>
-        <CaloriesHow label="How it's worked out ›" />
+        <CaloriesHow label="How it's worked out ›" body={body} />
       </View>
     </View>
   );

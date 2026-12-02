@@ -7,7 +7,7 @@ import type { Exercise } from '@/engine/types';
 import { TECHNIQUE } from '@/features/exercise/technique';
 import { TechniqueSteps } from '@/features/exercise/TechniqueList';
 import { PLACEMENT, rotationCopy } from '@/session/copy';
-import { rotationRecentlyConfirmed } from '@/session/rotationCheck';
+import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotationCheck';
 import { targetFor, useSettings, type Settings } from '@/storage/settings';
 import { HoldDiagram, RepDiagram } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
@@ -49,7 +49,15 @@ export default function Guide() {
   }, [page]);
 
   const start = guard(() => router.replace('/session'));
-  const next = () => (last ? (viewOnly ? router.back() : start()) : setPage(page + 1));
+  const next = () => {
+    // Moving on from the set-up page, which says to turn on auto-rotate in landscape, counts as a
+    // yes: starting the set straight after doesn't ask again.
+    if (page === 0 && s.orientation === 'landscape') confirmRotationOff();
+    if (last) {
+      if (viewOnly) router.back();
+      else start();
+    } else setPage(page + 1);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>

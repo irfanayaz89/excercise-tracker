@@ -3,7 +3,8 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { Stagger } from '@/ui/Stagger';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Toggle } from '@/ui/Toggle';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import { DayTimeline } from '@/features/screentime/DayTimeline';
@@ -483,13 +484,11 @@ function ScreenTimeScreenBody() {
                     <LinkText>Skip next</LinkText>
                   </Pressable>
                 )}
-                <Switch
+                <Toggle
                   value={l.enabled}
                   onValueChange={(v) => {
                     change({ lockTimes: editBase().lockTimes.map((x) => (x.id === l.id ? { ...x, enabled: v } : x)) });
                   }}
-                  trackColor={{ false: color.raised, true: color.vial }}
-                  thumbColor={l.enabled ? color.vialInk : color.chalk2}
                   accessibilityLabel={`${l.name} on`}
                 />
               </View>
@@ -610,13 +609,11 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
             Once your daily limit is used, exercise opens an hour at a time. Earned time ends at midnight.
           </Body>
         </View>
-        <Switch
+        <Toggle
           value={e.enabled}
           onValueChange={(v) => {
             change({ earning: { ...editBase().earning, enabled: v } });
           }}
-          trackColor={{ false: color.raised, true: color.vial }}
-          thumbColor={e.enabled ? color.vialInk : color.chalk2}
           accessibilityLabel="Earn time with exercise"
         />
       </View>
@@ -643,11 +640,9 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
                 calm days bring it back down, and a week inside your free time makes it cheaper. Your free time never changes.
               </Body>
             </View>
-            <Switch
+            <Toggle
               value={e.adaptive}
               onValueChange={(v) => change({ earning: { ...editBase().earning, adaptive: v } })}
-              trackColor={{ false: color.raised, true: color.vial }}
-              thumbColor={e.adaptive ? color.vialInk : color.chalk2}
               accessibilityLabel="Adapt to my patterns"
             />
           </View>
@@ -768,6 +763,18 @@ function StrictnessSection({
   );
 }
 
+/** "Today", "Yesterday", else "Mon 30 Nov": a day key ("2026-11-30") the way the rest of the app writes dates. */
+function historyDay(key: string): string {
+  const [y, m, d] = key.split('-').map(Number);
+  const day = new Date(y, m - 1, d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const ago = Math.round((today.getTime() - day.getTime()) / 86_400_000);
+  if (ago === 0) return 'Today';
+  if (ago === 1) return 'Yesterday';
+  return day.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 function HistorySection({ st }: { st: ScreenTimeState }) {
   const days = summarizeDays(st.rules, st.days);
   return (
@@ -777,7 +784,7 @@ function HistorySection({ st }: { st: ScreenTimeState }) {
           {i > 0 && <Rule />}
           <View style={styles.histRow}>
             <Mono size={type.small} style={{ width: 92 }}>
-              {d.day}
+              {historyDay(d.day)}
             </Mono>
             {/* A busy day has up to five items: let them wrap onto a second line instead of squeezing each other. */}
             <View style={styles.histItems}>

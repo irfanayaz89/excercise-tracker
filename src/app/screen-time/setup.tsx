@@ -1,7 +1,7 @@
 import { goToFocus } from '@/ui/goToFocus';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime } from '../../../modules/screen-time/src';
 import { countLabel, pickApps, selectionProblem } from '@/screentime/edit';
@@ -17,6 +17,7 @@ import { FixedHeader, Glass, Glow, useHeaderSpace, useRaised } from '@/features/
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
 import { Actions, Stagger } from '@/ui/Stagger';
+import { OptionRow } from '@/ui/OptionRow';
 import { BackPill, ProgressBar } from '@/ui/StepChrome';
 import { UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
 import { space, type } from '@/ui/theme';
@@ -72,16 +73,8 @@ export default function ScreenTimeSetup() {
   const [finishing, setFinishing] = useState(false);
   const [batteryOk, setBatteryOk] = useState(() => ScreenTime?.batteryUnrestricted?.() ?? false);
   const [asked, setAsked] = useState(false);
-  // Android grants access in Settings screens: check again when the user comes back.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') {
-        setAccess(availability());
-        setBatteryOk(ScreenTime?.batteryUnrestricted?.() ?? false);
-      }
-    });
-    return () => sub.remove();
-  }, []);
+  // Android grants access on two Settings screens, one at a time: see the effect after `next`.
+  const [chain, setChain] = useState(false);
   const next = () => {
     setPickError(null);
     goStep();
@@ -90,15 +83,37 @@ export default function ScreenTimeSetup() {
   const back = () => (STEPS.indexOf(step) === 0 || reconnect ? router.back() : setStep(STEPS[STEPS.indexOf(step) - 1]));
   const set = (patch: Partial<ScreenTimeRules>) => setRules((r) => ({ ...r, ...patch }));
 
+  // Coming back from the first Settings screen, the second opens by itself (once per tap, so backing
+  // out without turning anything on doesn't loop); with both on, setup moves on as it does on iPhone.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      const now = availability();
+      setAccess(now);
+      setBatteryOk(ScreenTime?.batteryUnrestricted?.() ?? false);
+      if (Platform.OS !== 'android' || !chain) return;
+      setChain(false);
+      if (now === 'ready') {
+        if (reconnect) {
+          syncScreenTime();
+          router.back();
+        } else if (step === 'access') next();
+      } else if (now === 'needs-permission') void ScreenTime?.requestAuthorization();
+    });
+    return () => sub.remove();
+  });
+
   const askAccess = async () => {
     if (!ScreenTime) return;
     setBusy(true);
     setAsked(true);
+    setChain(true);
     try {
       const res = await ScreenTime.requestAuthorization();
       void ScreenTime.requestNotifications().catch(() => false);
       setAccess(res === 'approved' ? 'ready' : 'needs-permission');
       if (res === 'approved') {
+        setChain(false);
         if (reconnect) {
           syncScreenTime();
           router.back();
@@ -174,7 +189,7 @@ export default function ScreenTimeSetup() {
             <Body tone="muted">
               {Platform.OS === 'ios'
                 ? 'iPhone will ask you to allow Screen Time access, using Face ID or your passcode. Then it asks to send notifications: tapping Earn time on a blocked app sends one that opens Trueline.'
-                : 'Android will open two settings screens: turn on Usage access, then Display over other apps, for Trueline.'}
+                : 'Android will open two settings screens: turn on Usage access, then Display over other apps, for Trueline. Then it asks to send notifications: one shows the time you have left, another warns you if blocking stops.'}
             </Body>
             <AccessArt ready={access === 'ready'} />
             {access === 'needs-permission' && asked && !busy && (
@@ -184,11 +199,7 @@ export default function ScreenTimeSetup() {
                   : 'Access isn\u2019t on yet. Without it Trueline can\u2019t block anything.'}
               </Body>
             )}
-            {access === 'ready' ? (
-              <Strong>Access is on.</Strong>
-            ) : (
-              <Button label={busy ? 'Waiting…' : 'Allow access'} disabled={busy || access === 'unsupported'} onPress={guard(askAccess)} />
-            )}
+            {access === 'ready' && <Strong>Access is on.</Strong>}
             {access === 'ready' && Platform.OS === 'android' && (
               <>
                 <Body tone="muted" size={type.note}>
@@ -201,11 +212,15 @@ export default function ScreenTimeSetup() {
                 )}
               </>
             )}
-            {access === 'ready' && (
-              <Actions>
-                {reconnect ? <Button label="Done" onPress={() => router.back()} /> : <Button label="Next" onPress={next} />}
-              </Actions>
-            )}
+            <Actions>
+              {access !== 'ready' ? (
+                <Button label={busy ? 'Waiting…' : 'Allow access'} disabled={busy || access === 'unsupported'} onPress={guard(askAccess)} />
+              ) : reconnect ? (
+                <Button label="Done" onPress={() => router.back()} />
+              ) : (
+                <Button label="Next" onPress={next} />
+              )}
+            </Actions>
           </Block>
         )}
 
@@ -288,27 +303,16 @@ export default function ScreenTimeSetup() {
             <Body tone="muted">
               Times when the apps don&apos;t open at all. Sleep is on to start with. You can add your own times later.
             </Body>
-            {LOCK_PRESETS.map((p) => {
-              const on = rules.lockTimes.some((l) => l.name === p.name);
-              return (
-                <Pressable
-                  key={p.name}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on }}
-                  onPress={() => toggleLock(p)}
-                  style={({ pressed }) => [
-                    styles.option,
-                    { backgroundColor: c.glass, borderColor: on ? c.vialText : c.glassLine },
-                    pressed && { transform: [{ scale: 0.98 }] },
-                  ]}
-                >
-                  <Strong>{p.name}</Strong>
-                  <Body tone="muted" size={type.caption}>
-                    {describeLock({ id: '', ...p })}
-                  </Body>
-                </Pressable>
-              );
-            })}
+            {LOCK_PRESETS.map((p) => (
+              <OptionRow
+                key={p.name}
+                multi
+                title={p.name}
+                detail={describeLock({ id: '', ...p })}
+                selected={rules.lockTimes.some((l) => l.name === p.name)}
+                onPress={() => toggleLock(p)}
+              />
+            ))}
             <Actions>
               <Button label="Next" onPress={next} />
             </Actions>
@@ -328,22 +332,7 @@ export default function ScreenTimeSetup() {
                 ],
               ] as [Strictness, string, string][]
             ).map(([v, label, hint]) => (
-              <Pressable
-                key={v}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: rules.strictness === v }}
-                onPress={() => set({ strictness: v })}
-                style={({ pressed }) => [
-                  styles.option,
-                  { backgroundColor: c.glass, borderColor: rules.strictness === v ? c.vialText : c.glassLine },
-                  pressed && { transform: [{ scale: 0.98 }] },
-                ]}
-              >
-                <Strong>{label}</Strong>
-                <Body tone="muted" size={type.caption}>
-                  {hint}
-                </Body>
-              </Pressable>
+              <OptionRow key={v} title={label} detail={hint} selected={rules.strictness === v} onPress={() => set({ strictness: v })} />
             ))}
             <Actions>
               <Button label="Next" onPress={next} />
@@ -419,11 +408,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  option: {
-    gap: 2,
-    padding: space.lg,
-    borderRadius: 22,
-    borderWidth: 1.5,
-  },
   summary: { flexDirection: 'row', gap: space.md, paddingVertical: space.xs },
 });

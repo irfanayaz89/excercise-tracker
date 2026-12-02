@@ -13,10 +13,19 @@ export function useEnergyBody(): ExerciseBody | null {
   return profile ? { weightKg: profile.weightKg, heightCm: profile.heightCm, sex: profile.sex } : null;
 }
 
-/** "How calories are worked out ›": the method, its sources and how far off it can be. */
-export function CaloriesHow({ label = 'How calories are worked out ›' }: { label?: string }) {
+/**
+ * "How calories are worked out ›": the method, its sources and how far off it can be. `body` is for
+ * answers not saved yet (the first-launch questions), so the page can show this person's figures.
+ */
+export function CaloriesHow({ label = 'How calories are worked out ›', body }: { label?: string; body?: ExerciseBody }) {
+  const params = body ? { kg: String(body.weightKg), cm: String(body.heightCm), sex: body.sex } : undefined;
   return (
-    <Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.push('/calories')} style={{ alignSelf: 'flex-start' }}>
+    <Pressable
+      accessibilityRole="link"
+      hitSlop={8}
+      onPress={() => router.push({ pathname: '/calories', params })}
+      style={{ alignSelf: 'flex-start' }}
+    >
       <LinkText>{label}</LinkText>
     </Pressable>
   );
