@@ -2,7 +2,7 @@ import { BlurTargetView, BlurView } from 'expo-blur';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabIcon, type TabIconName } from '@/ui/TabIcons';
 import { setTabBarMinimized, useTabBarMinimized } from '@/ui/tabBarState';
@@ -24,6 +24,9 @@ const TABS: { name: string; href: '/' | '/train' | '/stats' | '/screen-time'; la
 
 const HEIGHT = 64;
 const SIDE = 16;
+/** The row's side padding, and how far the pill sits inside its tab. */
+const ROW_PAD = 6;
+const PILL_INSET = 4;
 
 export default function TabLayout() {
   const target = useRef<ComponentRef<typeof View>>(null);
@@ -101,6 +104,30 @@ function GlassBar({
   const dot = useAnimatedStyle(() => ({ opacity: shrink.value }));
   const current = TABS.find((t) => t.name === name) ?? TABS[0];
 
+  // The chosen tab's pill, like iPhone's: one pill that slides to the new tab on a spring,
+  // stretching wide while it travels and settling back into shape when it lands.
+  const index = Math.max(0, TABS.findIndex((t) => t.name === name));
+  const tabW = full > 0 ? (full - ROW_PAD * 2) / TABS.length : 0;
+  const x = useSharedValue(0);
+  const stretch = useSharedValue(0);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (tabW === 0) return;
+    const to = ROW_PAD + index * tabW;
+    if (!placed.current) {
+      // First layout: the pill is simply there.
+      placed.current = true;
+      x.value = to;
+      return;
+    }
+    x.value = withSpring(to, { damping: 17, stiffness: 190, mass: 0.9 });
+    stretch.value = withSequence(withTiming(1, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(0, { damping: 11, stiffness: 170 }));
+  }, [index, tabW, x, stretch]);
+  const pill = useAnimatedStyle(() => ({
+    width: Math.max(0, tabW - PILL_INSET * 2),
+    transform: [{ translateX: x.value + PILL_INSET }, { scaleX: 1 + 0.24 * stretch.value }, { scaleY: 1 - 0.08 * stretch.value }],
+  }));
+
   return (
     <View
       {...rest}
@@ -128,6 +155,12 @@ function GlassBar({
         {/* The theme's own tint over the frost, so the bar belongs to the page under it. */}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(c.surface, dark ? 0.62 : 0.55) }]} pointerEvents="none" />
         <Animated.View style={[styles.row, { width: full || '100%' }, row]} pointerEvents={minimized ? 'none' : 'auto'}>
+          {tabW > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.pill, pill, { backgroundColor: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.75)' }]}
+            />
+          )}
           {children}
         </Animated.View>
         {/* Shrunk: the open tab alone, in the circle. A tap brings the whole bar back. */}
@@ -155,8 +188,17 @@ const TabButton = forwardRef<ComponentRef<typeof View>, ButtonProps>(function Ta
   }, [isFocused, name]);
   const open = useFocusedName();
   const c = paletteFor(open);
-  const dark = isDark(c.ground);
   const tint = isFocused ? c.vialText : c.chalk;
+  // The newly chosen tab's icon pops a little as the pill arrives, like iPhone.
+  const pop = useSharedValue(1);
+  const wasFocused = useRef(isFocused);
+  useEffect(() => {
+    if (isFocused && !wasFocused.current) {
+      pop.value = withSequence(withTiming(1.18, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 9, stiffness: 220 }));
+    }
+    wasFocused.current = isFocused;
+  }, [isFocused, pop]);
+  const iconPop = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable
       ref={ref}
@@ -167,8 +209,9 @@ const TabButton = forwardRef<ComponentRef<typeof View>, ButtonProps>(function Ta
       android_ripple={{ color: alpha(c.chalk, 0.12), borderless: true, radius: 36 }}
       style={styles.tab}
     >
-      {isFocused && <View style={[styles.pill, { backgroundColor: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.75)' }]} />}
-      <TabIcon name={icon} selected={!!isFocused} color={tint} />
+      <Animated.View style={iconPop}>
+        <TabIcon name={icon} selected={!!isFocused} color={tint} />
+      </Animated.View>
       <Text style={[styles.label, { color: tint }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>
         {label}
       </Text>
@@ -188,9 +231,9 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
   },
-  row: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 },
+  row: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PAD },
   tab: { flex: 1, height: HEIGHT - 12, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  pill: { position: 'absolute', top: 0, bottom: 0, left: 4, right: 4, borderRadius: (HEIGHT - 12) / 2 },
+  pill: { position: 'absolute', top: 6, left: 0, height: HEIGHT - 12, borderRadius: (HEIGHT - 12) / 2 },
   label: { fontFamily: font.bodySemi, fontSize: 11 },
   dot: { position: 'absolute', top: 0, left: 0, bottom: 0, width: HEIGHT, alignItems: 'center', justifyContent: 'center' },
   dotPress: { width: HEIGHT, height: HEIGHT, alignItems: 'center', justifyContent: 'center' },
