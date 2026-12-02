@@ -236,6 +236,8 @@ enum STShared {
     l.m.lock()
     defer { l.m.unlock() }
     if l.depth == 0 {
+      // A fresh section asks iOS again, even if the last one gave up on it.
+      setStalled(false)
       if l.fd < 0, let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent("st.lock") {
         l.fd = open(url.path, O_RDWR | O_CREAT, 0o644)
         if l.fd < 0 { l.fd = open(url.path, O_RDONLY) }
@@ -261,6 +263,85 @@ enum STShared {
   }
 
   static let busyError = "Screen Time was busy and didn't update: it tries again at the next sync"
+
+  // MARK: Screen Time calls with a time limit
+
+  /// Asking iOS to start, stop or list schedules normally answers in milliseconds, but the answer
+  /// can fail to come (seen on the Simulator: the monitor waited a whole day, holding the lock
+  /// above, so every sync after it was "busy"). So every such call goes through `bounded`, with a
+  /// deadline. Once one call in a locked section runs out of time, the rest of that section skips
+  /// iOS, the lock is let go, and the next sync tries again. A call that answers late still takes
+  /// effect; the next sync sees what is really running and puts it right.
+  static let unansweredError = "Screen Time didn't answer in time: it tries again at the next sync"
+
+  struct Unanswered: Error, CustomStringConvertible {
+    var description: String { STShared.unansweredError }
+  }
+
+  private static let callDeadline: DispatchTimeInterval = .seconds(3)
+
+  /// When a call last ran out of time. Calls skip iOS for 30 s after it, or until the lock is next
+  /// taken afresh, whichever is first, so a stall can't outlast the work it interrupted.
+  private final class Stalled: @unchecked Sendable {
+    let m = NSLock()
+    var at: Date?
+  }
+  private static let stalled = Stalled()
+  private static var isStalled: Bool {
+    stalled.m.lock()
+    defer { stalled.m.unlock() }
+    guard let at = stalled.at else { return false }
+    return Date().timeIntervalSince(at) < 30
+  }
+  private static func setStalled(_ v: Bool) {
+    stalled.m.lock()
+    stalled.at = v ? Date() : nil
+    stalled.m.unlock()
+  }
+
+  /// The call and its answer, handed between threads. The semaphore orders the write before the read.
+  private final class Pending<T>: @unchecked Sendable {
+    let work: () throws -> T
+    var result: Result<T, Error>?
+    init(_ work: @escaping () throws -> T) { self.work = work }
+  }
+
+  /// Runs `work` (one call to iOS) on another thread and waits at most `callDeadline` for it.
+  private static func bounded<T>(_ work: @escaping () throws -> T) throws -> T {
+    if isStalled { throw Unanswered() }
+    let pending = Pending(work)
+    let done = DispatchSemaphore(value: 0)
+    DispatchQueue.global(qos: .userInitiated).async {
+      pending.result = Result { try pending.work() }
+      done.signal()
+    }
+    guard done.wait(timeout: .now() + callDeadline) == .success, let result = pending.result else {
+      setStalled(true)
+      throw Unanswered()
+    }
+    return try result.get()
+  }
+
+  /// The schedules iOS is running, or nil when it didn't answer in time.
+  static func runningActivities() -> [DeviceActivityName]? {
+    try? bounded { DeviceActivityCenter().activities }
+  }
+
+  /// Stop these schedules; false when iOS didn't answer in time. An empty list does nothing (iOS's
+  /// own stopMonitoring([]) would stop every schedule, the ones meant to keep running too).
+  @discardableResult
+  static func stopActivities(_ names: [DeviceActivityName]) -> Bool {
+    guard !names.isEmpty else { return true }
+    return (try? bounded { DeviceActivityCenter().stopMonitoring(names) }) != nil
+  }
+
+  /// Start a schedule. Throws iOS's own error, or `Unanswered`.
+  static func startActivity(
+    _ name: DeviceActivityName, during schedule: DeviceActivitySchedule,
+    events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
+  ) throws {
+    try bounded { try DeviceActivityCenter().startMonitoring(name, during: schedule, events: events) }
+  }
 
   /// Locked work with nothing to return: skipped when the lock is busy.
   static func locked(_ body: () throws -> Void) rethrows { try locked(busy: (), body) }
@@ -958,7 +1039,6 @@ enum STShared {
   static func scheduleAll(rearmLimit: Bool = true) -> [String] {
     locked(busy: [busyError]) {
       var errors: [String] = []
-      let center = DeviceActivityCenter()
       // Run by armNext, earned time and the limit monitoring, which manage them themselves.
       let keep = ["st.earned", "st.wake", "st.next"] + (rearmLimit ? [] : ["st.limit"])
       if rearmLimit { markRestart("st.limit") }
@@ -980,14 +1060,15 @@ enum STShared {
         }
       }
       let spec = { (start: Int, end: Int) in "\(start)-\(end)" }
-      let running = Set(center.activities.map(\.rawValue).filter { $0.hasPrefix("st.") })
+      guard let activities = runningActivities() else { return [unansweredError] }
+      let running = Set(activities.map(\.rawValue).filter { $0.hasPrefix("st.") })
       var started = startedSchedules.filter { running.contains($0.key) }
       let wanted = Dictionary(want.map { ($0.name, spec($0.start, $0.end)) }, uniquingKeysWith: { a, _ in a })
       // Stop what's no longer wanted or changed (older builds also ran "st.unlock", "st.focus" and
       // "st.pass": armNext covers them now).
       let stale = running.filter { !keep.contains($0) && (wanted[$0] == nil || started[$0] != wanted[$0]) }
       // Never with an empty list: stopMonitoring([]) stops every schedule, the kept ones too.
-      if !stale.isEmpty { center.stopMonitoring(stale.map { DeviceActivityName($0) }) }
+      if !stopActivities(stale.map { DeviceActivityName($0) }) { return [unansweredError] }
       stale.forEach { started[$0] = nil }
       defer { startedSchedules = started }
       guard #available(iOS 17.4, *) else { return ["Screen Time needs iOS 17.4 or later"] }
@@ -1003,9 +1084,12 @@ enum STShared {
         // The day ends at 23:59:59, the last second a repeating schedule can reach.
         let end = w.name == "st.day" ? comps(w.end, second: 59) : comps(w.end)
         do {
-          try center.startMonitoring(
-            DeviceActivityName(w.name), during: DeviceActivitySchedule(intervalStart: comps(w.start), intervalEnd: end, repeats: true))
+          try startActivity(DeviceActivityName(w.name), during: DeviceActivitySchedule(intervalStart: comps(w.start), intervalEnd: end, repeats: true))
           started[w.name] = spec(w.start, w.end)
+        } catch is Unanswered {
+          // The rest would be skipped too: one line says so, and the next sync starts them.
+          errors.append(unansweredError)
+          break
         } catch { errors.append("\(w.label): \(error)") }
       }
       // Focus, unlock and pass ends are woken by armNext, from the reapply that follows.
@@ -1063,7 +1147,8 @@ enum STShared {
   /// running (restarting it loses the use counted since its last 15-minute step).
   static func limitArmCurrent(_ p: Plan, now: Date = STShared.now()) -> Bool {
     guard let a = limitArm, a.day == dayKey(now), a.sig == limitSig(p) else { return false }
-    return a.watching == false || DeviceActivityCenter().activities.contains(DeviceActivityName("st.limit"))
+    // No answer from iOS: assume it still runs rather than restart it (which would need iOS too).
+    return a.watching == false || (runningActivities()?.contains(DeviceActivityName("st.limit")) ?? true)
   }
 
   /// Watch the blocked apps' usage for the rest of today, counted from now (iOS 26 thresholds
@@ -1077,9 +1162,8 @@ enum STShared {
     return locked(busy: "limit: \(busyError)") { () -> String? in
       guard let p = plan else { return nil }
       let main = selection("main")
-      let center = DeviceActivityCenter()
       markRestart("st.limit")
-      center.stopMonitoring([DeviceActivityName("st.limit")])
+      guard stopActivities([DeviceActivityName("st.limit")]) else { return "limit: \(unansweredError)" }
       let now = STShared.now()
       let today = dayKey(now)
       let st = state(now: now)
@@ -1119,7 +1203,7 @@ enum STShared {
       let end = endOfDay(now)
       let start = min(now, end.addingTimeInterval(-16 * 60))
       do {
-        try center.startMonitoring(
+        try startActivity(
           DeviceActivityName("st.limit"),
           during: DeviceActivitySchedule(intervalStart: wallParts(start), intervalEnd: wallParts(end), repeats: false),
           events: named(evs, gen: gen))
@@ -1131,10 +1215,9 @@ enum STShared {
   /// A one-off schedule between two trusted moments (at least 15 minutes apart: Apple's minimum).
   @discardableResult
   static func oneOff(_ name: String, from: Date, to: Date, events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]) -> String? {
-    let center = DeviceActivityCenter()
-    center.stopMonitoring([DeviceActivityName(name)])
+    guard stopActivities([DeviceActivityName(name)]) else { return unansweredError }
     do {
-      try center.startMonitoring(
+      try startActivity(
         DeviceActivityName(name),
         during: DeviceActivitySchedule(intervalStart: wallParts(from), intervalEnd: wallParts(to), repeats: false),
         events: events)
@@ -1176,7 +1259,7 @@ enum STShared {
   static func armNext(_ p: Plan, _ st: State, now: Date) {
     guard #available(iOS 17.4, *), let next = nextChange(p, st, after: now) else { return }
     let at = ms(next)
-    let running = DeviceActivityCenter().activities.map { $0.rawValue }
+    guard let running = runningActivities()?.map(\.rawValue) else { return }
     if defaults?.double(forKey: "st.wakeAt") == at, running.contains("st.wake"), running.contains("st.next") { return }
     defaults?.set(at, forKey: "st.wakeAt")
     wakeAt(next, name: "st.wake")
@@ -1194,7 +1277,7 @@ enum STShared {
   static func stopEarned() {
     locked {
       markRestart("st.earned")
-      DeviceActivityCenter().stopMonitoring([DeviceActivityName("st.earned")])
+      stopActivities([DeviceActivityName("st.earned")])
       updateState { $0.earnedArmed = false }
     }
   }
@@ -1219,10 +1302,10 @@ enum STShared {
       }
       // Named by the generation as saved, so the events started are the ones handleEvent accepts.
       guard let gen = state(now: now).earnedGen else { return }
-      let center = DeviceActivityCenter()
       markRestart("st.earned")
-      center.stopMonitoring([DeviceActivityName("st.earned")])
-      try? center.startMonitoring(
+      // Not answered: earnedArmed stays set but nothing runs, and keepOrStopEarned rearms it next sync.
+      guard stopActivities([DeviceActivityName("st.earned")]) else { return }
+      try? startActivity(
         DeviceActivityName("st.earned"),
         during: DeviceActivitySchedule(intervalStart: wallParts(start), intervalEnd: wallParts(end), repeats: false),
         events: named(events(for: watch.family, prefix: "e", upTo: minutes - 1, step: 5, final: minutes), gen: gen))
@@ -1239,7 +1322,8 @@ enum STShared {
       guard st.earnedArmed else { return }
       let planLeft = p.earningEnabled && p.day == dayKey(now) ? max(0, p.earnedLeftMin - st.earnedSpentMin) : 0
       let expected = st.earnedArmMin - st.earnedArmSpent
-      let running = DeviceActivityCenter().activities.contains(DeviceActivityName("st.earned"))
+      guard let activities = runningActivities() else { return }
+      let running = activities.contains(DeviceActivityName("st.earned"))
       if !running || expected != planLeft { stopEarned() }
     }
   }
@@ -1262,8 +1346,7 @@ enum STShared {
       defaults?.removeObject(forKey: "st.wakeAt")
       limitArm = nil
       markRestart("st.earned")
-      let center = DeviceActivityCenter()
-      center.stopMonitoring(center.activities.filter { $0.rawValue.hasPrefix("st.") })
+      if let activities = runningActivities() { stopActivities(activities.filter { $0.rawValue.hasPrefix("st.") }) }
       startedSchedules = [:]
       updateState { $0.earnedArmed = false }
       unblockAll()
