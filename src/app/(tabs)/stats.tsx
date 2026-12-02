@@ -3,8 +3,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { barsFor, StatBars } from '@/features/stats/StatBars';
+import { DayDetail, setsOn } from '@/features/stats/DayDetail';
+import { Card, Pill } from '@/ui/kit';
 import { change, dayRange, periodRange, periodStats, type DayStat, type Period, type PeriodStats } from '@/features/stats/stats';
-import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
+import { FixedHeader, Glass, Glow, MenuButton, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { formatDuration } from '@/session/copy';
 import { useScreenTimeTick } from '@/screentime/store';
 import { formatMin } from '@/screentime/summary';
@@ -65,6 +67,7 @@ export default function StatsScreen() {
   const [period, setPeriod] = useState<Period>('week');
   const [offset, setOffset] = useState(0);
   const [metric, setMetric] = useState<Metric>('reps');
+  const [picked, setPicked] = useState<string | null>(null);
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
@@ -101,6 +104,20 @@ export default function StatsScreen() {
     setPeriod(p);
     setOffset(0);
   };
+  const when = range.title.toLowerCase().startsWith('this') || range.title.toLowerCase().startsWith('last') ? range.title.toLowerCase() : range.title;
+  // The day shown in full under the chart: the one tapped, else today, else the period's last day.
+  const pickedIndex = stats.byDay.findIndex((d) => d.day.toDateString() === picked);
+  const shownDay =
+    pickedIndex >= 0 && !stats.byDay[pickedIndex].future
+      ? pickedIndex
+      : Math.max(
+          0,
+          stats.byDay.findIndex((d) => d.today),
+          stats.byDay.reduce((lastDay, d, i) => (d.future ? lastDay : i), 0),
+        );
+  const dayStat = stats.byDay[shownDay];
+  const daySets = useMemo(() => (dayStat ? setsOn(rows, dayStat.day) : []), [rows, dayStat]);
+  const dayNames = useMemo(() => stats.byDay.map((d) => d.day.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })), [stats.byDay]);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.ground }}>
@@ -154,30 +171,44 @@ export default function StatsScreen() {
               ))}
             </ScrollView>
 
-            <FeatureCard>
-              <View style={{ gap: 2 }}>
-                <Text style={[styles.cardBig, { color: c.onFeature }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
+            <Card raised style={{ gap: space.lg }}>
+              <View style={styles.hero} accessible accessibilityLabel={`${m.show(total)} ${m.unit}, ${when}`}>
+                <Text style={[styles.heroNum, { color: c.chalk }]} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
                   {m.show(total)}
                 </Text>
-                <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
-                  {`${m.unit}, ${range.title.toLowerCase().startsWith('this') || range.title.toLowerCase().startsWith('last') ? range.title.toLowerCase() : range.title}`}
-                </Text>
-              </View>
-              {delta !== null && delta !== 0 && (
-                <View style={[styles.delta, { backgroundColor: better ? c.vial : 'rgba(255,255,255,0.18)' }]}>
-                  {better && <AccentFill />}
-                  <Text style={[styles.deltaText, { color: better ? c.vialInk : c.onFeature }]} maxFontSizeMultiplier={1.3}>
-                    {`${Math.abs(delta)}% ${delta > 0 ? 'more' : 'less'} than the ${word} before`}
+                <View style={styles.heroSide}>
+                  <Text style={[styles.heroUnit, { color: c.chalk }]} maxFontSizeMultiplier={1.4}>
+                    {m.unit}
+                  </Text>
+                  <Text style={[styles.heroWhen, { color: c.muted }]} maxFontSizeMultiplier={1.4}>
+                    {when}
                   </Text>
                 </View>
+              </View>
+              {delta !== null && delta !== 0 && (
+                <View style={{ alignItems: 'flex-start' }}>
+                  <Pill label={`${Math.abs(delta)}% ${delta > 0 ? 'more' : 'less'} than the ${word} before`} accent={better} />
+                </View>
               )}
-              <StatBars bars={barsFor(stats.byDay, m.day)} playKey={`${period}${offset}${metric}`} format={m.show} />
+              <StatBars
+                bars={barsFor(stats.byDay, m.day)}
+                playKey={`${period}${offset}${metric}`}
+                format={m.show}
+                selected={shownDay}
+                names={dayNames}
+                onSelect={(i) => setPicked(stats.byDay[i].day.toDateString())}
+              />
+              <Text style={[styles.tapHint, { color: c.muted }]} maxFontSizeMultiplier={1.4} accessible={false}>
+                Tap a day to see it in full.
+              </Text>
               {m === METRICS.screen && stats.screen && (
-                <Text style={[styles.cardSub, { color: c.onFeatureMuted }]} maxFontSizeMultiplier={1.4}>
+                <Text style={[styles.cardSub, { color: c.muted }]} maxFontSizeMultiplier={1.4}>
                   {`${formatMin(stats.screen.avgUsedMin)} a day on average, ${formatMin(stats.screen.earnedMin)} earned with exercise`}
                 </Text>
               )}
-            </FeatureCard>
+            </Card>
+
+            {dayStat && <DayDetail stat={dayStat} sets={daySets} guard={guard} showKcal={body !== null} now={now} />}
 
             {stats.sets === 0 ? (
               <Glass style={{ gap: space.sm }}>
@@ -400,10 +431,13 @@ const styles = StyleSheet.create({
   // The chips scroll edge to edge, past the page's side margins, starting in line with the page.
   chipRow: { marginHorizontal: -space.xl },
   chips: { gap: space.sm, paddingHorizontal: space.xl },
-  cardBig: { fontFamily: font.display, fontSize: 44, lineHeight: 50 },
+  hero: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md },
+  heroNum: { fontFamily: font.displayBlack, fontSize: 64, lineHeight: 70, letterSpacing: -1, flexShrink: 1 },
+  heroSide: { alignItems: 'flex-end', paddingBottom: 8, gap: 2 },
+  heroUnit: { fontFamily: font.bodySemi, fontSize: type.emphasis, textAlign: 'right' },
+  heroWhen: { fontFamily: font.body, fontSize: type.note, textAlign: 'right' },
+  tapHint: { fontFamily: font.body, fontSize: type.caption, marginTop: -space.sm },
   cardSub: { fontFamily: font.body, fontSize: type.note },
-  delta: { alignSelf: 'flex-start', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 6 },
-  deltaText: { fontFamily: font.bodySemi, fontSize: type.caption },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   tile: { width: '47%', flexGrow: 1, gap: 4 },

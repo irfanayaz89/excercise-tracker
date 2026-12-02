@@ -5,18 +5,18 @@ import { Reveal, ScrollYProvider } from '@/ui/Reveal';
 import { Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
 import { Stagger } from '@/ui/Stagger';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EXERCISE_IDS, EXERCISES, isTimed } from '@/engine/exercises';
 import { AreaChart, RingChart, ringColors } from '@/features/today/Charts';
 import { CARD_RADIUS, FeatureCard, FixedHeader, Glass, Glow, useHeaderSpace } from '@/features/today/Surfaces';
 import { focusMinutes, greeting, setShares, weekReps, weekUsage } from '@/features/today/todayStats';
-import { DotBudget } from '@/features/screentime/DotBudget';
-import { ScreenTimeHero } from '@/features/screentime/ScreenTimeCard';
+import { TodayHero } from '@/features/today/TodayHero';
+import { DayFlow } from '@/features/today/TodayCards';
 import { ZERO_KCAL } from '@/fitness/energy';
 import { daysSinceLastSet, setsKcal, weekStreak } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
 import { useScreenTimeTick, currentLadder } from '@/screentime/store';
-import { dayBudget, formatClock, formatMin, nextLock, workText } from '@/screentime/summary';
+import { dayBudget, formatClock, formatMin, nextLock, windowsToday, workText } from '@/screentime/summary';
 import { deviceZone } from '@/screentime/time';
 import {
   activeDays,
@@ -37,6 +37,7 @@ import { font, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { AccentFill } from '@/ui/AccentFill';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
+import { Card, CoverFlow, IconCard, IconDisc, RoundButton, type IconName } from '@/ui/kit';
 
 /** Local midnight `daysAgo` calendar days back (safe across clock changes). */
 const startOfDay = (daysAgo = 0) => {
@@ -54,7 +55,6 @@ const weekStart = () => {
   return d.getTime();
 };
 
-type Guard = (fn: () => void) => () => void;
 
 /** "Today 10:10 AM", "Yesterday 6:05 PM", else "Mon 9:00 AM": when a set was done. */
 function whenText(at: number): string {
@@ -121,7 +121,7 @@ export default function Today() {
   const week = useMemo(() => dailyTotals(weekRows, 7), [weekRows]);
   const today = week[6]?.byExercise;
   const yesterday = week[5]?.byExercise;
-  const todayRows = weekRows.filter((r) => r.startedAt >= startOfDay(0));
+  const todayRows = useMemo(() => weekRows.filter((r) => r.startedAt >= startOfDay(0)), [weekRows]);
   const repsOf = (b?: typeof today) => (b ? b.pushup + b.crunch + b.pullup : 0);
   const holdOf = (b?: typeof today) => (b ? b.plank + b.sidePlank : 0);
   const body = profile ? { weightKg: profile.weightKg, heightCm: profile.heightCm, sex: profile.sex } : null;
@@ -145,6 +145,16 @@ export default function Today() {
   const showScreen = chart === 'screen' && screenOn;
   const points = useMemo(() => (showScreen ? weekUsage(st.days, st.now) : weekReps(week)), [showScreen, st.days, st.now, week]);
   const weekTotal = points.reduce((s, p) => s + p.value, 0);
+  // The day as a line: lock windows (when Screen Time is on), today's sets, and now.
+  const flow = useMemo(() => {
+    const w = screenOn ? windowsToday(deviceZone, st.rules, st.now) : null;
+    return {
+      dayStart: w?.dayStart ?? startOfDay(0),
+      dayEnd: w?.dayEnd ?? startOfDay(-1),
+      locks: w?.windows ?? [],
+      sets: todayRows.map((r) => r.startedAt),
+    };
+  }, [screenOn, st.rules, st.now, todayRows]);
 
   // The wordmark row stays pinned while the page scrolls under it.
   const [room, setRoom] = useHeaderSpace();
@@ -165,6 +175,16 @@ export default function Today() {
   const ladder = currentLadder(st);
   const earnOpen = st.rules.earning.enabled && !ladder.full;
   const last = rows[0];
+  const flowSub = [
+    `${todayRows.length} ${todayRows.length === 1 ? 'set' : 'sets'} today`,
+    next ? `${next.name} lock ${next.running ? 'on now' : lockWhen(next.start, false).toLowerCase()}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const flowLabel =
+    `Today's timeline. ${flow.sets.length ? `Sets at ${flow.sets.map((t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })).join(', ')}.` : 'No sets yet today.'}` +
+    ` Now ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` +
+    (flow.locks.length ? ` Lock times: ${flow.locks.map((l) => `${l.name} ${formatClock(deviceZone, l.start, st.now)} to ${formatClock(deviceZone, l.end, st.now)}`).join(', ')}.` : '');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.ground }}>
@@ -196,7 +216,7 @@ export default function Today() {
                 </Glass>
               )}
 
-              <ScreenTimeHero guard={guard} />
+              <TodayHero guard={guard} />
 
               {/* Two big actions, side by side. */}
               <View style={styles.pair}>
@@ -233,17 +253,14 @@ export default function Today() {
                 )}
               </View>
 
-              {/* Stat tiles: swipe for more. */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles} style={styles.tilesWrap}>
-                <StatTile label={'Reps\ntoday'} value={String(repsOf(today))} note={`yesterday ${repsOf(yesterday)}`} />
-                <StatTile
-                  label={'Plank\ntoday'}
-                  value={formatDuration(holdOf(today))}
-                  note={`yesterday ${formatDuration(holdOf(yesterday))}`}
-                />
+              {/* Stat cards: swipe sideways; the one in the middle is lifted. */}
+              <CoverFlow bleed={space.xl} initial={1}>
+                <StatTile icon="bolt" label="Reps today" value={String(repsOf(today))} note={`yesterday ${repsOf(yesterday)}`} />
+                <StatTile icon="clock" label="Plank today" value={formatDuration(holdOf(today))} note={`yesterday ${formatDuration(holdOf(yesterday))}`} />
                 {body && (
                   <StatTile
-                    label={'Burned\ntoday'}
+                    icon="flame"
+                    label="Burned today"
                     value={String(Math.round(burned.kcal))}
                     unit="kcal"
                     note={`likely ${Math.round(burned.low)}–${Math.round(burned.high)}`}
@@ -251,29 +268,26 @@ export default function Today() {
                 )}
                 {screenOn && (
                   <StatTile
+                    icon="sparkle"
                     accent
-                    label={'Earned\ntoday'}
+                    label="Earned today"
                     value={String(Math.round(st.today.earnedMin))}
                     unit="min"
                     note={`of ${formatMin(st.rules.earning.dailyCapMin)} a day`}
                   />
                 )}
-                <StatTile
-                  label={'Weekly\nstreak'}
-                  value={String(streak.current)}
-                  unit={streak.current === 1 ? 'week' : 'weeks'}
-                  note={`best ${streak.best}`}
-                />
-                <StatTile label={'Workout\ndays'} value={`${daysThisWeek}/${profile?.daysPerWeek ?? 3}`} note="this week" />
-                {screenOn && <StatTile label={'Focus\nheld'} value={String(focusMinutes(st.today))} unit="min" note="today" />}
+                <StatTile icon="star" label="Weekly streak" value={String(streak.current)} unit={streak.current === 1 ? 'week' : 'weeks'} note={`best ${streak.best}`} />
+                <StatTile icon="grid" label="Workout days" value={`${daysThisWeek}/${profile?.daysPerWeek ?? 3}`} note="this week" />
+                {screenOn && <StatTile icon="moon" label="Focus held" value={String(focusMinutes(st.today))} unit="min" note="today" />}
                 {daily && (
                   <StatTile
-                    label={'Daily\ntarget'}
+                    icon="target"
+                    label="Daily target"
                     value={`${Math.min(100, Math.round((repsOf(today) / daily.reps) * 100))}%`}
                     note={`${repsOf(today)} of ${daily.reps} reps`}
                   />
                 )}
-              </ScrollView>
+              </CoverFlow>
 
               {/* The week on a gradient card. */}
               <FeatureCard>
@@ -323,15 +337,26 @@ export default function Today() {
                 </Pressable>
               </FeatureCard>
 
-              {/* Today's minutes, one dot each. */}
-              {budget && budget.total > 0 && (
-                <Glass style={{ gap: space.md }}>
-                  <Text style={[styles.cardTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.4}>
-                    Today&apos;s minutes
-                  </Text>
-                  <DotBudget budget={budget} />
-                </Glass>
-              )}
+              {/* The day as a timeline: sets, lock times and now. */}
+              <Card>
+                <View style={styles.flowHead}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.flowTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.4} accessibilityRole="header">
+                      Today&apos;s flow
+                    </Text>
+                    <Text style={[styles.flowSub, { color: c.muted }]} maxFontSizeMultiplier={1.4}>
+                      {flowSub}
+                    </Text>
+                  </View>
+                  <RoundButton icon="expand" label="Open stats" size={44} onPress={guard(() => router.navigate('/stats'))} />
+                </View>
+                <DayFlow dayStart={flow.dayStart} dayEnd={flow.dayEnd} now={st.now} sets={flow.sets} locks={flow.locks} label={flowLabel} />
+                <Text style={[styles.flowSub, { color: c.muted }]} maxFontSizeMultiplier={1.4} accessible={false}>
+                  {flow.locks.length
+                    ? 'Dark marks are your sets, the square is now, the soft bands are lock times.'
+                    : 'Dark marks are your sets, the square is now.'}
+                </Text>
+              </Card>
 
               {/* Sets by exercise, as rings. */}
               <FeatureCard>
@@ -377,20 +402,22 @@ export default function Today() {
                 </View>
               </FeatureCard>
 
-              {/* Coming up: rounded rows. */}
-              <View style={{ gap: space.sm }}>
+              {/* Coming up: list cards. */}
+              <View style={{ gap: space.md }}>
                 <Label>Coming up</Label>
                 {next && (
-                  <Row
-                    guard={guard}
-                    onPress={() => router.navigate('/screen-time')}
-                    icon={<LockIcon color={c.chalk} />}
+                  <IconCard
+                    icon="moon"
+                    tone="dark"
+                    onPress={guard(() => router.navigate('/screen-time'))}
                     title={`${next.name} lock`}
                     sub={
                       next.running
                         ? `Until ${formatClock(deviceZone, next.end, st.now)}`
-                        : `Starts ${formatClock(deviceZone, next.start, st.now)}`
+                        : `${formatClock(deviceZone, next.start, st.now)} – ${formatClock(deviceZone, next.end, st.now)}`
                     }
+                    pill={lockWhen(next.start, next.running)}
+                    pillAccent={next.running}
                   />
                 )}
                 {screenOn &&
@@ -398,36 +425,37 @@ export default function Today() {
                     .filter((l) => l.enabled && l.dailyMin !== null)
                     .map((l) => {
                       const used = Math.min(l.dailyMin!, st.today.appUsed?.[l.id] ?? 0);
+                      const out = used >= l.dailyMin!;
                       return (
-                        <Row
+                        <IconCard
                           key={l.id}
-                          guard={guard}
-                          onPress={() => router.navigate('/screen-time')}
-                          icon={<LockIcon color={c.chalk} />}
+                          icon="clock"
+                          tone="soft"
+                          onPress={guard(() => router.navigate('/screen-time'))}
                           title={l.name}
-                          sub={
-                            used >= l.dailyMin!
-                              ? 'Limit used, locked today'
-                              : `${formatMin(l.dailyMin! - used)} left of ${formatMin(l.dailyMin!)}`
-                          }
+                          sub={out ? 'Limit used, locked today' : `${formatMin(l.dailyMin! - used)} left of ${formatMin(l.dailyMin!)}`}
+                          pill={out ? 'Locked' : `${Math.round((used / l.dailyMin!) * 100)}%`}
                         />
                       );
                     })}
                 {last ? (
-                  <Row
-                    guard={guard}
-                    onPress={() => router.push({ pathname: '/summary/[id]', params: { id: last.id } })}
-                    icon={<ExerciseGlyph exercise={last.exercise} size={30} />}
+                  <IconCard
+                    tone="tint"
+                    disc={<ExerciseGlyph exercise={last.exercise} size={32} />}
+                    onPress={guard(() => router.push({ pathname: '/summary/[id]', params: { id: last.id } }))}
                     title={`Last set: ${isTimed(last.exercise) ? formatDuration(last.holdMs) : `${last.totalReps} ${EXERCISES[last.exercise].unit}`}`}
                     sub={whenText(last.startedAt)}
+                    pill="Done"
+                    pillAccent
                   />
                 ) : (
-                  <Row
-                    guard={guard}
-                    onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: ex } })}
-                    icon={<ExerciseGlyph exercise={ex} size={30} />}
+                  <IconCard
+                    tone="tint"
+                    disc={<ExerciseGlyph exercise={ex} size={32} />}
+                    onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: ex } }))}
                     title="Your first set"
                     sub={`${EXERCISES[ex].label}, counted by the camera`}
+                    pill="Start"
                   />
                 )}
               </View>
@@ -511,62 +539,40 @@ function ActionTile({
   );
 }
 
-/** A stat tile: a two-line label, the number, and a small note under it. */
-function StatTile({ label, value, unit, note, accent }: { label: string; value: string; unit?: string; note: string; accent?: boolean }) {
-  const c = usePalette();
-  return (
-    <Glass style={styles.stat}>
-      <View
-        accessible
-        accessibilityLabel={`${label.replace('\n', ' ')}: ${value}${unit ? ` ${unit}` : ''}, ${note}`}
-        style={{ flex: 1, justifyContent: 'space-between' }}
-      >
-        <Text style={[styles.statLabel, { color: c.chalk2 }]} maxFontSizeMultiplier={1.3}>
-          {label}
-        </Text>
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-            <Text style={[styles.statValue, { color: accent ? c.vialText : c.chalk }]} maxFontSizeMultiplier={1.2}>
-              {value}
-            </Text>
-            {unit && (
-              <Text style={[styles.statUnit, { color: c.muted }]} maxFontSizeMultiplier={1.3}>
-                {unit}
-              </Text>
-            )}
-          </View>
-          <Text style={[styles.statNote, { color: c.muted }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
-            {note}
-          </Text>
-        </View>
-      </View>
-    </Glass>
-  );
+/** "On now", "Tonight", "Today", "Tomorrow" or a weekday: when a lock next starts, for its pill. */
+function lockWhen(start: number, running: boolean): string {
+  if (running) return 'On now';
+  const days = Math.round((new Date(start).setHours(0, 0, 0, 0) - startOfDay(0)) / 86_400_000);
+  if (days <= 0) return new Date(start).getHours() >= 17 ? 'Tonight' : 'Today';
+  if (days === 1) return 'Tomorrow';
+  return new Date(start).toLocaleDateString([], { weekday: 'short' });
 }
 
-/** A rounded list row: a round icon, title and subtitle, and a chevron. */
-function Row({ icon, title, sub, onPress, guard }: { icon: ReactNode; title: string; sub: string; onPress: () => void; guard: Guard }) {
+/** A stat card for the sliding row: a round icon, the number, what it is, and a small note. */
+function StatTile({ icon, label, value, unit, note, accent }: { icon: IconName; label: string; value: string; unit?: string; note: string; accent?: boolean }) {
   const c = usePalette();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${sub}`}
-      onPress={guard(onPress)}
-      style={({ pressed }) => [styles.row, { backgroundColor: c.glass, borderColor: c.glassLine }, pressed && { opacity: 0.8 }]}
-    >
-      <View style={[styles.rowIcon, { backgroundColor: c.glassLine }]}>{icon}</View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.rowTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.6}>
-          {title}
+    <Card raised style={styles.stat}>
+      <View accessible accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}, ${note}`} style={styles.statInner}>
+        <IconDisc icon={icon} tone={accent ? 'accent' : 'tint'} size={46} />
+        <View style={styles.statValueRow}>
+          <Text style={[styles.statValue, { color: accent ? c.vialText : c.chalk }]} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>
+            {value}
+          </Text>
+          {unit && (
+            <Text style={[styles.statUnit, { color: c.muted }]} maxFontSizeMultiplier={1.3}>
+              {unit}
+            </Text>
+          )}
+        </View>
+        <Text style={[styles.statLabel, { color: c.chalk }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+          {label}
         </Text>
-        <Text style={[styles.rowSub, { color: c.muted }]} maxFontSizeMultiplier={1.6}>
-          {sub}
+        <Text style={[styles.statNote, { color: c.muted }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+          {note}
         </Text>
       </View>
-      <Text style={{ color: c.chalk, fontSize: 22 }} accessible={false}>
-        ›
-      </Text>
-    </Pressable>
+    </Card>
   );
 }
 
@@ -607,13 +613,16 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },
   badgeText: { fontFamily: font.bodySemi, fontSize: type.caption },
   actionTitle: { fontFamily: font.bodySemi, fontSize: 22, lineHeight: 26 },
-  tilesWrap: { marginHorizontal: -space.xl },
-  tiles: { gap: space.md, paddingHorizontal: space.xl },
-  stat: { width: 150, minHeight: 150 },
-  statLabel: { fontFamily: font.bodySemi, fontSize: type.detail, lineHeight: 19 },
-  statValue: { fontFamily: font.display, fontSize: 34, lineHeight: 40 },
-  statUnit: { fontFamily: font.bodySemi, fontSize: type.note },
-  statNote: { fontFamily: font.body, fontSize: type.caption },
+  stat: { paddingVertical: space.lg, paddingHorizontal: space.md, minHeight: 168 },
+  statInner: { alignItems: 'center', gap: 4 },
+  statValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3, marginTop: 6, maxWidth: '100%' },
+  statValue: { fontFamily: font.displayBlack, fontSize: 28, lineHeight: 34, flexShrink: 1 },
+  statUnit: { fontFamily: font.bodySemi, fontSize: type.caption },
+  statLabel: { fontFamily: font.bodySemi, fontSize: type.detail },
+  statNote: { fontFamily: font.body, fontSize: type.small },
+  flowHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
+  flowTitle: { fontFamily: font.bodySemi, fontSize: type.callout },
+  flowSub: { fontFamily: font.body, fontSize: type.caption, lineHeight: 18 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
   cardTitle: { fontFamily: font.bodySemi, fontSize: 20 },
   cardBig: { fontFamily: font.display, fontSize: 40, lineHeight: 46 },

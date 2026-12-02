@@ -3,13 +3,15 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { Stagger } from '@/ui/Stagger';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Toggle } from '@/ui/Toggle';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import { DayTimeline } from '@/features/screentime/DayTimeline';
 import { FocusArt } from '@/features/onboarding/FocusArt';
 import { FocusPrivacy, FocusSteps, UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
+import { FocusRing, type RingPill, type RingStatus } from '@/features/screentime/FocusRing';
+import { Chevron, Group } from '@/features/screentime/FocusKit';
 import {
   AppLimitsSection,
   FriendPasscodeNote,
@@ -50,7 +52,7 @@ import {
   useScreenTimeTick,
   type ScreenTimeState,
 } from '@/screentime/store';
-import { formatClock, formatMin, summarizeDays, workText } from '@/screentime/summary';
+import { formatClock, formatMin, formatShort, nextLock, summarizeDays, workText } from '@/screentime/summary';
 import { maxSteps, priceAt, stepPrice } from '@/screentime/earn';
 import type { Suggestion } from '@/screentime/adapt';
 import { deviceZone } from '@/screentime/time';
@@ -61,8 +63,8 @@ import { Body, Button, Chip, Display, LinkText, Mono, Rule, Strong } from '@/ui/
 import { LinkRow, Section } from '@/ui/rows';
 import { still as color, font, space, type } from '@/ui/theme';
 import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, onFeaturePalette, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
-import { Atmosphere } from '@/ui/palette';
-import { TrueLine } from '@/ui/TrueLine';
+import { ArcGauge, Card, IconCard } from '@/ui/kit';
+import { Atmosphere, usePalette } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
 
@@ -214,26 +216,7 @@ function ScreenTimeScreenBody() {
 
       {pane === 'main' && (
         <View style={{ gap: space.lg }}>
-          <Display size={type.pageHero}>
-            {d.blocked
-              ? d.reason === 'focus' && d.focus
-                ? `Workout focus until ${formatClock(deviceZone, d.focus.until, now)}`
-                : d.reason === 'lock' && d.lock
-                  ? `${d.lock.name} until ${formatClock(deviceZone, d.lock.until, now)}`
-                  : 'Time is up for today'
-              : d.usingEarned
-                ? `Earned time: ${formatMin(d.earnedLeftMin)} left`
-                : d.unlockedUntil
-                  ? `Unlocked until ${formatClock(deviceZone, d.unlockedUntil, now)}`
-                  : limit !== null && d.limitLeftMin !== null
-                    ? `${formatMin(d.limitLeftMin + d.earnedLeftMin)} left`
-                    : 'Apps are open'}
-          </Display>
-          {/* The line: level with the bubble while apps are locked; shakier the more of today's time is used. */}
-          <TrueLine
-            bubble={d.blocked && (d.reason === 'focus' || d.reason === 'lock')}
-            noise={d.blocked ? 0 : limit ? Math.min(1, today.usedMin / Math.max(1, limit + today.earnedMin)) : 0}
-          />
+          <TodayRing st={st} />
           {d.focus && (
             <View style={styles.note}>
               <Body size={type.note}>
@@ -256,30 +239,7 @@ function ScreenTimeScreenBody() {
               )}
             </View>
           )}
-          <View style={styles.stats}>
-            <Glass style={styles.tile}>
-              <Body tone="muted" size={type.note}>
-                Used
-              </Body>
-              <Display size={type.stat} fit>
-                {formatMin(today.usedMin)}
-              </Display>
-              <Body tone="muted" size={type.caption}>
-                {limit === null ? 'no daily limit' : `of ${formatMin(limit)} free`}
-              </Body>
-            </Glass>
-            <Glass style={styles.tile}>
-              <Body tone="muted" size={type.note}>
-                Earned
-              </Body>
-              <Display size={type.stat} tone="vial" fit>
-                {formatMin(today.earnedMin)}
-              </Display>
-              <Body tone="muted" size={type.caption}>
-                {`${formatMin(d.earnedLeftMin)} left`}
-              </Body>
-            </Glass>
-          </View>
+          <EarnedBalance st={st} />
           <FeatureCard>
             <Atmosphere palette={onFeaturePalette(color)}>
               <Body size={type.callout} style={{ fontFamily: font.bodySemi }}>
@@ -331,39 +291,48 @@ function ScreenTimeScreenBody() {
       )}
 
       {pane === 'main' && (
-        <Section title="Settings">
-          <LinkRow
-            label="Rules"
-            hint={[
-              countLabel(rules.blocked),
+        <Group title="Settings">
+          <IconCard
+            icon="lock"
+            title="Rules"
+            sub={[
               limit === null ? 'no daily limit' : `${formatMin(limit)} a day`,
               rules.lockTimes.length === 1 ? '1 lock time' : `${rules.lockTimes.length} lock times`,
             ].join(' · ')}
+            pill={countLabel(rules.blocked)}
             onPress={guard(() => open('rules'))}
           />
-          <LinkRow
-            label="Earning"
-            hint={rules.earning.enabled ? `Up to ${formatMin(rules.earning.dailyCapMin)} a day from exercise` : 'Off'}
+          <IconCard
+            icon="bolt"
+            title="Earning"
+            sub={rules.earning.enabled ? `Up to ${formatMin(rules.earning.dailyCapMin)} a day from exercise` : 'Off'}
+            pill={rules.earning.enabled ? 'On' : undefined}
+            pillAccent
+            trailing={rules.earning.enabled ? undefined : <Chevron />}
             onPress={guard(() => open('earning'))}
           />
-          <LinkRow
-            label="Strictness"
-            hint={
+          <IconCard
+            icon="shield"
+            title="Strictness"
+            sub={
               mode === 'strict' && rules.strictUntil
                 ? `Strict until ${formatClock(deviceZone, rules.strictUntil, now)}`
                 : keyLockOn
-                  ? `${STRICTNESS[mode].label} · key lock on`
-                  : STRICTNESS[mode].label
+                  ? 'Key lock on'
+                  : 'How easy it is to undo'
             }
+            pill={STRICTNESS[mode].label}
             onPress={guard(() => open('strictness'))}
           />
-          <LinkRow label="History" hint="Usage and the last two weeks" onPress={guard(() => open('history'))} />
-          <LinkRow
-            label="More"
-            hint={Platform.OS === 'android' ? 'Pause before opening, notifications, turn off' : 'Pause before opening, turn off'}
+          <IconCard icon="history" title="History" sub="Usage and the last two weeks" trailing={<Chevron />} onPress={guard(() => open('history'))} />
+          <IconCard
+            icon="list"
+            title="More"
+            sub={Platform.OS === 'android' ? 'Pause before opening, notifications, turn off' : 'Pause before opening, turn off'}
+            trailing={<Chevron />}
             onPress={guard(() => open('more'))}
           />
-        </Section>
+        </Group>
       )}
 
       {pane === 'rules' && (
@@ -592,6 +561,94 @@ function ScreenTimeScreenBody() {
       Alert.alert('Turn off screen time', describeChange(res));
     }
   }
+}
+
+/**
+ * Where the day stands, in the orb, with earned, used, unlocks and the next lock around it.
+ */
+function TodayRing({ st }: { st: ScreenTimeState }) {
+  const { rules, decision: d, today, now } = st;
+  const limit = rules.dailyLimitMin;
+  const clock = (t: number) => formatClock(deviceZone, t, now);
+  // How much of today's time is used: the ring's accent, and how shaky the line in the orb is.
+  const usedShare = limit ? Math.min(1, today.usedMin / Math.max(1, limit + today.earnedMin)) : 0;
+
+  const status: RingStatus = d.blocked
+    ? d.reason === 'focus' && d.focus
+      ? { label: `Workout focus until ${clock(d.focus.until)}`, over: 'Workout focus until', figure: clock(d.focus.until) }
+      : d.reason === 'lock' && d.lock
+        ? { label: `${d.lock.name} until ${clock(d.lock.until)}`, over: `${d.lock.name} until`, figure: clock(d.lock.until) }
+        : { label: 'Time is up for today', icon: 'lock', line: 'Time is up for today' }
+    : d.usingEarned
+      ? { label: `Earned time: ${formatMin(d.earnedLeftMin)} left`, over: 'Earned time', figure: formatShort(d.earnedLeftMin), line: 'left' }
+      : d.unlockedUntil
+        ? { label: `Unlocked until ${clock(d.unlockedUntil)}`, over: 'Unlocked until', figure: clock(d.unlockedUntil) }
+        : limit !== null && d.limitLeftMin !== null
+          ? {
+              label: `${formatMin(d.limitLeftMin + d.earnedLeftMin)} left`,
+              figure: formatShort(d.limitLeftMin + d.earnedLeftMin),
+              line: 'left today',
+            }
+          : { label: 'Apps are open', icon: 'check', line: 'Apps are open' };
+
+  const next = nextLock(deviceZone, rules, now);
+  const pills: (RingPill | null)[] = [
+    { key: 'earned', icon: 'plus', label: 'Earned', value: formatMin(today.earnedMin) },
+    {
+      key: 'used',
+      icon: 'clock',
+      label: limit === null ? 'Used, no daily limit' : `Used of ${formatMin(limit)} free`,
+      value: formatMin(today.usedMin),
+    },
+    { key: 'unlocks', icon: 'history', label: 'Unlocks', value: `${today.unlocks.length} today` },
+    next
+      ? next.running
+        ? { key: 'lock', icon: 'moon', label: 'Lock time', value: `${next.name} until ${clock(next.end)}` }
+        : { key: 'lock', icon: 'moon', label: 'Next lock', value: `${next.name}, ${clock(next.start)}` }
+      : null,
+  ];
+
+  return (
+    <FocusRing
+      status={status}
+      fill={usedShare}
+      bubble={d.blocked && (d.reason === 'focus' || d.reason === 'lock')}
+      noise={d.blocked ? 0 : usedShare}
+      pills={pills}
+    />
+  );
+}
+
+/** Today's earned time: how much of it is spent, and what's left. */
+function EarnedBalance({ st }: { st: ScreenTimeState }) {
+  const c = usePalette();
+  const { width } = useWindowDimensions();
+  const { decision: d, today } = st;
+  const spent = Math.max(0, today.earnedMin - d.earnedLeftMin);
+  const balance = `${formatMin(today.earnedMin)} earned today, ${formatMin(d.earnedLeftMin)} left`;
+  return (
+    <Card style={styles.balance}>
+      <ArcGauge
+        value={today.earnedMin > 0 ? spent / today.earnedMin : 0}
+        width={Math.min(260, Math.min(width, 560) - 48 - 40)}
+        stroke={14}
+        label={`Earned balance: ${balance}`}
+      >
+        <Text style={[styles.balanceFigure, { color: c.chalk }]} maxFontSizeMultiplier={1.1} numberOfLines={1}>
+          {formatShort(d.earnedLeftMin)}
+        </Text>
+        <Text style={[styles.balanceUnit, { color: c.muted }]} maxFontSizeMultiplier={1.3}>
+          left
+        </Text>
+      </ArcGauge>
+      <Text style={[styles.balanceTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.4}>
+        Earned balance
+      </Text>
+      <Text style={[styles.balanceLine, { color: c.muted }]} maxFontSizeMultiplier={1.6}>
+        {balance}
+      </Text>
+    </Card>
+  );
 }
 
 function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Partial<RulesCore>) => void }) {
@@ -912,8 +969,11 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
     alignItems: 'center',
   },
-  stats: { flexDirection: 'row', gap: space.md },
-  tile: { flex: 1, gap: 2 },
+  balance: { alignItems: 'center', gap: space.xs },
+  balanceFigure: { fontFamily: font.displayBlack, fontSize: type.headline, letterSpacing: -0.5 },
+  balanceUnit: { fontFamily: font.body, fontSize: type.caption },
+  balanceTitle: { fontFamily: font.bodySemi, fontSize: type.title, marginTop: space.sm },
+  balanceLine: { fontFamily: font.body, fontSize: type.caption, textAlign: 'center' },
   pad: { paddingVertical: space.lg, gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   lockRow: {

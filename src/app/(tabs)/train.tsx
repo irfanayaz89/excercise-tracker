@@ -56,6 +56,9 @@ const behindTo = (planned: number, fromToday: number) =>
  * Train: the goal and how far along it is, every exercise one tap away, the 30/60-day outlook
  * and recent sets.
  */
+const EMPTY_ALL = 'No sets yet. Pick an exercise above; each finished set is saved here.';
+const EMPTY_ONE = 'No sets of this exercise yet.';
+
 export default function Train() {
   const c = usePalette();
   const guard = useTapGuard();
@@ -283,18 +286,14 @@ export default function Train() {
                   ))}
                 </View>
               )}
-              <Glass style={{ paddingVertical: space.xs }}>
-                <HistoryList
-                  body={body}
-                  rows={shown.slice(0, limit)}
-                  guard={guard}
-                  empty={
-                    rows.length === 0
-                      ? 'No sets yet. Pick an exercise above; each finished set is saved here.'
-                      : 'No sets of this exercise yet.'
-                  }
-                />
-              </Glass>
+              {/* The list draws its own card; only the empty message needs one here. */}
+              {shown.length === 0 ? (
+                <Glass>
+                  <HistoryList body={body} rows={[]} guard={guard} empty={rows.length === 0 ? EMPTY_ALL : EMPTY_ONE} />
+                </Glass>
+              ) : (
+                <HistoryList body={body} rows={shown.slice(0, limit)} guard={guard} empty={EMPTY_ONE} />
+              )}
               {shown.length > limit && <Button label="Show more" variant="ghost" size="sm" onPress={() => setLimit((n) => n + 30)} />}
             </View>
             {rows.length === 0 && (
