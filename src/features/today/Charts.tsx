@@ -141,7 +141,7 @@ export function AreaChart({ points, format, play = true }: { points: WeekPoint[]
  */
 export function RingChart({ parts, size = 190, play = true }: { parts: { part: number }[]; size?: number; play?: boolean }) {
   const c = usePalette();
-  const colors = [c.vial, c.onFeature, RING_LILAC, 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0.35)'];
+  const colors = ringColors(c);
   const cx = size / 2;
   const rings = [0.92, 0.76, 0.6, 0.44, 0.28];
   const sweep = useDrawIn(play, parts.map((p) => p.part.toFixed(3)).join(','), 1300);
@@ -190,10 +190,30 @@ function Arc({
 /** A light lilac that stands out on the gradient card in both themes. */
 const RING_LILAC = '#C4C0FF';
 
+/** The accent mixed toward white, so it stands out on a gradient card made of the same hue (Graphite). */
+export const onCard = (hex: string, t = 0.45) => {
+  const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  const m = (v: number) => Math.round(v + (255 - v) * t);
+  return `rgb(${m(n(1))}, ${m(n(3))}, ${m(n(5))})`;
+};
+
+/** Is this colour violet (hue 240–300)? Then a lilac ring would look like the accent's. */
+const isViolet = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d < 0.08) return false;
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return h * 60 >= 240 && h * 60 <= 300;
+};
+
+/** A warm amber for the third ring when the accent is already violet (Lavender). */
+const RING_AMBER = '#FFD28A';
+
 export const ringColors = (c: { vial: string; onFeature: string; dusk: string }) => [
-  c.vial,
+  onCard(c.vial),
   c.onFeature,
-  RING_LILAC,
+  isViolet(c.vial) ? RING_AMBER : RING_LILAC,
   'rgba(255,255,255,0.55)',
   'rgba(255,255,255,0.35)',
 ];

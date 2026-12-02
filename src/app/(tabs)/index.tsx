@@ -56,6 +56,15 @@ const weekStart = () => {
 
 type Guard = (fn: () => void) => () => void;
 
+/** "Today 10:10 AM", "Yesterday 6:05 PM", else "Mon 9:00 AM": when a set was done. */
+function whenText(at: number): string {
+  const time = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const ago = Math.round((startOfDay(0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (ago <= 0) return `Today ${time}`;
+  if (ago === 1) return `Yesterday ${time}`;
+  return `${new Date(at).toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
 /**
  * Today: everything about the day on one screen, over a soft glow. Greeting, time left with the
  * line, two big actions (earn, screen time), a row of stat tiles, the week as an area chart, the
@@ -410,7 +419,7 @@ export default function Today() {
                     onPress={() => router.push({ pathname: '/summary/[id]', params: { id: last.id } })}
                     icon={<ExerciseGlyph exercise={last.exercise} size={30} />}
                     title={`Last set: ${isTimed(last.exercise) ? formatDuration(last.holdMs) : `${last.totalReps} ${EXERCISES[last.exercise].unit}`}`}
-                    sub={new Date(last.startedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
+                    sub={whenText(last.startedAt)}
                   />
                 ) : (
                   <Row
@@ -429,7 +438,7 @@ export default function Today() {
       <FixedHeader onHeight={setRoom} raised={raised}>
         <View style={styles.header}>
           <View style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Trueline">
-            <View style={[styles.markLine, { backgroundColor: c.vial }]} />
+            <View style={[styles.markLine, { backgroundColor: c.vialText }]} />
             <Text style={[styles.wordmarkText, { color: c.chalk }]} maxFontSizeMultiplier={1.2}>
               TRUELINE
             </Text>

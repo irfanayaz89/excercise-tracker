@@ -369,7 +369,8 @@ function ThemePicker() {
 
 const styles = StyleSheet.create({
   // Like the other rows: text never touches the card's edge.
-  dataPad: { padding: space.lg, gap: space.md },
+  // The group already pads its sides: only space above and below, so this text lines up with the rows'.
+  dataPad: { paddingVertical: space.lg, gap: space.md },
   // The section already pads its sides, like every row in it.
   themes: { paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
   themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },

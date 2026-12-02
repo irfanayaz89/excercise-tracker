@@ -161,7 +161,7 @@ export default function ScreenTimeSetup() {
         scrollEventThrottle={32}
         onScroll={onRaise}
         scrollIndicatorInsets={{ top: room }}
-        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: insets.bottom + space.huge }]}
+        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: insets.bottom + space.xl }]}
       >
         {step === 'why' && (
           <Block title="Earn your scroll">

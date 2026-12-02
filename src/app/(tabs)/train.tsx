@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
     columnGap: space.lg,
   },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  markLine: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.vial },
+  markLine: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.vialText },
   todayHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',

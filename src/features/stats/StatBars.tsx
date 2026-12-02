@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { onCard } from '@/features/today/Charts';
 import { usePalette } from '@/ui/palette';
 import { font } from '@/ui/theme';
 
@@ -50,7 +51,7 @@ export function StatBars({ bars, playKey, format }: { bars: Bar[]; playKey: stri
             key={`${playKey}-${i}`}
             delay={i * (month ? 14 : 45)}
             height={b.future ? 4 : Math.max(b.value > 0 ? 6 : 3, (b.value / max) * H)}
-            color={b.future ? c.onFeatureMuted : b.today ? c.vial : c.onFeature}
+            color={b.future ? c.onFeatureMuted : b.today ? onCard(c.vial) : c.onFeature}
             dim={b.future || b.value === 0}
             round={month ? 3 : 7}
           />

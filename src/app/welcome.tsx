@@ -133,11 +133,14 @@ export default function Welcome() {
     if (!skipped) setProfile(startProfile(p, saved));
     // A heart condition or recent injury starts gently.
     const gentle = safety.includes('heart') || safety.includes('injury');
-    const first = skipped ? settings.exercise : FOCUS[p.aim][0];
+    // A strength goal starts with its own exercise (pull-ups if that's the big set), then the rest.
+    const goalEx = p.aim === 'get-stronger' && p.repGoal ? p.repGoal.exercise : null;
+    const focus = goalEx ? [goalEx, ...FOCUS[p.aim].filter((e) => e !== goalEx)] : FOCUS[p.aim];
+    const first = skipped ? settings.exercise : focus[0];
     updateSettings({
       experience: settings.experience ?? 'guided',
       difficulty: gentle ? 'easy' : redo ? settings.difficulty : 'medium',
-      focus: skipped ? [] : FOCUS[p.aim],
+      focus: skipped ? [] : focus,
       exercise: first,
       safety,
     });
@@ -1209,7 +1212,7 @@ const styles = StyleSheet.create({
     minHeight: 28,
   },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  markLine: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.vial },
+  markLine: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.vialText },
   page: { flexGrow: 1, paddingHorizontal: space.xl, paddingTop: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
   glyphRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center', paddingVertical: space.sm },
   glyphTile: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

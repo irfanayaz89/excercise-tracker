@@ -17,7 +17,7 @@ import { effectiveStrictness } from '@/screentime/rules';
 import { setFocusBlockAll, setFocusChoice, useScreenTime } from '@/screentime/store';
 import { difficultyCopy, formatDuration, rotationCopy } from '@/session/copy';
 import { bestFor, dailyTotals, listSessionsFor, listSessionsSince, type SessionRow } from '@/storage/history';
-import { HOLD_TARGETS, TARGETS, targetFor, useSettings } from '@/storage/settings';
+import { HOLD_TARGETS, repTargets, targetFor, useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
@@ -212,7 +212,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
                       onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
                     />
                   ))
-                : TARGETS.map((t) => (
+                : repTargets(exercise).map((t) => (
                     <Chip
                       key={t}
                       label={t === 0 ? 'Open' : String(t)}

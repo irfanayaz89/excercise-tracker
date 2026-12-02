@@ -42,7 +42,10 @@ describe('targets per exercise', () => {
   test('each exercise keeps its own target, and bad values are dropped', () => {
     const s = normalizeSettings({ targetReps: 20, targets: { crunch: 50, pullup: 7, plank: 90, sidePlank: 'x' } });
     expect(targetFor(s, 'crunch')).toBe(50);
-    expect(targetFor(s, 'pullup')).toBe(20);
+    // 7 isn't a pull-up chip (dropped), and the shared 20 isn't one either: pull-ups fall back to Open.
+    expect(targetFor(s, 'pullup')).toBe(0);
+    expect(targetFor(normalizeSettings({ targetReps: 10 }), 'pullup')).toBe(10);
+    expect(targetFor(normalizeSettings({ targets: { pullup: 8 } }), 'pullup')).toBe(8);
     expect(targetFor(s, 'plank')).toBe(90);
     expect(s.targets).toEqual({ crunch: 50, plank: 90 });
   });
