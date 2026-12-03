@@ -28,9 +28,6 @@ export function rollDay(zone: Zone, log: DayLog | null, now: number): DayLog {
 
 const earnedLeft = (log: DayLog) => Math.max(0, log.earnedMin - log.earnedUsedMin);
 
-/** Earned minutes that came from sets (the ladder), without bonuses (the daily backflip hour). */
-export const ladderMin = (log: Pick<DayLog, 'earnedMin' | 'bonusMin'>): number => Math.max(0, log.earnedMin - (log.bonusMin ?? 0));
-
 interface ActiveLock {
   lock: LockTime;
   end: number;
@@ -103,7 +100,7 @@ export function decide(zone: Zone, rules: ScreenTimeRules, logIn: DayLog, now: n
   const takenToday = log.unlocks.filter((u) => dayKey(zone.local(u.from)) === log.day);
   const emergenciesUsed = takenToday.filter((u) => u.kind === 'emergency').length;
   const oneMoresUsed = takenToday.filter((u) => u.kind === 'one-more').length;
-  const capLeft = Math.max(0, rules.earning.dailyCapMin - ladderMin(log));
+  const capLeft = Math.max(0, rules.earning.dailyCapMin - log.earnedMin);
   const canEarn =
     reason !== null &&
     reason !== 'focus' &&

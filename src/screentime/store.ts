@@ -6,7 +6,6 @@ import { decide, rollDay, takeUnlock as takeUnlockRule } from './decide';
 import { mainList } from './categories';
 import { adapt, parseAdapt, type AdaptState, type SuggestionKind } from './adapt';
 import { earnFromSet, todayLadder, type EarnResult, type Ladder } from './earn';
-import { FLIP_BONUS_MIN, flipBonus } from './flipBonus';
 import {
   endFocus,
   KEY_LOCK_MAX_MIN,
@@ -91,10 +90,13 @@ export interface Meta {
   adapt: AdaptState | null;
   /** Suggestions put off with "Not now", by kind, until a day ("YYYY-MM-DD"). */
   adaptHidden: Partial<Record<SuggestionKind, string>>;
-  /** Bonus points: one for each day's first landed backflip. */
-  bonusPoints: number;
-  /** The day ("YYYY-MM-DD") the last bonus point was given. */
-  bonusPointDay?: string | null;
+  /**
+   * The backflip badge: how many days the user landed a backflip. Just for show: it never opens
+   * screen time (a reward for a risky move is what app stores turn away).
+   */
+  flipDays: number;
+  /** The day ("YYYY-MM-DD") the badge last went up. */
+  flipDay?: string | null;
 }
 
 const DEFAULT_META: Meta = {
@@ -111,7 +113,7 @@ const DEFAULT_META: Meta = {
   lastSetDay: null,
   adapt: null,
   adaptHidden: {},
-  bonusPoints: 0,
+  flipDays: 0,
 };
 
 function read<T>(key: string, parse: (raw: unknown) => T, fallback: T): T {
@@ -209,9 +211,8 @@ export function loadMeta(): Meta {
     (raw) => {
       const o = raw as Partial<Meta>;
       const hidden = o?.adaptHidden && typeof o.adaptHidden === 'object' ? o.adaptHidden : {};
-      const points =
-        typeof o?.bonusPoints === 'number' && Number.isFinite(o.bonusPoints) && o.bonusPoints >= 0 ? Math.floor(o.bonusPoints) : 0;
-      return { ...DEFAULT_META, ...o, clock: parseAnchor(o?.clock), adapt: parseAdapt(o?.adapt), adaptHidden: hidden, bonusPoints: points };
+      const flipDays = typeof o?.flipDays === 'number' && Number.isFinite(o.flipDays) && o.flipDays >= 0 ? Math.floor(o.flipDays) : 0;
+      return { ...DEFAULT_META, ...o, clock: parseAnchor(o?.clock), adapt: parseAdapt(o?.adapt), adaptHidden: hidden, flipDays };
     },
     DEFAULT_META,
   );
@@ -553,30 +554,18 @@ export function creditSet(summary: SessionSummary, sessionId: string, demo: bool
 }
 
 /**
- * The daily backflip bonus, after the set itself was credited: the day's first landed flip adds an
- * hour of earned time (when Screen Time is set up) and a bonus point. Call once per saved set.
+ * The backflip badge, after a saved set: the first day's landed flip adds a day to it. It's only a
+ * badge; flips earn screen time like any other set (and only so many a day, see earn.ts).
+ * Returns the new day count when it went up, else null.
  */
-export function creditFlipBonus(
-  summary: SessionSummary,
-  sessionId: string,
-  demo: boolean,
-  now = screenTimeNow(),
-): { minutes: number; point: boolean } {
+export function creditFlipBadge(summary: SessionSummary, demo: boolean, now = screenTimeNow()): number | null {
+  if (summary.exercise !== 'backflip' || demo || summary.totalReps <= 0) return null;
   const s = getScreenTime();
-  if (summary.exercise !== 'backflip' || demo || summary.totalReps <= 0) return { minutes: 0, point: false };
-  const today = rollDay(deviceZone, s.days[0] ?? null, now);
-  const res = flipBonus(deviceZone, today, { summary, sessionId, demo, earningEnabled: s.meta.setUp && s.rules.earning.enabled }, now);
-  // The point is once a day too, Screen Time or not: keyed by the day it was given.
-  const pointDay = s.meta.bonusPointDay ?? null;
-  const point = pointDay !== today.day;
-  if (!res.granted && !point) return { minutes: 0, point: false };
-  publish({
-    ...s,
-    days: res.granted ? withToday(s.days, res.log) : s.days,
-    meta: { ...s.meta, bonusPoints: s.meta.bonusPoints + (point ? 1 : 0), bonusPointDay: point ? today.day : pointDay },
-  });
-  if (res.granted) syncScreenTime(now);
-  return { minutes: res.granted ? FLIP_BONUS_MIN : 0, point };
+  const day = dayKey(deviceZone.local(now));
+  if (s.meta.flipDay === day) return null;
+  const flipDays = s.meta.flipDays + 1;
+  publish({ ...s, meta: { ...s.meta, flipDays, flipDay: day } });
+  return flipDays;
 }
 
 /** The strictness level's way out, taken in the app (the blocked screen uses the native side directly). */

@@ -11,7 +11,7 @@ let last: {
    * Screen time earned by this set (minutes), whether it reached today's most, and what the next
    * hour of the ladder still takes in this set's exercise ("12 push-ups"; null when none is left).
    */
-  /** `note`: a line of its own (the backflip bonus); `noteOnly`: nothing else to say (a screen test earns nothing). */
+  /** `note`: a line of its own (the backflip badge or daily limit); `noteOnly`: nothing else to say (a screen test earns nothing). */
   earned?: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
   /** Workout focus: minutes it held (ended with the set), or when a timed focus still ends. */
   focus?: { heldMin: number; continuesUntil: number | null } | null;

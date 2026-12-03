@@ -87,7 +87,7 @@ export function summarizeDays(rules: ScreenTimeRules, days: DayLog[]): DaySummar
     day: d.day,
     usedMin: d.usedMin,
     earnedMin: d.earnedMin,
-    sets: d.grants.filter((g) => !g.bonus).length,
+    sets: d.grants.length,
     unlocks: d.unlocks.length,
     overLimit: rules.dailyLimitMin !== null && d.usedMin >= rules.dailyLimitMin,
     focusMin: Math.round((d.focuses ?? []).reduce((n, f) => n + Math.max(0, f.to - f.from), 0) / 60_000),

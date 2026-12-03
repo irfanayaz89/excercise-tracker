@@ -138,8 +138,6 @@ export interface Grant {
   sessionId: string;
   /** The set's work in push-up equivalents: the day's total climbs the ladder. Missing on older grants. */
   pe?: number;
-  /** A bonus on top of the ladder (the day's first landed backflip), not a set's own minutes. */
-  bonus?: 'flip';
 }
 
 /** A temporary opening: an emergency unlock (Standard) or "1 more minute" (Nudge). */
@@ -192,8 +190,6 @@ export interface DayLog {
   /** Earned minutes so far today, and how many of them were spent. */
   earnedMin: number;
   earnedUsedMin: number;
-  /** Of earnedMin, minutes that came from a bonus (the daily backflip bonus), not the ladder. */
-  bonusMin?: number;
   grants: Grant[];
   unlocks: Unlock[];
   /** Focus sessions that ended today (optional: older logs don't have it). */

@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 /** Stored settings and profiles from older builds, or damaged ones, load sensibly. */
 import { aimFor, normalizeProfile } from '../profile';
-import { normalizeSettings, targetFor } from '../settings';
+import { BACKFLIP_SAFETY_VERSION, normalizeSettings, targetFor } from '../settings';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
 
@@ -60,12 +60,18 @@ describe('profile start date', () => {
 });
 
 describe('backflip settings', () => {
-  const on = { enabled: true, safetyAcceptedAt: 1_700_000_000_000, screenTest: false };
+  const on = { enabled: true, safetyAcceptedAt: 1_700_000_000_000, safetyVersion: BACKFLIP_SAFETY_VERSION, screenTest: false };
 
   test('off by default, and off without a confirmed safety check', () => {
-    expect(normalizeSettings({}).backflip).toEqual({ enabled: false, safetyAcceptedAt: null, screenTest: false });
+    expect(normalizeSettings({}).backflip).toEqual({ enabled: false, safetyAcceptedAt: null, safetyVersion: 0, screenTest: false });
     expect(normalizeSettings({ backflip: { enabled: true } }).backflip.enabled).toBe(false);
     expect(normalizeSettings({ backflip: on }).backflip.enabled).toBe(true);
+  });
+
+  test('a safety check confirmed before the 18+ line has to be confirmed again', () => {
+    const old = normalizeSettings({ backflip: { enabled: true, safetyAcceptedAt: 1_700_000_000_000, screenTest: false } }).backflip;
+    expect(old.enabled).toBe(false);
+    expect(old.safetyAcceptedAt).toBeNull();
   });
 
   test('a health answer that rules backflips out turns them off; a sore wrist does not', () => {

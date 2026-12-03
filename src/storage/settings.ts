@@ -44,10 +44,15 @@ export interface BackflipSettings {
   enabled: boolean;
   /** When the safety check was confirmed (ms); null until then. */
   safetyAcceptedAt: number | null;
+  /** Which safety check was confirmed: an older one (before the 18+ line) has to be confirmed again. */
+  safetyVersion: number;
   screenTest: boolean;
 }
 
-export const DEFAULT_BACKFLIP: BackflipSettings = { enabled: false, safetyAcceptedAt: null, screenTest: false };
+/** The current safety check (2: adds "I'm 18 or older"). */
+export const BACKFLIP_SAFETY_VERSION = 2;
+
+export const DEFAULT_BACKFLIP: BackflipSettings = { enabled: false, safetyAcceptedAt: null, safetyVersion: 0, screenTest: false };
 
 export interface Settings {
   /** Push-ups (counted) or plank (timed). */
@@ -190,7 +195,15 @@ function normalizeBackflip(v: unknown, safety: SafetyFlag[]): BackflipSettings {
   // On only with the safety check confirmed, and never with a health answer that rules it out
   // (given later, it turns backflips off).
   const blocked = safety.some((f) => BACKFLIP_BLOCKERS.includes(f));
-  return { enabled: o.enabled === true && at !== null && !blocked, safetyAcceptedAt: at, screenTest: o.screenTest === true };
+  const version = typeof o.safetyVersion === 'number' && Number.isFinite(o.safetyVersion) ? o.safetyVersion : 0;
+  // Confirmed before the current check (no 18+ line): off until it's confirmed again.
+  const current = at !== null && version >= BACKFLIP_SAFETY_VERSION;
+  return {
+    enabled: o.enabled === true && current && !blocked,
+    safetyAcceptedAt: current ? at : null,
+    safetyVersion: current ? version : 0,
+    screenTest: o.screenTest === true,
+  };
 }
 
 function normalizeTargets(v: unknown): Partial<Record<Exercise, number>> {

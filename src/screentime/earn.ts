@@ -1,6 +1,6 @@
 import { isTimed } from '@/engine/exercises';
 import type { SessionSummary } from '@/engine/session';
-import { ladderMin, rollDay } from './decide';
+import { rollDay } from './decide';
 import { offsetAt, type AdaptState } from './adapt';
 import { deviceZone, type Zone } from './time';
 import type { DayLog, Grant, ScreenTimeRules } from './types';
@@ -33,6 +33,19 @@ export function setPe(rules: ScreenTimeRules, summary: SessionSummary): number {
   const clean = summary.cleanReps;
   const flagged = Math.max(0, summary.totalReps - summary.cleanReps);
   return clean * (rate.perCleanRep ?? 0) + flagged * (rate.perFlaggedRep ?? 0);
+}
+
+/**
+ * Backflips earn for this many landed flips a day; more are counted but earn nothing. Nobody should
+ * be pushed into tired, repeated attempts for screen time.
+ */
+export const FLIPS_EARNING_PER_DAY = 5;
+
+/** The day's backflip work so far (push-up equivalents), and the most it may reach. */
+function flipRoom(rules: ScreenTimeRules, log: DayLog): number {
+  const most = FLIPS_EARNING_PER_DAY * (rules.earning.rates.backflip?.perCleanRep ?? 0);
+  const done = log.grants.filter((g) => g.exercise === 'backflip').reduce((a, g) => a + (g.pe ?? 0), 0);
+  return Math.max(0, most - done);
 }
 
 /** Where the day stands on the ladder. */
@@ -116,7 +129,9 @@ export type EarnResult = {
   capped: boolean;
   /** Where the ladder stands after this set: what the next hour costs and how much is done. */
   ladder: Ladder;
-  reason: 'earned' | 'progress' | 'disabled' | 'demo' | 'duplicate' | 'nothing' | 'cap-reached';
+  reason: 'earned' | 'progress' | 'disabled' | 'demo' | 'duplicate' | 'nothing' | 'cap-reached' | 'flip-limit';
+  /** Backflips only: some of this set's flips were past the day's earning limit. */
+  flipLimited?: boolean;
 };
 
 /**
@@ -139,14 +154,17 @@ export function earnFromSet(
   if (!rules.earning.enabled) return out('disabled');
   if (input.demo) return out('demo');
   if (log.grants.some((g) => g.sessionId === input.sessionId)) return out('duplicate');
-  const pe = setPe(rules, input.summary);
-  if (pe <= 0) return out('nothing');
+  const full = setPe(rules, input.summary);
+  if (full <= 0) return out('nothing');
+  // Backflips earn for only so many flips a day.
+  const pe = input.summary.exercise === 'backflip' ? Math.min(full, flipRoom(rules, log)) : full;
+  const flipLimited = pe < full;
+  if (pe <= 0) return { ...out('flip-limit'), flipLimited };
   if (before.full) return { ...out('cap-reached'), capped: true };
   const after = climb(rules, [...workOf(log), { pe, at: now }], price, now);
   // Minutes come in whole steps; earlier days' grants (before the ladder) may already have used some.
-  // A bonus (the backflip hour) is extra: it never stands in for a step.
   const target = Math.min(rules.earning.dailyCapMin, after.steps * rules.earning.stepMin);
-  const minutes = Math.max(0, target - Math.max(ladderMin(log), before.steps * rules.earning.stepMin));
+  const minutes = Math.max(0, target - Math.max(log.earnedMin, before.steps * rules.earning.stepMin));
   const grant: Grant = {
     id: `${input.sessionId}:${now}`,
     at: now,
@@ -161,5 +179,6 @@ export function earnFromSet(
     capped: after.full,
     ladder: after,
     reason: minutes > 0 ? 'earned' : 'progress',
+    ...(flipLimited ? { flipLimited } : {}),
   };
 }

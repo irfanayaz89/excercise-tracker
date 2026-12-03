@@ -4,7 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKFLIP_BLOCKERS, SAFETY_LABELS } from '@/features/onboarding/safety';
 import { GlowScroll } from '@/features/today/Surfaces';
-import { useSettings } from '@/storage/settings';
+import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
+import { BACKFLIP_SAFETY_VERSION, useSettings } from '@/storage/settings';
 import { OptionRow } from '@/ui/OptionRow';
 import { Body, Button, Display, Label } from '@/ui/primitives';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
@@ -12,9 +13,19 @@ import { space, type } from '@/ui/theme';
 
 /** What the user confirms before backflips are offered. Each one must be ticked. */
 const CHECKS = [
-  { key: 'can', title: 'I can already land a backflip', detail: 'Trueline counts flips; it doesn’t teach them.' },
+  { key: 'adult', title: 'I’m 18 or older', detail: 'Backflips aren’t offered to anyone younger.' },
+  {
+    key: 'can',
+    title: 'I can already land a standing backflip',
+    detail: 'Trueline counts flips you can already do. It doesn’t teach them, so don’t learn one here.',
+  },
   { key: 'soft', title: 'On a soft mat or grass, with a spotter', detail: 'Never on concrete, a hard floor or alone.' },
   { key: 'fresh', title: 'I’ll stop when I’m tired or it hurts', detail: 'Sloppy landings come first; they are the time to stop.' },
+  {
+    key: 'risk',
+    title: 'I flip at my own risk',
+    detail: 'Trueline can’t see the floor or stop a fall. Flips earn the same as other sets, never more.',
+  },
 ] as const;
 
 /**
@@ -42,8 +53,8 @@ export default function BackflipSafety() {
     >
       <Display size={type.headline}>Before you turn on backflips</Display>
       <Body tone="muted">
-        A missed backflip can land you on your head or neck. Trueline counts landed flips and gives a bonus for the day’s first one, but
-        only flip if you already can, somewhere safe.
+        A missed backflip can land you on your head or neck. This is for experienced athletes only. Trueline counts landed flips like any
+        other set, and only {FLIPS_EARNING_PER_DAY} a day earn screen time. Never try a flip you can’t already do.
       </Body>
 
       {blockers.length > 0 ? (
@@ -80,7 +91,7 @@ export default function BackflipSafety() {
             size="lg"
             disabled={!all}
             onPress={() => {
-              update({ backflip: { ...s.backflip, enabled: true, safetyAcceptedAt: Date.now() } });
+              update({ backflip: { ...s.backflip, enabled: true, safetyAcceptedAt: Date.now(), safetyVersion: BACKFLIP_SAFETY_VERSION } });
               close();
             }}
           />

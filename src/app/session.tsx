@@ -1,7 +1,8 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { creditFlipBonus, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
+import { creditFlipBadge, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
+import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
 import { workText } from '@/screentime/summary';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -233,13 +234,16 @@ function LiveSession({
           const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
           earned = { minutes: res.minutes, capped: res.capped, next };
         }
-        // The day's first landed backflip: a bonus hour and a bonus point.
-        const bonus = id ? creditFlipBonus(summary, id, demo || screenTest) : null;
-        if (bonus && (bonus.minutes > 0 || bonus.point)) {
-          const note = `Backflip bonus: ${[bonus.minutes > 0 ? `+${bonus.minutes} min` : null, bonus.point ? '+1 point' : null].filter(Boolean).join(' and ')}, once a day.`;
-          earned = earned
-            ? { ...earned, minutes: earned.minutes + bonus.minutes, note }
-            : { minutes: bonus.minutes, capped: false, next: null, note, noteOnly: true };
+        // Backflips earn for only so many flips a day: say so when this set went past it.
+        if (res?.flipLimited) {
+          const note = `Only ${FLIPS_EARNING_PER_DAY} backflips a day earn screen time. The rest still count.`;
+          earned = earned ? { ...earned, note } : { minutes: 0, capped: false, next: null, note, noteOnly: true };
+        }
+        // The day's first landed backflip adds a day to the badge (just for show, no screen time).
+        const badge = id ? creditFlipBadge(summary, demo || screenTest) : null;
+        if (badge !== null && !earned?.note) {
+          const note = `Backflip badge: ${badge} ${badge === 1 ? 'day' : 'days'} landed.`;
+          earned = earned ? { ...earned, note } : { minutes: 0, capped: false, next: null, note, noteOnly: true };
         }
         if (screenTest && summary.totalReps > 0) {
           earned = {

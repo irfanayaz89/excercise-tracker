@@ -1,5 +1,5 @@
 import { mainList } from './categories';
-import { decide, EMERGENCIES_PER_DAY, EMERGENCY_MIN, ladderMin, ONE_MORE_MIN, ONE_MORE_PER_DAY, rollDay } from './decide';
+import { decide, EMERGENCIES_PER_DAY, EMERGENCY_MIN, ONE_MORE_MIN, ONE_MORE_PER_DAY, rollDay } from './decide';
 import { effectiveStrictness, PAUSE_MAX_S, PAUSE_PASS_MIN, PAUSE_STEP_S } from './rules';
 import { dayKey, parseHHMM, type Zone } from './time';
 import type { DayLog, Focus, Gap, ScreenTimeRules, Selection, Unlock } from './types';
@@ -100,7 +100,7 @@ export function toNativePlan(zone: Zone, rules: ScreenTimeRules, logIn: DayLog, 
     usedMin: Math.round(log.usedMin),
     earningEnabled: rules.earning.enabled,
     earnedLeftMin: d.earnedLeftMin,
-    earnCapLeftMin: Math.max(0, rules.earning.dailyCapMin - ladderMin(log)),
+    earnCapLeftMin: Math.max(0, rules.earning.dailyCapMin - log.earnedMin),
     mode: effectiveStrictness(rules, now),
     strictUntil: effectiveStrictness(rules, now) === 'strict' ? rules.strictUntil : null,
     earnCapMin: rules.earning.dailyCapMin,

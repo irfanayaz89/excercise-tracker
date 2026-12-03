@@ -51,7 +51,7 @@ function EarnedNote({
   }, [got]);
   if (!earned && !focus) return null;
   const notes: string[] = [];
-  // A note of its own (the backflip bonus, or a screen test that earns nothing) leads.
+  // A note of its own (the backflip badge or daily limit, or a screen test that earns nothing) leads.
   if (earned?.note) notes.push(earned.note);
   if (earned && !earned.noteOnly)
     notes.push(

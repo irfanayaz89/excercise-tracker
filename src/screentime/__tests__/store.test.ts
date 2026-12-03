@@ -136,6 +136,22 @@ describe('screen time store', () => {
     expect(mockPhone.plans.at(-1)!.limitReached).toBe(true);
   });
 
+  it('the backflip badge goes up once a day for a landed flip, and opens no screen time', () => {
+    const st = setUp();
+    const before = st.getScreenTime().today.earnedMin;
+    expect(st.creditFlipBadge(set('backflip', 2, 2), false)).toBe(1);
+    // Once a day: a second set that day leaves it alone.
+    expect(st.creditFlipBadge(set('backflip', 1, 1), false)).toBeNull();
+    // No landed flip, a demo or a screen test, or another exercise: nothing.
+    expect(st.creditFlipBadge(set('backflip', 0, 0), false)).toBeNull();
+    expect(st.creditFlipBadge(set('backflip', 2, 2), true)).toBeNull();
+    expect(st.creditFlipBadge(set('pushup', 20, 20), false)).toBeNull();
+    expect(st.getScreenTime().meta.flipDays).toBe(1);
+    expect(st.getScreenTime().today.earnedMin).toBe(before);
+    // Kept across a restart.
+    expect(load().getScreenTime().meta.flipDays).toBe(1);
+  });
+
   it('a finished set earns minutes, once, and the phone is told at once', () => {
     const st = setUp();
     const res = st.creditSet(set('pushup', 20, 20), 'set-1', false);

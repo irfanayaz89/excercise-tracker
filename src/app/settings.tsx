@@ -14,6 +14,7 @@ import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
+import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
 import { useScreenTime } from '@/screentime/store';
 import { applyTheme, applyThemeName, color, radius, scheme, space, themeName, themePref, type, type ThemePref } from '@/ui/theme';
 import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
@@ -177,7 +178,9 @@ export default function SettingsScreen() {
       <Section title="Backflips">
         <ToggleRow
           label="Backflips (advanced)"
-          hint="Counts landed backflips, for people who can already do them on a soft surface with a spotter. The day’s first landed flip adds a bonus hour of screen time and a bonus point."
+          hint={`For experienced athletes, 18 or older, who can already land a backflip on a soft surface with a spotter. Flips earn like any other set, up to ${FLIPS_EARNING_PER_DAY} a day.${
+            screenTime.meta.flipDays > 0 ? ` Backflip badge: ${screenTime.meta.flipDays} ${screenTime.meta.flipDays === 1 ? 'day' : 'days'} landed.` : ''
+          }`}
           value={s.backflip.enabled}
           onChange={(v) => {
             if (!v) {
@@ -194,7 +197,7 @@ export default function SettingsScreen() {
         {s.backflip.enabled && (
           <ToggleRow
             label="Screen test"
-            hint="Count flips from a video played on a TV, to try the tracking. The real-person check is off, and those sets never earn screen time or the bonus."
+            hint="Count flips from a video played on a TV, to try the tracking. The real-person check is off, and those sets never earn screen time or the badge."
             value={s.backflip.screenTest}
             onChange={(v) => update({ backflip: { ...s.backflip, screenTest: v } })}
           />

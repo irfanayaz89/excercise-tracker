@@ -6,7 +6,7 @@
  */
 import type { SessionSummary } from '@/engine/session';
 import { freshDay } from '../decide';
-import { earnFromSet, ladderFor, setPe, stepPrice, todayLadder } from '../earn';
+import { earnFromSet, FLIPS_EARNING_PER_DAY, ladderFor, setPe, stepPrice, todayLadder } from '../earn';
 import { london, rules, T } from './helpers';
 
 /** A set's work in whole push-up equivalents. */
@@ -204,5 +204,42 @@ describe('crediting a set', () => {
       minutes: 0,
       reason: 'nothing',
     });
+  });
+});
+
+describe('backflips', () => {
+  const flipInput = (summary: SessionSummary, sessionId: string) => ({ summary, sessionId, demo: false });
+
+  it('earn the same as a pull-up, never more', () => {
+    expect(setPe(r, reps('backflip', 1, 1))).toBe(setPe(r, reps('pullup', 1, 1)));
+  });
+
+  it(`only ${FLIPS_EARNING_PER_DAY} flips a day earn; the rest are counted but earn nothing`, () => {
+    // Two sets of 4 clean flips: the first earns all 4, the second only 1 more.
+    const a = earnFromSet(london, r, freshDay(london, NOW), flipInput(reps('backflip', 4, 4), 'a'), NOW);
+    expect(a.flipLimited).toBeUndefined();
+    expect(a.log.grants[0].pe).toBe(4 * 2.5);
+    const b = earnFromSet(london, r, a.log, flipInput(reps('backflip', 4, 4), 'b'), NOW + 60_000);
+    expect(b.flipLimited).toBe(true);
+    expect(b.log.grants[1].pe).toBe(1 * 2.5);
+    // A third set that day earns nothing at all, and says why.
+    const c = earnFromSet(london, r, b.log, flipInput(reps('backflip', 2, 2), 'c'), NOW + 120_000);
+    expect(c.reason).toBe('flip-limit');
+    expect(c.minutes).toBe(0);
+    expect(c.log.grants).toHaveLength(2);
+  });
+
+  it('the limit is for flips only: push-ups after it still earn', () => {
+    const a = earnFromSet(london, r, freshDay(london, NOW), flipInput(reps('backflip', 8, 8), 'a'), NOW);
+    const p = earnFromSet(london, r, a.log, flipInput(reps('pushup', 20, 20), 'p'), NOW + 60_000);
+    expect(p.flipLimited).toBeUndefined();
+    expect(p.log.grants[1].pe).toBe(20);
+  });
+
+  it('a new day starts the limit again', () => {
+    const a = earnFromSet(london, r, freshDay(london, NOW), flipInput(reps('backflip', 5, 5), 'a'), NOW);
+    const next = earnFromSet(london, r, a.log, flipInput(reps('backflip', 2, 2), 'b'), NOW + 24 * 3_600_000);
+    expect(next.flipLimited).toBeUndefined();
+    expect(next.log.grants.at(-1)?.pe).toBe(2 * 2.5);
   });
 });
