@@ -111,6 +111,19 @@ describe('what never unlocks a skill', () => {
     expect(ids(fixed)).toEqual(['push-first']);
   });
 
+  it('Easy (no form checks): no skills, except backflips', () => {
+    expect(ids(reps('pushup', 50, { difficulty: 'easy' }))).toEqual([]);
+    expect(ids(plank(120_000, { difficulty: 'easy' }))).toEqual([]);
+    expect(ids(reps('backflip', 1, { difficulty: 'easy' }))).toEqual(['flip-first', 'flip-clean']);
+  });
+
+  it('knees allowed: no push-up or plank skills, but pull-ups and crunches still count', () => {
+    expect(ids(reps('pushup', 25, { kneesAllowed: true }))).toEqual([]);
+    expect(ids(plank(60_000, { kneesAllowed: true }))).toEqual([]);
+    expect(ids(reps('pullup', 1, { kneesAllowed: true }))).toEqual(['pull-first']);
+    expect(ids(reps('crunch', 30, { kneesAllowed: true }))).toEqual(['core-crunch-30']);
+  });
+
   it('a backflip screen test (a video on a TV)', () => {
     expect(ids(reps('backflip', 3, { screenTest: true }))).toEqual([]);
   });
@@ -182,6 +195,8 @@ describe('the skill store', () => {
       { id: 'b', startedAt: 2_000, summary: reps('pushup', 25) },
       { id: 'a', startedAt: 1_000, summary: reps('pushup', 1) },
       { id: 'tv', startedAt: 3_000, summary: reps('backflip', 3, { screenTest: true }) },
+      // Saved before screen tests were marked: may have been a video, so never a badge.
+      { id: 'old-flip', startedAt: 3_500, summary: reps('backflip', 3) },
     );
     const st = load();
     const u = st.getSkills().unlocked;

@@ -217,9 +217,20 @@ export function pathOf(exercise: Exercise): SkillPath | undefined {
   return PATHS.find((p) => p.exercises.includes(exercise));
 }
 
-/** A set that may unlock skills: a real, saved set. Screen-test sets (a video on a TV) never do. */
+/** Exercises where a knee version exists (knee push-ups, knee planks). */
+const KNEE_VERSIONS: Exercise[] = ['pushup', 'plank', 'sidePlank'];
+
+/**
+ * A set that may unlock skills: a real, saved set whose form the camera checked. Never a
+ * screen-test set (a video on a TV). Outside backflips, never Easy (it doesn't check form, so
+ * every rep is "clean"), and for push-ups and planks never with knees allowed.
+ */
 export function countsForSkills(s: SessionSummary): boolean {
-  return !s.screenTest;
+  if (s.screenTest) return false;
+  const ex = s.exercise ?? 'pushup';
+  if (ex === 'backflip') return true;
+  if (s.difficulty === 'easy') return false;
+  return !(s.kneesAllowed && KNEE_VERSIONS.includes(ex));
 }
 
 /** The skills a set meets (whether or not they're already unlocked). */

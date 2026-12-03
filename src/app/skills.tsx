@@ -45,7 +45,7 @@ export default function SkillsScreen() {
           Skills
         </Display>
         <Body tone="muted">
-          {`${done} of ${total} unlocked. Each skill makes its path earn ${pct(paths[0]?.boostPerSkill ?? 0.05)} more screen time per rep, up to ${pct(MAX_BOOST)}. The camera checks every one: counts fixed by hand don’t unlock them.`}
+          {`${done} of ${total} unlocked. Each skill makes its path earn ${pct(paths[0]?.boostPerSkill ?? 0.05)} more screen time per rep, up to ${pct(MAX_BOOST)}. The camera checks every one, so they come from sets on Medium or Hard with straight legs. Counts fixed by hand don’t count.`}
         </Body>
       </View>
 

@@ -175,6 +175,8 @@ export interface SessionSummary {
   counted?: { total: number; clean: number };
   /** A backflip screen test (a video on a TV): kept in history, but never earns or unlocks skills. */
   screenTest?: boolean;
+  /** Knee push-ups and knee planks were allowed (Easy, or "Allow knees down"): those count as clean. */
+  kneesAllowed?: boolean;
 }
 
 export interface SessionOptions {
@@ -1259,6 +1261,7 @@ export class PushupSession {
     return {
       exercise: this.exercise,
       difficulty: this.difficulty,
+      ...(this.cfg.allowKneeling ? { kneesAllowed: true } : {}),
       view: this.front ? 'front' : 'side',
       startedAt: this.startedAt ?? this.now,
       endedAt: this.now,

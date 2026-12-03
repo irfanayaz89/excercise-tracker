@@ -91,6 +91,13 @@ function EarnedNote({
   );
 }
 
+/** "push-ups" → "Push-up"; "plank, side plank, crunches" → "Plank, side plank and crunch". */
+function sentence(names: string[]): string {
+  const one = names.map((n) => n.replace(/s$/, '').replace(/che$/, 'ch'));
+  const text = one.length > 1 ? `${one.slice(0, -1).join(', ')} and ${one[one.length - 1]}` : one[0];
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Skills this set unlocked: what they are, what they give, and the way to the tree. */
 function NewSkills({ ids }: { ids: string[] }) {
   const skills = ids.map(skillById).filter((k): k is Skill => !!k);
@@ -101,7 +108,7 @@ function NewSkills({ ids }: { ids: string[] }) {
     .map((p) => {
       const boost = earnBoost(p.exercises[0], have) - 1;
       return p.boostPerSkill > 0 && boost > 0
-        ? `${p.title} sets now earn ${Math.round(boost * 100)}% more screen time.`
+        ? `${sentence(p.exercises.map((e) => EXERCISES[e].label.toLowerCase()))} sets now earn ${Math.round(boost * 100)}% more screen time.`
         : p.boostPerSkill > 0
           ? null
           : 'A badge for your collection.';

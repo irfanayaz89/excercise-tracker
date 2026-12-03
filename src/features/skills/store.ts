@@ -58,7 +58,9 @@ function backfill(from: SkillState): SkillState {
   const rows = listSessions(Number.MAX_SAFE_INTEGER).reverse();
   for (const row of rows) {
     const summary = getSession(row.id)?.summary;
-    if (!summary) continue;
+    // Backflip sets saved before screen tests were marked may be a video on a TV: flip badges come
+    // only from sets saved from now on.
+    if (!summary || summary.exercise === 'backflip') continue;
     for (const k of skillsMetBy(summary)) unlocked[k.id] ??= { at: row.startedAt, sessionId: row.id };
   }
   return { unlocked, backfilled: true };

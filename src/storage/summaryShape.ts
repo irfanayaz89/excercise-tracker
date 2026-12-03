@@ -137,6 +137,7 @@ export function normalizeSummary(
         ? { total: (o.counted as { total: number }).total, clean: (o.counted as { clean: number }).clean }
         : undefined,
     ...(o.screenTest === true ? { screenTest: true } : {}),
+    ...(o.kneesAllowed === true ? { kneesAllowed: true } : {}),
     startedAt: num(o.startedAt, row.startedAt),
     endedAt: num(o.endedAt, row.endedAt),
     activeMs: num(o.activeMs, row.activeMs),

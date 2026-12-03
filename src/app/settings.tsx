@@ -217,7 +217,7 @@ export default function SettingsScreen() {
       <Section title="Your data">
         <View style={styles.dataPad}>
           <Body tone="muted" size={type.note}>
-            Sets, your goal, weigh-ins and health answers are stored only on this phone. Screen time rules are kept separately, under Screen
+            Sets, skills, your goal, weigh-ins and health answers are stored only on this phone. Screen time rules are kept separately, under Screen
             time.
           </Body>
           <Pressable
