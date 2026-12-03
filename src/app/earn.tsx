@@ -1,4 +1,5 @@
 import { goToFocus } from '@/ui/goToFocus';
+import { boostedRate, useSkills } from '@/features/skills/store';
 import { router } from 'expo-router';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
@@ -23,6 +24,7 @@ export default function EarnScreen() {
   const topPad = useTopPad();
   const guard = useTapGuard();
   const st = useScreenTimeTick();
+  const skills = useSkills();
   const [settings, updateSettings] = useSettings();
   const e = st.rules.earning;
   const ladder = currentLadder(st);
@@ -70,7 +72,7 @@ export default function EarnScreen() {
         <Stat label="Earned left" value={formatMin(st.decision.earnedLeftMin)} />
         <Stat
           label={ladder.full ? 'Earned today' : `Next ${hour}`}
-          value={ladder.full ? formatMin(st.today.earnedMin) : workText(e.rates.pushup, left, 'push-ups')}
+          value={ladder.full ? formatMin(st.today.earnedMin) : workText(boostedRate(e.rates.pushup, 'pushup', skills), left, 'push-ups')}
         />
       </View>
 
@@ -79,7 +81,7 @@ export default function EarnScreen() {
           <Pressable
             key={x}
             accessibilityRole="button"
-            accessibilityLabel={`${EXERCISES[x].label}: ${ladder.full ? 'no more time today' : `${workText(e.rates[x], left, EXERCISES[x].unit)} for the next ${hour}`}`}
+            accessibilityLabel={`${EXERCISES[x].label}: ${ladder.full ? 'no more time today' : `${workText(boostedRate(e.rates[x], x, skills), left, EXERCISES[x].unit)} for the next ${hour}`}`}
             onPress={guard(() => {
               // Straight towards a set: the short guide (phone placement) leads into it.
               updateSettings({ exercise: x });
@@ -92,12 +94,12 @@ export default function EarnScreen() {
               <Strong size={type.callout}>{EXERCISES[x].label}</Strong>
               {!ladder.full && (
                 <Mono size={type.small} tone="vial">
-                  {`${upper(workText(e.rates[x], left, EXERCISES[x].unit))}: +${formatMin(e.stepMin)}`}
+                  {`${upper(workText(boostedRate(e.rates[x], x, skills), left, EXERCISES[x].unit))}: +${formatMin(e.stepMin)}`}
                 </Mono>
               )}
               {after !== null && !ladder.full && (
                 <Mono size={type.small} tone="muted">
-                  {`then ${workText(e.rates[x], after, EXERCISES[x].unit)} for the ${hour} after`}
+                  {`then ${workText(boostedRate(e.rates[x], x, skills), after, EXERCISES[x].unit)} for the ${hour} after`}
                 </Mono>
               )}
             </View>

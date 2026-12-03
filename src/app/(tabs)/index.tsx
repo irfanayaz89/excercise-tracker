@@ -1,4 +1,5 @@
 import { TAB_BAR_ROOM } from '@/ui/StepChrome';
+import { boostedRate, useSkills } from '@/features/skills/store';
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Reveal, ScrollYProvider } from '@/ui/Reveal';
@@ -76,6 +77,7 @@ export default function Today() {
   const [settings] = useSettings();
   const [profile] = useProfile();
   const st = useScreenTimeTick();
+  const skills = useSkills();
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [weekRows, setWeekRows] = useState<SessionRow[]>([]);
   const [days, setDays] = useState<number[]>([]);
@@ -225,7 +227,7 @@ export default function Today() {
                   onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: ex } }))}
                   label={
                     screenOn && earnOpen
-                      ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${workText(st.rules.earning.rates[ex], ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)}`
+                      ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${workText(boostedRate(st.rules.earning.rates[ex], ex, skills), ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)}`
                       : screenOn
                         ? `Earn time with ${EXERCISES[ex].label}`
                         : `Start ${EXERCISES[ex].label}`

@@ -13,6 +13,8 @@ let last: {
    */
   /** `note`: a line of its own (the backflip badge or daily limit); `noteOnly`: nothing else to say (a screen test earns nothing). */
   earned?: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
+  /** Skills this set unlocked (ids, in tree order). */
+  skills?: string[];
   /** Workout focus: minutes it held (ended with the set), or when a timed focus still ends. */
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 } | null = null;

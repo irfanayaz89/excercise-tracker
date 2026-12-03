@@ -533,7 +533,7 @@ export function hideSuggestion(kind: SuggestionKind, now = screenTimeNow()) {
 }
 
 /** Credit a finished, verified set. Call once per saved set. */
-export function creditSet(summary: SessionSummary, sessionId: string, demo: boolean, now = screenTimeNow()): EarnResult | null {
+export function creditSet(summary: SessionSummary, sessionId: string, demo: boolean, boost = 1, now = screenTimeNow()): EarnResult | null {
   const s = getScreenTime();
   if (!s.meta.setUp) return null;
   // Came back after a break: the last day with a set was two or more days ago.
@@ -544,7 +544,7 @@ export function creditSet(summary: SessionSummary, sessionId: string, demo: bool
   const utcDay = (k: string) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
   const cameBack = !!lastDay && Math.round((utcDay(today.day) - utcDay(lastDay)) / 86_400_000) >= 2;
   const state = adapt(deviceZone, s.rules, s.days, s.meta.adapt, today.day, now, s.meta.adaptHidden);
-  const res = earnFromSet(deviceZone, s.rules, s.days[0] ?? today, { summary, sessionId, demo, cameBack }, now, state);
+  const res = earnFromSet(deviceZone, s.rules, s.days[0] ?? today, { summary, sessionId, demo, cameBack, boost }, now, state);
   if (res.reason === 'earned' || res.reason === 'progress') {
     // A set that didn't finish an hour is still kept: its work carries over to the next set.
     publish({ ...s, days: withToday(s.days, res.log), meta: { ...s.meta, adapt: state, lastSetDay: res.log.day } });

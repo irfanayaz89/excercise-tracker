@@ -243,3 +243,21 @@ describe('backflips', () => {
     expect(next.log.grants.at(-1)?.pe).toBe(2 * 2.5);
   });
 });
+
+describe('the skill boost', () => {
+  const at = (summary: SessionSummary, boost?: number) =>
+    earnFromSet(london, r, freshDay(london, NOW), { summary, sessionId: 'b', demo: false, boost }, NOW);
+
+  it('counts the set’s work that many times over', () => {
+    expect(at(reps('pushup', 10, 10), 1.2).log.grants[0].pe).toBeCloseTo(12);
+    // 9 push-ups fall short of the first hour; with a 20% boost they reach it.
+    expect(at(reps('pushup', 9, 9)).reason).toBe('progress');
+    expect(at(reps('pushup', 9, 9), 1.2).reason).toBe('earned');
+  });
+
+  it('is never below 1 or above 2, whatever is passed in', () => {
+    expect(at(reps('pushup', 10, 10), 0.5).log.grants[0].pe).toBe(10);
+    expect(at(reps('pushup', 10, 10), 5).log.grants[0].pe).toBe(20);
+    expect(at(reps('pushup', 10, 10), Number.NaN).log.grants[0].pe).toBe(10);
+  });
+});

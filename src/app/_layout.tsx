@@ -159,6 +159,7 @@ function AppShell({ intro, endIntro }: { intro: boolean; endIntro: () => void })
           <Stack.Screen name="pick-apps" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="earn" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="calories" options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="skills" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="backflip-safety" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
         {intro && <AnimatedSplash onDone={endIntro} />}

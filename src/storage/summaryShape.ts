@@ -136,6 +136,7 @@ export function normalizeSummary(
       Number.isFinite((o.counted as { clean?: unknown }).clean)
         ? { total: (o.counted as { total: number }).total, clean: (o.counted as { clean: number }).clean }
         : undefined,
+    ...(o.screenTest === true ? { screenTest: true } : {}),
     startedAt: num(o.startedAt, row.startedAt),
     endedAt: num(o.endedAt, row.endedAt),
     activeMs: num(o.activeMs, row.activeMs),

@@ -173,6 +173,8 @@ export interface SessionSummary {
   realityFlags?: number;
   /** Set when the user fixed the count afterwards: what the camera counted (total and clean). */
   counted?: { total: number; clean: number };
+  /** A backflip screen test (a video on a TV): kept in history, but never earns or unlocks skills. */
+  screenTest?: boolean;
 }
 
 export interface SessionOptions {

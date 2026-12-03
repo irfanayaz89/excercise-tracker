@@ -87,6 +87,12 @@ describe('stored plank summaries', () => {
     expect(s.hold?.formPct).toBe(1);
   });
 
+  it('keeps the mark on a backflip screen test, and adds none to other sets', () => {
+    expect(normalizeSummary({ exercise: 'backflip', totalReps: 2, cleanReps: 2, screenTest: true }, row).screenTest).toBe(true);
+    expect(normalizeSummary({ exercise: 'backflip', totalReps: 2, cleanReps: 2, screenTest: 'yes' }, row).screenTest).toBeUndefined();
+    expect(normalizeSummary({ totalReps: 5, cleanReps: 5 }, row).screenTest).toBeUndefined();
+  });
+
   it('old summaries without an exercise are push-ups with no plank details', () => {
     const s = normalizeSummary({ totalReps: 5, cleanReps: 5 }, { ...row, totalReps: 5, cleanReps: 5 });
     expect(s.exercise).toBe('pushup');

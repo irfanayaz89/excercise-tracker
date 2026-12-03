@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from '
 import { creditFlipBadge, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
+import { boostedRate, creditSkills, currentBoost } from '@/features/skills/store';
 import { workText } from '@/screentime/summary';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -220,17 +221,30 @@ function LiveSession({
       if (endedRef.current || !c) return;
       endedRef.current = true;
       const wallStart = c.wallStart();
+      // A backflip screen test (a video on a TV) is kept in history, marked, but never earns or
+      // unlocks a skill.
+      const screenTest = summary.exercise === 'backflip' && settings.backflip.screenTest;
+      if (screenTest) summary = { ...summary, screenTest: true };
+      const ex = summary.exercise ?? 'pushup';
       // A demo set is synthetic: show its summary but keep it out of your history.
       const id = demo ? null : saveSession(summary, wallStart);
       // Only a saved, real set earns screen time (and only once: the id is its key).
       let earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null = null;
-      // A backflip screen test (a video on a TV) is kept in history but never earns.
-      const screenTest = summary.exercise === 'backflip' && settings.backflip.screenTest;
+      // Skills unlocked before this set make it earn a little more; the ones it unlocks count from
+      // the next set.
+      let boost = 1;
+      let skills: string[] = [];
       try {
-        const res = id ? creditSet(summary, id, demo || screenTest) : null;
+        boost = currentBoost(ex);
+        skills = creditSkills(summary, id, demo).map((k) => k.id);
+      } catch {
+        // Skills must never get in the way of saving a set.
+      }
+      try {
+        const res = id ? creditSet(summary, id, demo || screenTest, boost) : null;
         if (res && (res.reason === 'earned' || res.reason === 'progress' || res.reason === 'cap-reached')) {
-          const ex = summary.exercise ?? 'pushup';
-          const rate = getScreenTime().rules.earning.rates[ex];
+          // What the next hour takes, at the boost the next set will have.
+          const rate = boostedRate(getScreenTime().rules.earning.rates[ex], ex);
           const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
           earned = { minutes: res.minutes, capped: res.capped, next };
         }
@@ -273,7 +287,7 @@ function LiveSession({
       } catch {
         // Never let screen time get in the way of the summary.
       }
-      setLastSummary({ summary, wallStart, savedId: id, demo, earned, focus });
+      setLastSummary({ summary, wallStart, savedId: id, demo, earned, focus, skills });
       // Tuning recordings are of real people only.
       if (!demo) void c.saveTuningRecording(modelRef.current);
       allowLeaveRef.current?.();

@@ -1,6 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Step } from '@/ui/NumberField';
-import { GlowScroll } from '@/features/today/Surfaces';
+import { Glass, GlowScroll } from '@/features/today/Surfaces';
+import { earnBoost, PATHS, skillById, type Skill } from '@/features/skills/skills';
+import { unlockedSet } from '@/features/skills/store';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -89,6 +91,44 @@ function EarnedNote({
   );
 }
 
+/** Skills this set unlocked: what they are, what they give, and the way to the tree. */
+function NewSkills({ ids }: { ids: string[] }) {
+  const skills = ids.map(skillById).filter((k): k is Skill => !!k);
+  if (!skills.length) return null;
+  const have = unlockedSet();
+  const paths = [...new Set(skills.map((k) => k.path))].map((id) => PATHS.find((p) => p.id === id)!);
+  const gives = paths
+    .map((p) => {
+      const boost = earnBoost(p.exercises[0], have) - 1;
+      return p.boostPerSkill > 0 && boost > 0
+        ? `${p.title} sets now earn ${Math.round(boost * 100)}% more screen time.`
+        : p.boostPerSkill > 0
+          ? null
+          : 'A badge for your collection.';
+    })
+    .filter(Boolean)
+    .join(' ');
+  const title = skills.length === 1 ? 'New skill' : `${skills.length} new skills`;
+  return (
+    <Glass style={{ gap: space.sm }}>
+      <Label>{title}</Label>
+      {skills.map((k) => (
+        <Strong key={k.id} size={type.emphasis}>
+          {k.title}
+        </Strong>
+      ))}
+      {!!gives && (
+        <Body tone="muted" size={type.note}>
+          {gives}
+        </Body>
+      )}
+      <Pressable accessibilityRole="link" onPress={() => router.push('/skills')} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+        <LinkText>See your skills</LinkText>
+      </Pressable>
+    </Glass>
+  );
+}
+
 const END_NOTE: Record<SessionSummary['endReason'], string | null> = {
   user: null,
   target: 'Target reached.',
@@ -121,6 +161,7 @@ export default function SummaryScreen() {
             demo: !!last.demo,
             earned: last.earned ?? null,
             focus: last.focus ?? null,
+            skills: last.skills ?? [],
             savedId: last.savedId,
             fresh: true,
           }
@@ -135,6 +176,7 @@ export default function SummaryScreen() {
           demo: false,
           earned: null,
           focus: null,
+          skills: [] as string[],
           savedId: id,
           fresh: false,
         }
@@ -153,7 +195,7 @@ export default function SummaryScreen() {
     );
   }
 
-  const { wallStart, saved, demo, earned, focus, savedId, fresh } = data;
+  const { wallStart, saved, demo, earned, focus, savedId, fresh, skills } = data;
   /** Another set of this exercise (not whatever was picked last), and a demo stays a demo. */
   const another = () => {
     const exercise = data.summary.exercise ?? 'pushup';
@@ -206,6 +248,7 @@ export default function SummaryScreen() {
           }
         />
         <EarnedNote earned={earned} focus={focus} />
+        <NewSkills ids={skills} />
         <View style={{ gap: space.md }}>
           {fresh && <RestTimer />}
           <Button label={`Another ${EXERCISES[s.exercise ?? 'plank'].label.toLowerCase()}`} size="lg" onPress={guard(another)} />
@@ -251,6 +294,7 @@ export default function SummaryScreen() {
         </View>
       )}
       <EarnedNote earned={earned} focus={focus} />
+      <NewSkills ids={skills} />
       {saved && savedId && !demo && s.totalReps > 0 && <PersonalBest exercise={ex} id={savedId} value={s.totalReps} />}
       {saved && savedId && !demo && (
         <FixCount

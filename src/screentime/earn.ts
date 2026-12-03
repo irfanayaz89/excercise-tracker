@@ -13,6 +13,11 @@ export interface EarnInput {
   demo: boolean;
   /** No set on the day before (the user came back after a break). */
   cameBack?: boolean;
+  /**
+   * The set's work counts this many times over (1–2; 1 when missing): the skill tree's boost for
+   * the exercise's path, from skills unlocked before this set.
+   */
+  boost?: number;
 }
 
 /**
@@ -154,7 +159,8 @@ export function earnFromSet(
   if (!rules.earning.enabled) return out('disabled');
   if (input.demo) return out('demo');
   if (log.grants.some((g) => g.sessionId === input.sessionId)) return out('duplicate');
-  const full = setPe(rules, input.summary);
+  const boost = Math.min(2, Math.max(1, Number.isFinite(input.boost) ? input.boost! : 1));
+  const full = setPe(rules, input.summary) * boost;
   if (full <= 0) return out('nothing');
   // Backflips earn for only so many flips a day.
   const pe = input.summary.exercise === 'backflip' ? Math.min(full, flipRoom(rules, log)) : full;

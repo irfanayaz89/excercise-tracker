@@ -9,6 +9,7 @@ import { deleteRecording, listRecordings, shareRecording } from '@/session/recor
 import type { Difficulty } from '@/engine/difficulty';
 import type { PhoneOrientation } from '@/engine/types';
 import { deleteAllSessions } from '@/storage/history';
+import { resetSkills } from '@/features/skills/store';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
@@ -225,7 +226,7 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert(
                 'Delete your workout data?',
-                'This deletes every saved set, your goal, your weigh-ins and your health answers from this phone. It can’t be undone.',
+                'This deletes every saved set, your skills, your goal, your weigh-ins and your health answers from this phone. It can’t be undone.',
                 [
                   { text: 'Cancel', style: 'cancel' },
                   {
@@ -233,6 +234,7 @@ export default function SettingsScreen() {
                     style: 'destructive',
                     onPress: () => {
                       deleteAllSessions();
+                      resetSkills();
                       setProfile(null);
                       update({ safety: [], focus: [] });
                       router.dismissTo('/');
