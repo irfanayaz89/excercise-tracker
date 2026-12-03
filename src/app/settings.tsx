@@ -16,6 +16,7 @@ import { useSettings, type Experience, type Settings } from '@/storage/settings'
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
+import { FLIP_PUSHUPS } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
 import { applyTheme, applyThemeName, color, radius, scheme, space, themeName, themePref, type, type ThemePref } from '@/ui/theme';
 import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
@@ -179,7 +180,7 @@ export default function SettingsScreen() {
       <Section title="Backflips">
         <ToggleRow
           label="Backflips (advanced)"
-          hint={`For experienced athletes, 18 or older, who can already land a backflip on a soft surface with a spotter. Flips earn like any other set, up to ${FLIPS_EARNING_PER_DAY} a day.${
+          hint={`For experienced athletes, 18 or older, who can already land a backflip on a soft surface with a spotter. A clean flip earns as much as ${FLIP_PUSHUPS} push-ups, up to ${FLIPS_EARNING_PER_DAY} flips a day.${
             screenTime.meta.flipDays > 0 ? ` Backflip badge: ${screenTime.meta.flipDays} ${screenTime.meta.flipDays === 1 ? 'day' : 'days'} landed.` : ''
           }`}
           value={s.backflip.enabled}

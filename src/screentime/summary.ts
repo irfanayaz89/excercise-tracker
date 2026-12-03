@@ -110,7 +110,9 @@ export function workText(r: { perCleanRep?: number; per10s?: number }, pe: numbe
     return `a ${time} ${unit}`;
   }
   const n = r.perCleanRep ? Math.ceil(pe / r.perCleanRep - 1e-9) : 0;
-  return `${n} ${unit}`;
+  // One of them: "1 backflip", "1 crunch".
+  const one = unit.endsWith('ches') ? unit.slice(0, -2) : unit.endsWith('s') ? unit.slice(0, -1) : unit;
+  return `${n} ${n === 1 ? one : unit}`;
 }
 
 /** "1st", "2nd", "3rd", "4th". */

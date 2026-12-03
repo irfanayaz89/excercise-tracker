@@ -8,6 +8,8 @@ import type { SessionSummary } from '@/engine/session';
 import { freshDay } from '../decide';
 import { earnFromSet, FLIPS_EARNING_PER_DAY, ladderFor, setPe, stepPrice, todayLadder } from '../earn';
 import { london, rules, T } from './helpers';
+import { normalizeRules } from '../rules';
+import { workText } from '../summary';
 
 /** A set's work in whole push-up equivalents. */
 const minutesFor = (...a: Parameters<typeof setPe>) => Math.floor(setPe(...a) + 1e-9);
@@ -210,18 +212,41 @@ describe('crediting a set', () => {
 describe('backflips', () => {
   const flipInput = (summary: SessionSummary, sessionId: string) => ({ summary, sessionId, demo: false });
 
-  it('earn the same as a pull-up, never more', () => {
-    expect(setPe(r, reps('backflip', 1, 1))).toBe(setPe(r, reps('pullup', 1, 1)));
+  it('one clean flip is worth 10 push-ups: it opens the first hour on its own', () => {
+    expect(setPe(r, reps('backflip', 1, 1))).toBe(setPe(r, reps('pushup', 10, 10)));
+    // A flagged one (a deep landing, a step out) is worth 10 flagged push-ups.
+    expect(setPe(r, reps('backflip', 1, 0))).toBe(setPe(r, reps('pushup', 10, 0)));
+    const one = earnFromSet(london, r, freshDay(london, NOW), flipInput(reps('backflip', 1, 1), 'one'), NOW);
+    expect(one).toMatchObject({ minutes: 60, reason: 'earned' });
+    // The next hour takes twice the work: two more flips.
+    expect(workText(r.earning.rates.backflip, one.ladder.pricePe - one.ladder.donePe, 'backflips')).toBe('2 backflips');
+    // And the first hour reads in the singular.
+    expect(workText(r.earning.rates.backflip, 10, 'backflips')).toBe('1 backflip');
+    expect(workText(r.earning.rates.crunch, 0.4, 'crunches')).toBe('1 crunch');
+  });
+
+  it('a tougher plan halves it like every other exercise: Committed needs 2 flips for an hour', () => {
+    const committed = normalizeRules({
+      ...r,
+      earning: { ...r.earning, rates: { ...r.earning.rates, pushup: { perCleanRep: 0.5, perFlaggedRep: 0.25 } } },
+    });
+    expect(committed.earning.rates.backflip).toEqual({ perCleanRep: 5, perFlaggedRep: 2.5 });
+    // Whatever an older build saved for backflips, it follows the push-up rate.
+    const old = normalizeRules({
+      ...r,
+      earning: { ...r.earning, rates: { ...r.earning.rates, backflip: { perCleanRep: 2.5, perFlaggedRep: 1.25 } } },
+    });
+    expect(old.earning.rates.backflip).toEqual({ perCleanRep: 10, perFlaggedRep: 5 });
   });
 
   it(`only ${FLIPS_EARNING_PER_DAY} flips a day earn; the rest are counted but earn nothing`, () => {
     // Two sets of 4 clean flips: the first earns all 4, the second only 1 more.
     const a = earnFromSet(london, r, freshDay(london, NOW), flipInput(reps('backflip', 4, 4), 'a'), NOW);
     expect(a.flipLimited).toBeUndefined();
-    expect(a.log.grants[0].pe).toBe(4 * 2.5);
+    expect(a.log.grants[0].pe).toBe(4 * 10);
     const b = earnFromSet(london, r, a.log, flipInput(reps('backflip', 4, 4), 'b'), NOW + 60_000);
     expect(b.flipLimited).toBe(true);
-    expect(b.log.grants[1].pe).toBe(1 * 2.5);
+    expect(b.log.grants[1].pe).toBe(1 * 10);
     // A third set that day earns nothing at all, and says why.
     const c = earnFromSet(london, r, b.log, flipInput(reps('backflip', 2, 2), 'c'), NOW + 120_000);
     expect(c.reason).toBe('flip-limit');
@@ -240,7 +265,7 @@ describe('backflips', () => {
     const a = earnFromSet(london, r, freshDay(london, NOW), flipInput(reps('backflip', 5, 5), 'a'), NOW);
     const next = earnFromSet(london, r, a.log, flipInput(reps('backflip', 2, 2), 'b'), NOW + 24 * 3_600_000);
     expect(next.flipLimited).toBeUndefined();
-    expect(next.log.grants.at(-1)?.pe).toBe(2 * 2.5);
+    expect(next.log.grants.at(-1)?.pe).toBe(2 * 10);
   });
 });
 

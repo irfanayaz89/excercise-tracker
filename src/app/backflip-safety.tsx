@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKFLIP_BLOCKERS, SAFETY_LABELS } from '@/features/onboarding/safety';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
+import { FLIP_PUSHUPS } from '@/screentime/rules';
 import { BACKFLIP_SAFETY_VERSION, useSettings } from '@/storage/settings';
 import { OptionRow } from '@/ui/OptionRow';
 import { Body, Button, Display, Label } from '@/ui/primitives';
@@ -24,7 +25,7 @@ const CHECKS = [
   {
     key: 'risk',
     title: 'I flip at my own risk',
-    detail: 'Trueline can’t see the floor or stop a fall. Flips earn the same as other sets, never more.',
+    detail: 'Trueline can’t see the floor or stop a fall. Screen time is never a reason to try a flip.',
   },
 ] as const;
 
@@ -53,8 +54,8 @@ export default function BackflipSafety() {
     >
       <Display size={type.headline}>Before you turn on backflips</Display>
       <Body tone="muted">
-        A missed backflip can land you on your head or neck. This is for experienced athletes only. Trueline counts landed flips like any
-        other set, and only {FLIPS_EARNING_PER_DAY} a day earn screen time. Never try a flip you can’t already do.
+        A missed backflip can land you on your head or neck. This is for experienced athletes only. A clean landing earns as much as{' '}
+        {FLIP_PUSHUPS} push-ups, and only {FLIPS_EARNING_PER_DAY} flips a day earn screen time. Never try a flip you can’t already do.
       </Body>
 
       {blockers.length > 0 ? (
