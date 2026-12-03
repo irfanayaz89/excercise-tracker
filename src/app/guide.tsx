@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { TECHNIQUE } from '@/features/exercise/technique';
@@ -15,7 +14,7 @@ import { OrientationPicker } from '@/ui/OrientationPicker';
 import { Glow } from '@/features/today/Surfaces';
 import { Body, Button, Display, Label, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
-import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { BackPill, ProgressBar, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
@@ -29,7 +28,7 @@ import { useTapGuard } from '@/ui/useTapGuard';
  * the last page closes instead of starting a set.
  */
 export default function Guide() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
   const { width } = useWindowDimensions();
@@ -82,7 +81,7 @@ export default function Guide() {
         </ScrollView>
       </View>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>
+      <View style={[styles.footer, { paddingBottom: bottomPad }]}>
         <View style={styles.nav}>
           {page > 0 && <Button label="Back" variant="ghost" size="lg" style={{ flex: 1 }} onPress={() => setPage(page - 1)} />}
           <Button label={last ? (viewOnly ? 'Got it' : 'Start set') : 'Next'} size="lg" style={{ flex: page > 0 ? 2 : 1 }} onPress={next} />

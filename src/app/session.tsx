@@ -1,4 +1,5 @@
 import { useKeepAwake } from 'expo-keep-awake';
+import { useBottomPad } from '@/ui/StepChrome';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { creditFlipBadge, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
@@ -556,6 +557,7 @@ function Hud({
   requestEndRef: React.RefObject<(() => void) | null>;
 }) {
   const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const { height: winH } = useWindowDimensions();
   const snap = useSnapshot(ctrl.store);
   const ui = useControllerUi(ctrl);
@@ -605,7 +607,7 @@ function Hud({
           landscape ? styles.hudLandscape : styles.hudPortrait,
           {
             paddingTop: insets.top + space.md,
-            paddingBottom: insets.bottom + space.md,
+            paddingBottom: bottomPad,
             paddingLeft: insets.left + space.lg,
             paddingRight: insets.right + space.lg,
           },

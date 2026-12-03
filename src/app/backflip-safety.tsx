@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKFLIP_BLOCKERS, SAFETY_LABELS } from '@/features/onboarding/safety';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
@@ -9,7 +8,7 @@ import { FLIP_PUSHUPS } from '@/screentime/rules';
 import { BACKFLIP_SAFETY_VERSION, useSettings } from '@/storage/settings';
 import { OptionRow } from '@/ui/OptionRow';
 import { Body, Button, Display, Label } from '@/ui/primitives';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { space, type } from '@/ui/theme';
 
 /** What the user confirms before backflips are offered. Each one must be ticked. */
@@ -35,7 +34,7 @@ const CHECKS = [
  * out, and only on once every line here is ticked.
  */
 export default function BackflipSafety() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const [s, update] = useSettings();
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -45,7 +44,7 @@ export default function BackflipSafety() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <BackPill label="‹ Back" onPress={close} />

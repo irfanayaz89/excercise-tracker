@@ -1,7 +1,6 @@
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DIFFICULTIES } from '@/engine/difficulty';
 import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
@@ -25,7 +24,7 @@ import { FixedHeader, Glow, useHeaderSpace, useRaised } from '@/features/today/S
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
-import { BackPill } from '@/ui/StepChrome';
+import { BackPill, useBottomPad } from '@/ui/StepChrome';
 import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotationCheck';
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
@@ -39,7 +38,7 @@ export default function ExerciseScreen() {
 }
 
 function ExerciseDetail({ exercise }: { exercise: Exercise }) {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const [room, setRoom] = useHeaderSpace();
   const [raised, onRaise] = useRaised();
   const pal = usePalette();
@@ -245,7 +244,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
         </View>
       </FixedHeader>
       {/* Start is always in reach, not after the whole page (like the guide's footer). */}
-      <View style={[styles.footer, { backgroundColor: pal.ground, paddingBottom: insets.bottom + space.md }]}>
+      <View style={[styles.footer, { backgroundColor: pal.ground, paddingBottom: bottomPad }]}>
         <Button label={`Start ${info.label.toLowerCase()}`} size="lg" onPress={start()} />
       </View>
     </View>

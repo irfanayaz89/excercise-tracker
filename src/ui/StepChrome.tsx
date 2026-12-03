@@ -18,6 +18,17 @@ export function useTopPad() {
   return top > 0 ? top + TOP_GAP : space.md;
 }
 
+/**
+ * Space under the last button on a screen (a fixed footer, or the end of a page that scrolls), the
+ * same everywhere on iPhone and Android: just clear of the home indicator or the Android gesture or
+ * button bar, or a plain margin when the phone has neither (older iPhones, Android without
+ * edge-to-edge).
+ */
+export function useBottomPad(): number {
+  const { bottom } = useSafeAreaInsets();
+  return bottom > 0 ? bottom + space.sm : space.lg;
+}
+
 /** Space to leave under a tab's last button so the floating tab bar never covers it. */
 export const TAB_BAR_ROOM = 140;
 

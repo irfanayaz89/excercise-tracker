@@ -1,10 +1,9 @@
 import { goToFocus } from '@/ui/goToFocus';
 import { boostedRate, useSkills } from '@/features/skills/store';
 import { router } from 'expo-router';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISES, offeredExercises } from '@/engine/exercises';
 import { currentLadder, useScreenTimeTick } from '@/screentime/store';
 import { maxSteps, priceAt } from '@/screentime/earn';
@@ -20,7 +19,7 @@ const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** "Earn time": opened from a blocked app's screen or the Screen Time screen. Pick an exercise and do a set (plan §6). */
 export default function EarnScreen() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
   const st = useScreenTimeTick();
@@ -39,7 +38,7 @@ export default function EarnScreen() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <Label tone="vial">Earn time</Label>

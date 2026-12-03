@@ -1,12 +1,11 @@
 import { File, Paths } from 'expo-file-system';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyText, newKey, useScreenTime } from '@/screentime/store';
 import { Body, Button, Display } from '@/ui/primitives';
 import { still as color, radius, space, type } from '@/ui/theme';
@@ -17,7 +16,7 @@ import { Atmosphere } from '@/ui/palette';
  * reach (another room, a friend's phone): scanning it is the way out of a key lock.
  */
 function KeyScreenBody() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const st = useScreenTime();
   const key = st.meta.key;
@@ -39,7 +38,7 @@ function KeyScreenBody() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <Display size={type.displayM}>My key</Display>

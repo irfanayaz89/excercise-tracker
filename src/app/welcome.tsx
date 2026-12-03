@@ -56,7 +56,7 @@ import { Body, Button, Chip, Display, Label, LinkText, Strong } from '@/ui/primi
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Atmosphere, usePalette } from '@/ui/palette';
 import { Actions, fadeIn, Stagger } from '@/ui/Stagger';
-import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { BackPill, ProgressBar, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { AccentFill } from '@/ui/AccentFill';
 import { confirmRotationOff } from '@/session/rotationCheck';
 import { color, font, space, type } from '@/ui/theme';
@@ -84,6 +84,7 @@ const FOCUS: Record<Aim, Exercise[]> = {
  */
 export default function Welcome() {
   const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const [settings, updateSettings] = useSettings();
@@ -198,11 +199,7 @@ export default function Welcome() {
         {qIndex >= 0 && <ProgressBar value={(qIndex + 1) / questions.length} />}
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          ref={scroll}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space.xl }]}
-        >
+        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingBottom: bottomPad }]}>
           {content}
         </ScrollView>
       </KeyboardAvoidingView>

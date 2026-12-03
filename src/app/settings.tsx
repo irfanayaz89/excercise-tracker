@@ -1,10 +1,9 @@
 import { goToFocus } from '@/ui/goToFocus';
 import { router, useFocusEffect } from 'expo-router';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import type { File } from 'expo-file-system';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deleteRecording, listRecordings, shareRecording } from '@/session/recordings';
 import type { Difficulty } from '@/engine/difficulty';
 import type { PhoneOrientation } from '@/engine/types';
@@ -23,7 +22,7 @@ import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
 import { Canvas, LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
 
 export default function SettingsScreen() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const [s, update] = useSettings();
   const [, setProfile] = useProfile();
@@ -41,7 +40,7 @@ export default function SettingsScreen() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <Display size={type.stat}>Settings</Display>
@@ -181,7 +180,9 @@ export default function SettingsScreen() {
         <ToggleRow
           label="Backflips (advanced)"
           hint={`For experienced athletes, 18 or older, who can already land a backflip on a soft surface with a spotter. A clean flip earns as much as ${FLIP_PUSHUPS} push-ups, up to ${FLIPS_EARNING_PER_DAY} flips a day.${
-            screenTime.meta.flipDays > 0 ? ` Backflip badge: ${screenTime.meta.flipDays} ${screenTime.meta.flipDays === 1 ? 'day' : 'days'} landed.` : ''
+            screenTime.meta.flipDays > 0
+              ? ` Backflip badge: ${screenTime.meta.flipDays} ${screenTime.meta.flipDays === 1 ? 'day' : 'days'} landed.`
+              : ''
           }`}
           value={s.backflip.enabled}
           onChange={(v) => {
@@ -218,8 +219,8 @@ export default function SettingsScreen() {
       <Section title="Your data">
         <View style={styles.dataPad}>
           <Body tone="muted" size={type.note}>
-            Sets, skills, your goal, weigh-ins and health answers are stored only on this phone. Screen time rules are kept separately, under Screen
-            time.
+            Sets, skills, your goal, weigh-ins and health answers are stored only on this phone. Screen time rules are kept separately,
+            under Screen time.
           </Body>
           <Pressable
             accessibilityRole="button"

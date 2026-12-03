@@ -8,8 +8,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { fadeIn, riseIn } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTopPad } from '@/ui/StepChrome';
+import { useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { HINT_FAULTS, type MissReason, type RepFault, type RepRecord } from '@/engine/repCounter';
 import type { Exercise } from '@/engine/types';
 import type { SessionSummary } from '@/engine/session';
@@ -148,7 +147,7 @@ const END_NOTE: Record<SessionSummary['endReason'], string | null> = {
 export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
 
 export default function SummaryScreen() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
   const { id, fresh: freshParam } = useLocalSearchParams<{ id: string; fresh?: string }>();
@@ -232,7 +231,7 @@ export default function SummaryScreen() {
   if (isTimed(s.exercise ?? 'pushup')) {
     return (
       <GlowScroll
-        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
         header={
           <View style={styles.headRow}>
             <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
@@ -268,7 +267,7 @@ export default function SummaryScreen() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.headRow}>
           <ExerciseGlyph exercise={ex} size={36} />

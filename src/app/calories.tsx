@@ -1,9 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSettings } from '@/storage/settings';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISES, offeredExercises } from '@/engine/exercises';
 import { TYPICAL_SET, typicalSetKcal, type ExerciseBody, type Sex } from '@/fitness/energy';
 import { kcalText } from '@/fitness/format';
@@ -17,7 +16,7 @@ import { color, space, type } from '@/ui/theme';
  * numbers). Plain words, no decimals.
  */
 export default function CaloriesInfo() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const saved = useEnergyBody();
   // Opened from the first-launch plan, before the answers are saved: they come along as params.
@@ -30,7 +29,7 @@ export default function CaloriesInfo() {
   const [settings] = useSettings();
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <BackPill label="‹ Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />

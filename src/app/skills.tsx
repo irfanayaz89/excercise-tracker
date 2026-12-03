@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISES } from '@/engine/exercises';
 import { earnBoost, MAX_BOOST, nextSkill, visiblePaths, type Skill, type SkillPath } from '@/features/skills/skills';
 import { unlockedSet, useSkills, type Unlock } from '@/features/skills/store';
@@ -9,7 +8,7 @@ import { dayMonth } from '@/fitness/format';
 import { useSettings } from '@/storage/settings';
 import { usePalette } from '@/ui/palette';
 import { Body, Display, Label, Strong } from '@/ui/primitives';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { font, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
@@ -20,7 +19,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
  * ones are filled and dated, the next one is ringed and says how to get it.
  */
 export default function SkillsScreen() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
   const [settings] = useSettings();
@@ -33,7 +32,7 @@ export default function SkillsScreen() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <BackPill label="‹ Back" onPress={close} />
