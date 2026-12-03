@@ -60,7 +60,7 @@ const THEME_NAME_KEY = 'theme.palette.v1';
 const THEME_KEY = 'theme.v1';
 
 /**
- * A new install starts on Lavender, dark. Someone who used the app before these were the defaults
+ * A new install starts on Graphite, dark. Someone who used the app before these were the defaults
  * (anything else is saved, but no theme is) keeps what they had: Graphite, following the phone.
  */
 const FIRST_THEME: ThemeName = DEFAULT_THEME;
@@ -110,7 +110,7 @@ function readPref(): ThemePref {
     Storage.setItemSync(THEME_KEY, FIRST_PREF);
     return FIRST_PREF;
   } catch {
-    return 'system';
+    return FIRST_PREF;
   }
 }
 
