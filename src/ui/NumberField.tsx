@@ -1,8 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { usePalette } from './palette';
 import { Body, Label } from './primitives';
-import { color, font, radius, space, type as typeScale } from './theme';
+import { font, space, type as typeScale } from './theme';
 
 /**
  * A number you can type or nudge with − and +. The typed text is kept while
@@ -17,8 +18,11 @@ export function NumberField({
   min,
   max,
   decimals = 0,
+  a11yName,
 }: {
   label: string;
+  /** What a screen reader calls the value, when the visible label alone isn't a name ("and" for inches). */
+  a11yName?: string;
   value: number;
   onChange: (v: number) => void;
   unit?: string;
@@ -27,6 +31,12 @@ export function NumberField({
   max: number;
   decimals?: number;
 }) {
+  const c = usePalette();
+  // The typed text's real width, from an invisible copy: the wide display digits vary too much to guess.
+  const [textW, setTextW] = useState(0);
+  // Room between the buttons: a long value ("75.5" in a half-width field) shrinks to fit instead of touching them.
+  const [boxW, setBoxW] = useState(0);
+  const fit = textW > 0 && boxW > 0 ? Math.min(1, (boxW - 12) / textW) : 1;
   const show = (v: number) => (decimals ? v.toFixed(decimals).replace(/\.0+$/, '') : String(Math.round(v)));
   // While typing, the field shows exactly what was typed; otherwise the value.
   const [draft, setDraft] = useState<string | null>(null);
@@ -59,12 +69,19 @@ export function NumberField({
 
   return (
     <View style={styles.wrap}>
-      <Label>{label}</Label>
-      <View style={styles.row}>
-        <Step label="−" a11y={`Less ${label.toLowerCase()}`} onPress={() => nudge(-step)} disabled={value <= min} />
-        <View style={styles.valueBox}>
+      {/* The unit sits with the label, so the field never runs out of room beside the buttons. */}
+      <Label>
+        {label}
+        {unit ? <Text style={{ color: c.faint }}>{`  ${unit}`}</Text> : null}
+      </Label>
+      <View style={[styles.row, { backgroundColor: c.glass, borderColor: c.glassLine }]}>
+        <Step label="−" a11y={`Less ${(a11yName ?? label).toLowerCase()}`} onPress={() => nudge(-step)} disabled={value <= min} />
+        <View style={styles.valueBox} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
+          <Text style={[styles.input, styles.measure]} onLayout={(e) => setTextW(e.nativeEvent.layout.width)} aria-hidden>
+            {text || '0'}
+          </Text>
           <TextInput
-            accessibilityLabel={`${label}${unit ? `, ${unit}` : ''}`}
+            accessibilityLabel={`${a11yName ?? label}${unit ? `, ${unit}` : ''}`}
             value={text}
             onChangeText={type}
             onFocus={() => setDraft(show(value))}
@@ -74,12 +91,11 @@ export function NumberField({
             returnKeyType="done"
             selectTextOnFocus
             maxLength={6}
-            // Grows with what's typed: a fixed box cut "49.2" to "49." (digits ~15 pt wide at this size, a point ~7).
-            style={[styles.input, { width: Math.max(36, 8 + [...text].reduce((w, c) => w + (/[0-9]/.test(c) ? 15 : 7), 0)) }]}
+            // Grows with what's typed, so "172" or "49.2" is never cut.
+            style={[styles.input, { color: c.chalk, fontSize: 28 * fit, width: Math.max(28, Math.ceil(textW * fit) + 6) }]}
           />
-          {unit && <Text style={styles.unit}>{unit}</Text>}
         </View>
-        <Step label="+" a11y={`More ${label.toLowerCase()}`} onPress={() => nudge(step)} disabled={value >= max} />
+        <Step label="+" a11y={`More ${(a11yName ?? label).toLowerCase()}`} onPress={() => nudge(step)} disabled={value >= max} />
       </View>
       {outOfRange && (
         <View accessibilityLiveRegion="polite">
@@ -90,7 +106,9 @@ export function NumberField({
   );
 }
 
-function Step({ label, a11y, onPress, disabled }: { label: string; a11y: string; onPress: () => void; disabled: boolean }) {
+/** A round − or + button, drawn with thin bars to match the app's lines. Also used to fix a set's count. */
+export function Step({ label, a11y, onPress, disabled }: { label: '−' | '+'; a11y: string; onPress: () => void; disabled: boolean }) {
+  const c = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
@@ -98,9 +116,14 @@ function Step({ label, a11y, onPress, disabled }: { label: string; a11y: string;
       disabled={disabled}
       onPress={onPress}
       hitSlop={6}
-      style={({ pressed }) => [styles.step, { opacity: disabled ? 0.35 : pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [
+        styles.step,
+        { borderColor: c.line, backgroundColor: pressed ? c.line : 'transparent', opacity: disabled ? 0.3 : 1 },
+      ]}
     >
-      <Text style={styles.stepText}>{label}</Text>
+      {/* Drawn, not typed: a thin bar (and a cross bar for +), the same weight as the app's lines. */}
+      <View style={[styles.bar, { backgroundColor: c.chalk }]} />
+      {label === '+' && <View style={[styles.bar, styles.barUp, { backgroundColor: c.chalk }]} />}
     </Pressable>
   );
 }
@@ -109,25 +132,22 @@ const styles = StyleSheet.create({
   wrap: { gap: space.sm, flex: 1 },
   row: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
     minHeight: 60,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: color.lineSoft,
-    backgroundColor: color.surface,
-    overflow: 'hidden',
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  valueBox: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', paddingTop: 8, gap: 4 },
+  valueBox: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4 },
   input: {
     fontFamily: font.display,
-    fontSize: 34,
-    color: color.chalk,
-    minWidth: 36,
+    fontSize: 28,
     textAlign: 'center',
     padding: 0,
     fontVariant: ['tabular-nums'],
   },
-  unit: { fontFamily: font.mono, fontSize: 13, color: color.muted },
-  step: { width: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: color.raised },
-  stepText: { fontFamily: font.display, fontSize: 28, color: color.chalk },
+  measure: { position: 'absolute', opacity: 0 },
+  step: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  bar: { position: 'absolute', width: 14, height: 2, borderRadius: 1 },
+  barUp: { transform: [{ rotate: '90deg' }] },
 });

@@ -67,7 +67,7 @@ export async function pickApps(title: string, current: Selection): Promise<Selec
   pending?.(null);
   return new Promise((resolve) => {
     pending = resolve;
-    router.push({ pathname: '/screen-time/apps', params: { title, current: JSON.stringify(current) } });
+    router.push({ pathname: '/pick-apps', params: { title, current: JSON.stringify(current) } });
   });
 }
 

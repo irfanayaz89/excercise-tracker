@@ -37,6 +37,17 @@ object STCore {
   fun prefs(ctx: Context): SharedPreferences = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   /**
+   * One of the app's Still colours in the theme the user picked (store.ts setNativeTheme), sent
+   * with the plan; `fallback` (Graphite) until the app has sent one.
+   */
+  fun themeColor(ctx: Context, key: String, fallback: String): Int {
+    val v = runCatching { org.json.JSONObject(prefs(ctx).getString("plan", null) ?: "{}").optJSONObject("theme")?.optString(key, "") }
+      .getOrNull() ?: ""
+    return runCatching { android.graphics.Color.parseColor(if (v.startsWith("#")) v else fallback) }
+      .getOrDefault(android.graphics.Color.parseColor(fallback))
+  }
+
+  /**
    * The state is changed from three threads (the service's loop, the JS thread, the blocked
    * screen on the main thread). Every load-change-save holds this lock, so no writer overwrites
    * another's change with an older copy.

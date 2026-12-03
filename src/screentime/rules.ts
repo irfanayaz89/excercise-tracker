@@ -1,7 +1,8 @@
 import { EXERCISE_IDS } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { activeOccurrence, addDays, lockLengthMin, nextMidnight, occurrences, parseHHMM, type Zone } from './time';
-import type { AppLimit, EarningRules, Focus, LockTime, PauseRules, Rate, RulesCore, ScreenTimeRules, Selection, Strictness } from './types';
+import { linkCategories, mainList, MAX_CATEGORIES } from './categories';
+import type { AppCategory, AppLimit, EarningRules, Focus, LockTime, PauseRules, Rate, RulesCore, ScreenTimeRules, Selection, Strictness } from './types';
 
 /**
  * Apple monitors at most 20 schedules per app. Lock times use 2 each (start and end);
@@ -14,7 +15,11 @@ export const MIN_LOCK_MIN = 15;
 export const MAX_APPS = 50;
 /** What a stored list keeps at most (Android has no 50-app limit, so this is only a sanity bound). */
 const MAX_STORED_APPS = 1000;
-export const MAX_DAILY_CAP_MIN = 120;
+/** Most earned time a day can be set to: four steps of an hour (10 + 20 + 40 + 80 = 150 push-ups). */
+export const MAX_DAILY_CAP_MIN = 240;
+/** What a step of the ladder opens, and what the first one costs. */
+export const STEP_MIN = 60;
+export const FIRST_STEP_PE = 10;
 /** Strict: a loosening change waits this long. */
 export const STRICT_WAIT_MS = 24 * 60 * 60 * 1000;
 /** Strict: turning it off early costs this many verified push-ups (or the 24 h wait). */
@@ -52,33 +57,24 @@ export const DEFAULT_RATES: Record<Exercise, Rate> = {
   sidePlank: { per10s: 10 / 6 },
 };
 
-/**
- * Set milestones, in push-up equivalents (PE: 1 push-up, 2.5 a pull-up, 0.4 a
- * crunch, 6 s of plank). Each one reached in a set adds `milestoneMin`: 10
- * push-ups earn 15 min, 20 earn 30, and two sets of 10 pay the same as one of
- * 20, so splitting a set gains nothing (research: a linear rate with visible
- * milestones, Kivetz 2006 goal gradient).
- */
-export const MILESTONES_PE = [10, 20] as const;
-/** A set smaller than this earns no day bonuses (first set, coming back). */
-export const MIN_BONUS_PE = 5;
 
 export const DEFAULT_RULES: ScreenTimeRules = {
   version: 1,
   blocked: EMPTY_SELECTION,
   allowed: EMPTY_SELECTION,
+  categories: [],
+  blockedCats: [],
   dailyLimitMin: 60,
   lockTimes: [],
-  // A 60 min base plus a 60 min earning most: exercise adds to the day, it doesn't double it.
+  // A 60 min base, then an hour at a time for exercise that doubles each hour: easy to earn some
+  // more, hard to earn a lot. The 4 h most is only a safety net (150 push-ups).
   earning: {
     enabled: true,
     rates: DEFAULT_RATES,
-    dailyCapMin: 60,
-    fullRateMin: 30,
-    milestoneMin: 5,
-    setCapPe: 40,
-    firstSetMin: 3,
-    comebackMin: 5,
+    dailyCapMin: MAX_DAILY_CAP_MIN,
+    firstStepPe: FIRST_STEP_PE,
+    stepMin: STEP_MIN,
+    adaptive: true,
   },
   strictness: 'standard',
   appLimits: [],
@@ -140,6 +136,7 @@ function lockTime(v: unknown): LockTime | null {
     earnable: o.earnable === true,
     enabled: o.enabled !== false,
     skipDate: typeof o.skipDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.skipDate) ? o.skipDate : null,
+    ...(typeof o.catId === 'string' && o.catId ? { catId: o.catId } : {}),
   };
   return lockProblem(lock) ? null : lock;
 }
@@ -154,8 +151,16 @@ function appLimit(v: unknown): AppLimit | null {
     dailyMin: num(o.dailyMin, 1, 24 * 60),
     opensPerDay: num(o.opensPerDay, 1, 500),
     enabled: o.enabled !== false,
+    ...(typeof o.catId === 'string' && o.catId ? { catId: o.catId } : {}),
   };
-  return appLimitProblem(l) ? null : l;
+  // A limit linked to a category gets its apps when linked (core()), and is checked after that.
+  return appLimitProblem(l) && !l.catId ? null : l;
+}
+
+function category(v: unknown): AppCategory | null {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  if (!o || typeof o.id !== 'string' || !o.id) return null;
+  return { id: o.id, name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 30) : 'Category', apps: selection(o.apps) };
 }
 
 function pause(v: unknown): PauseRules {
@@ -175,28 +180,33 @@ function earning(v: unknown): EarningRules {
         ? { per10s: num(x.per10s, 0, 10) ?? d.per10s }
         : { perCleanRep: num(x.perCleanRep, 0, 10) ?? d.perCleanRep, perFlaggedRep: num(x.perFlaggedRep, 0, 10) ?? d.perFlaggedRep };
   }
-  const capRaw = typeof o.dailyCapMin === 'number' && Number.isFinite(o.dailyCapMin) ? o.dailyCapMin : null;
-  // Older builds allowed up to 240: those are clamped to today's most; anything beyond that is junk.
-  const cap =
-    capRaw === null || capRaw < 0 || capRaw > 240 ? DEFAULT_RULES.earning.dailyCapMin : Math.min(MAX_DAILY_CAP_MIN, Math.round(capRaw));
+  // Rules saved before the ladder (they have no firstStepPe) had a 60 min most for minutes earned
+  // a few at a time: they start on the ladder's own most instead.
+  const ladder = typeof o.firstStepPe === 'number';
+  const capRaw = ladder ? num(o.dailyCapMin, STEP_MIN, MAX_DAILY_CAP_MIN) : null;
   return {
     enabled: o.enabled !== false,
     rates,
-    // An older build allowed more: clamp to today's most rather than resetting to the default.
-    dailyCapMin: cap,
-    fullRateMin: Math.min(cap, num(o.fullRateMin, 0, MAX_DAILY_CAP_MIN) ?? Math.min(cap, DEFAULT_RULES.earning.fullRateMin)),
-    milestoneMin: num(o.milestoneMin, 0, 10) ?? DEFAULT_RULES.earning.milestoneMin,
-    setCapPe: num(o.setCapPe, 10, 100) ?? DEFAULT_RULES.earning.setCapPe,
-    firstSetMin: num(o.firstSetMin, 0, 10) ?? DEFAULT_RULES.earning.firstSetMin,
-    comebackMin: num(o.comebackMin, 0, 10) ?? DEFAULT_RULES.earning.comebackMin,
+    // Whole steps only: a most that isn't a multiple of a step would cut the last hour short.
+    dailyCapMin: capRaw === null ? DEFAULT_RULES.earning.dailyCapMin : Math.round(capRaw / STEP_MIN) * STEP_MIN,
+    firstStepPe: num(o.firstStepPe, 1, 100) ?? FIRST_STEP_PE,
+    stepMin: STEP_MIN,
+    adaptive: o.adaptive !== false,
   };
 }
 
 function core(o: Record<string, unknown>): RulesCore {
   const limit = o.dailyLimitMin === null ? null : num(o.dailyLimitMin, 0, 24 * 60);
-  return {
+  const seen = new Set<string>();
+  const categories = (Array.isArray(o.categories) ? o.categories.map(category) : [])
+    .filter((x): x is AppCategory => x !== null && !seen.has(x.id) && !!seen.add(x.id))
+    .slice(0, MAX_CATEGORIES);
+  // Every rule that uses a category is brought in step with it (and links to deleted ones dropped).
+  const linked = linkCategories({
     blocked: selection(o.blocked),
     allowed: selection(o.allowed),
+    categories,
+    blockedCats: strings(o.blockedCats),
     dailyLimitMin: o.dailyLimitMin === null ? null : (limit ?? DEFAULT_RULES.dailyLimitMin),
     lockTimes: (Array.isArray(o.lockTimes) ? o.lockTimes.map(lockTime).filter((l): l is LockTime => l !== null) : []).slice(
       0,
@@ -210,7 +220,8 @@ function core(o: Record<string, unknown>): RulesCore {
     ),
     pause: pause(o.pause),
     silenceNotifications: o.silenceNotifications === true,
-  };
+  });
+  return { ...linked, appLimits: linked.appLimits.filter((l) => appLimitProblem(l) === null) };
 }
 
 /**
@@ -330,7 +341,8 @@ const asSet = (s: Selection) =>
  * gives back a minute is loosening.
  */
 export function loosens(prev: RulesCore, next: RulesCore): boolean {
-  if (!subset(asSet(prev.blocked), asSet(next.blocked))) return true;
+  // The blocked list in force: its own apps and every always-blocked category.
+  if (!subset(asSet(mainList(prev)), asSet(mainList(next)))) return true;
   if (!subset(asSet(next.allowed), asSet(prev.allowed))) return true;
   if (prev.dailyLimitMin !== null && (next.dailyLimitMin === null || next.dailyLimitMin > prev.dailyLimitMin)) return true;
   // Minutes the main apps are locked, and minutes everything is locked, compared separately: moving a
@@ -373,8 +385,10 @@ export function loosens(prev: RulesCore, next: RulesCore): boolean {
   if (order.indexOf(next.strictness) < order.indexOf(prev.strictness)) return true;
   if (next.earning.enabled && !prev.earning.enabled) return true;
   if (next.earning.dailyCapMin > prev.earning.dailyCapMin) return true;
-  const e = (k: 'fullRateMin' | 'milestoneMin' | 'setCapPe' | 'firstSetMin' | 'comebackMin') => next.earning[k] > prev.earning[k];
-  if (e('fullRateMin') || e('milestoneMin') || e('setCapPe') || e('firstSetMin') || e('comebackMin')) return true;
+  // A cheaper first step, or more time a step, makes earning easier.
+  if (next.earning.firstStepPe < prev.earning.firstStepPe || next.earning.stepMin > prev.earning.stepMin) return true;
+  // Prices that follow your patterns only ever add friction on heavy days: switching that off eases.
+  if (prev.earning.adaptive && !next.earning.adaptive) return true;
   for (const e of EXERCISE_IDS) {
     const a = prev.earning.rates[e];
     const b = next.earning.rates[e];
@@ -397,6 +411,8 @@ export function coreOf(r: ScreenTimeRules): RulesCore {
   return {
     blocked: r.blocked,
     allowed: r.allowed,
+    categories: r.categories,
+    blockedCats: r.blockedCats,
     dailyLimitMin: r.dailyLimitMin,
     lockTimes: r.lockTimes,
     earning: r.earning,
@@ -439,7 +455,10 @@ export function requestChange(zone: Zone, r: ScreenTimeRules, nextIn: RulesCore,
   if (
     nextIn.lockTimes.some((l) => lockProblem(l) !== null) ||
     nextIn.lockTimes.length > MAX_LOCK_TIMES ||
-    (nextIn.appLimits ?? []).some((l) => appLimitProblem(l) !== null) ||
+    // Judged once linked: a limit that uses a category gets its apps from it.
+    linkCategories({ ...nextIn, appLimits: nextIn.appLimits ?? [], categories: nextIn.categories ?? [] }).appLimits.some(
+      (l) => appLimitProblem(l) !== null,
+    ) ||
     (nextIn.appLimits ?? []).length > MAX_APP_LIMITS
   ) {
     return { result: 'refused', rules: r, reason: 'invalid' };
@@ -461,7 +480,7 @@ export function requestChange(zone: Zone, r: ScreenTimeRules, nextIn: RulesCore,
   if (mode === 'nudge') return { result: 'applied', rules: { ...r, ...next, strictUntil: null, pending: null }, cancelledPending: false };
   if (mode === 'strict') {
     if (next.strictness !== 'strict') return { result: 'refused', rules: r, reason: 'strict-off-early' };
-    if (!subset(asSet(prev.blocked), asSet(next.blocked))) return { result: 'refused', rules: r, reason: 'strict-remove-apps' };
+    if (!subset(asSet(mainList(prev)), asSet(mainList(next)))) return { result: 'refused', rules: r, reason: 'strict-remove-apps' };
     if (touchesRunningLock(zone, prev, next, now)) return { result: 'refused', rules: r, reason: 'strict-running-lock' };
     const effectiveAt = now + STRICT_WAIT_MS;
     return { result: 'scheduled', rules: { ...r, pending: { effectiveAt, next } }, effectiveAt, replacedPending: r.pending !== null };

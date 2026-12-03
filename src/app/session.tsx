@@ -2,6 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
+import { workText } from '@/screentime/summary';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
@@ -24,8 +25,9 @@ import { useSettings, type Settings } from '@/storage/settings';
 import { PlankGhost } from '@/ui/Diagrams';
 import { Button, Label } from '@/ui/primitives';
 import { SkeletonOverlay } from '@/ui/SkeletonOverlay';
-import { color, radius, space } from '@/ui/theme';
-import { isExercise, isTimed, viewFor } from '@/engine/exercises';
+import { Atmosphere } from '@/ui/palette';
+import { move as color, radius, space } from '@/ui/theme';
+import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 
 /** Something worth saving: a counted rep, or a second of plank in good form. */
 function hasWork(s: SessionSnapshot): boolean {
@@ -38,7 +40,16 @@ function goBack() {
   else router.replace('/');
 }
 
+/** The workout always uses the Move palette, whatever the phone's theme: it's read from the floor. */
 export default function SessionScreen() {
+  return (
+    <Atmosphere palette={color}>
+      <SessionBody />
+    </Atmosphere>
+  );
+}
+
+function SessionBody() {
   // One set uses the settings it started with; changes apply to the next set.
   const [liveSettings] = useSettings();
   const params = useLocalSearchParams<{ demo?: string; ex?: string; level?: string; view?: string }>();
@@ -206,11 +217,15 @@ function LiveSession({
       // A demo set is synthetic: show its summary but keep it out of your history.
       const id = demo ? null : saveSession(summary, wallStart);
       // Only a saved, real set earns screen time (and only once: the id is its key).
-      let earned: { minutes: number; capped: boolean; bonus?: number; halfRate?: boolean } | null = null;
+      let earned: { minutes: number; capped: boolean; next?: string | null } | null = null;
       try {
         const res = id ? creditSet(summary, id, demo) : null;
-        if (res && (res.minutes > 0 || res.reason === 'cap-reached'))
-          earned = { minutes: res.minutes, capped: res.capped, bonus: res.bonus, halfRate: res.halfRate };
+        if (res && (res.reason === 'earned' || res.reason === 'progress' || res.reason === 'cap-reached')) {
+          const ex = summary.exercise ?? 'pushup';
+          const rate = getScreenTime().rules.earning.rates[ex];
+          const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
+          earned = { minutes: res.minutes, capped: res.capped, next };
+        }
       } catch {
         // Screen time must never get in the way of saving a set.
       }
@@ -490,6 +505,7 @@ function Hud({
   requestEndRef: React.RefObject<(() => void) | null>;
 }) {
   const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
   const snap = useSnapshot(ctrl.store);
   const ui = useControllerUi(ctrl);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -572,15 +588,17 @@ function Hud({
         <View style={[styles.side, landscape ? styles.sideLandscape : styles.sidePortrait]} pointerEvents="box-none">
           {(counting || worked) &&
             (plank ? (
-              <TimerColumn snap={snap} compact={!landscape} />
+              <TimerColumn snap={snap} compact={!landscape} screenH={winH} />
             ) : (
-              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} />
+              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} screenH={winH} />
             ))}
-          <View style={{ flex: 1 }} />
+          <View style={{ flex: 1, minHeight: 0 }} />
           <Button
             label={confirmEnd ? 'Tap again to finish' : worked ? (plank ? 'Finish' : 'Finish set') : 'Close'}
             variant={confirmEnd ? 'danger' : 'quiet'}
             size="sm"
+            // The side bar is narrow, and the set is read from the floor: the label stays its size.
+            maxScale={1.2}
             onPress={requestEnd}
             style={{ alignSelf: landscape ? 'stretch' : 'flex-end' }}
           />
@@ -602,6 +620,8 @@ const styles = StyleSheet.create({
   side: { gap: space.md },
   sideLandscape: {
     width: 260,
+    // The column never outgrows the screen: Finish stays on it however much is above.
+    overflow: 'hidden',
     marginLeft: space.lg,
     padding: space.lg,
     borderRadius: radius.lg,

@@ -3,7 +3,9 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { SessionSummary } from '@/engine/session';
 import { ScreenTime } from '../../modules/screen-time/src';
 import { decide, rollDay, takeUnlock as takeUnlockRule } from './decide';
-import { earnFromSet, type EarnResult } from './earn';
+import { mainList } from './categories';
+import { adapt, parseAdapt, type AdaptState, type SuggestionKind } from './adapt';
+import { earnFromSet, todayLadder, type EarnResult, type Ladder } from './earn';
 import {
   endFocus,
   KEY_LOCK_MAX_MIN,
@@ -22,6 +24,20 @@ import { dayKey, deviceZone } from './time';
 import type { DayLog, Decision, Focus, ScreenTimeRules, Selection, Unlock } from './types';
 
 /**
+ * The colours the phone's own screens use (Android's blocked screen), in solid hex: the app's Still
+ * look in the chosen theme. The app sets them once at start (src/app/_layout.tsx); this module has no
+ * UI imports of its own, so it runs in tests as plain Node. Without them the phone keeps its defaults.
+ */
+export type NativeTheme = Record<
+  'ground' | 'surface' | 'raised' | 'line' | 'chalk' | 'chalk2' | 'muted' | 'vial' | 'vialInk' | 'vialText',
+  string
+>;
+let nativeTheme: NativeTheme | null = null;
+export function setNativeTheme(t: NativeTheme): void {
+  nativeTheme = t;
+}
+
+/**
  * Screen time state on the phone: the rules, and a log per day (today plus
  * the last two weeks, for history). Everything stays on the device.
  *
@@ -37,7 +53,8 @@ const RULES_BACKUP_KEY = 'screentime.rules.backup.v1';
 const DAYS_KEY = 'screentime.days.v1';
 const META_KEY = 'screentime.meta.v1';
 const FOCUS_KEY = 'screentime.focus.v1';
-export const HISTORY_DAYS = 14;
+/** Days of screen time kept: two months, for monthly stats (the pattern rules read only the last 14). */
+export const HISTORY_DAYS = 62;
 
 export type Availability =
   /** No native support in this build (Expo Go, web, an iPhone build without SCREEN_TIME=1, iOS < 17.4). */
@@ -67,8 +84,12 @@ export interface Meta {
   clock: ClockAnchor | null;
   /** "Turn off" was asked for and is waiting (Standard: midnight; Strict: 24 h). */
   turnOffPending: boolean;
-  /** The last day a set earned time ("YYYY-MM-DD"), kept past the two weeks of history for the coming-back bonus. */
+  /** The last day a set earned time ("YYYY-MM-DD"), kept past the stored history for the coming-back bonus. */
   lastSetDay: string | null;
+  /** What the last two weeks taught about prices (adapt.ts), worked out once a day. */
+  adapt: AdaptState | null;
+  /** Suggestions put off with "Not now", by kind, until a day ("YYYY-MM-DD"). */
+  adaptHidden: Partial<Record<SuggestionKind, string>>;
 }
 
 const DEFAULT_META: Meta = {
@@ -83,6 +104,8 @@ const DEFAULT_META: Meta = {
   clock: null,
   turnOffPending: false,
   lastSetDay: null,
+  adapt: null,
+  adaptHidden: {},
 };
 
 function read<T>(key: string, parse: (raw: unknown) => T, fallback: T): T {
@@ -177,7 +200,11 @@ export function loadDays(): DayLog[] {
 export function loadMeta(): Meta {
   return read(
     META_KEY,
-    (raw) => ({ ...DEFAULT_META, ...(raw as Partial<Meta>), clock: parseAnchor((raw as Partial<Meta>)?.clock) }),
+    (raw) => {
+      const o = raw as Partial<Meta>;
+      const hidden = o?.adaptHidden && typeof o.adaptHidden === 'object' ? o.adaptHidden : {};
+      return { ...DEFAULT_META, ...o, clock: parseAnchor(o?.clock), adapt: parseAdapt(o?.adapt), adaptHidden: hidden };
+    },
     DEFAULT_META,
   );
 }
@@ -292,9 +319,9 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
   if (meta.turnOffPending && !rules.pending) {
     meta.turnOffPending = false;
     const empty =
-      !rules.blocked.apps.length &&
-      !rules.blocked.categories.length &&
-      !rules.blocked.domains.length &&
+      !mainList(rules).apps.length &&
+      !mainList(rules).categories.length &&
+      !mainList(rules).domains.length &&
       !rules.lockTimes.length &&
       rules.dailyLimitMin === null &&
       !rules.appLimits.length;
@@ -341,12 +368,14 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
       const report = parseReport(ScreenTime.takeState());
       today = mergeReport(deviceZone, today, report, now);
       openEarn = report?.openEarn === true;
+      // Asking for more on the blocked screen counts as leaning on extra time, even without a set.
+      if (openEarn) today = { ...today, asks: [...(today.asks ?? []), now] };
       openScan = report?.openScan === true;
       if (report?.tokensExpired && !freshPick) meta.tokensExpired = true;
       // The phone's report was taken above: save it before sending the plan, so a failed send can't lose it.
       publish(build(normalizeRules(rules), withToday(pastDays, today), meta, s.problems, focus, now));
       try {
-        problems = ScreenTime.sync(JSON.stringify(toNativePlan(deviceZone, rules, today, now, focus)));
+        problems = ScreenTime.sync(JSON.stringify({ ...toNativePlan(deviceZone, rules, today, now, focus), theme: nativeTheme }));
         meta.lastSync = now;
       } catch (e) {
         problems = [`Blocking couldn't be updated: ${e instanceof Error ? e.message : String(e)}`];
@@ -354,6 +383,8 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
     }
   }
   rules = normalizeRules(rules);
+  // Worked out from the days before today; the same answer however often it runs in a day.
+  meta.adapt = adapt(deviceZone, rules, pastDays, meta.adapt, today.day, now, meta.adaptHidden);
   if (clockChanged && meta.setUp) problems = [...problems, CLOCK_CHANGED];
   publish(build(rules, withToday(pastDays, today), meta, problems, focus, now));
   return { openEarn, openScan };
@@ -478,6 +509,20 @@ export function turnOff() {
   publish({ ...s, focus: null, meta: { ...s.meta, setUp: false, permissionLost: false, lostSince: null } });
 }
 
+/** Where today stands on the ladder, at today's prices. */
+export function currentLadder(s: ScreenTimeState = getScreenTime()): Ladder {
+  return todayLadder(s.rules, s.today, s.meta.adapt?.day === s.today.day ? s.meta.adapt : null, s.now, deviceZone);
+}
+
+/** "Not now" on a suggestion: hide it for a week. */
+export function hideSuggestion(kind: SuggestionKind, now = screenTimeNow()) {
+  const s = getScreenTime();
+  const until = dayKey(deviceZone.local(now + 7 * 86_400_000));
+  const adaptHidden = { ...s.meta.adaptHidden, [kind]: until };
+  const state = s.meta.adapt ? { ...s.meta.adapt, suggestions: s.meta.adapt.suggestions.filter((x) => x.kind !== kind) } : null;
+  publish({ ...s, meta: { ...s.meta, adaptHidden, adapt: state } });
+}
+
 /** Credit a finished, verified set. Call once per saved set. */
 export function creditSet(summary: SessionSummary, sessionId: string, demo: boolean, now = screenTimeNow()): EarnResult | null {
   const s = getScreenTime();
@@ -489,10 +534,12 @@ export function creditSet(summary: SessionSummary, sessionId: string, demo: bool
   // Calendar days between the two day keys (UTC dates, so clock changes can't shave an hour off).
   const utcDay = (k: string) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
   const cameBack = !!lastDay && Math.round((utcDay(today.day) - utcDay(lastDay)) / 86_400_000) >= 2;
-  const res = earnFromSet(deviceZone, s.rules, s.days[0] ?? today, { summary, sessionId, demo, cameBack }, now);
-  if (res.reason === 'earned') {
-    publish({ ...s, days: withToday(s.days, res.log), meta: { ...s.meta, lastSetDay: res.log.day } });
-    syncScreenTime(now);
+  const state = adapt(deviceZone, s.rules, s.days, s.meta.adapt, today.day, now, s.meta.adaptHidden);
+  const res = earnFromSet(deviceZone, s.rules, s.days[0] ?? today, { summary, sessionId, demo, cameBack }, now, state);
+  if (res.reason === 'earned' || res.reason === 'progress') {
+    // A set that didn't finish an hour is still kept: its work carries over to the next set.
+    publish({ ...s, days: withToday(s.days, res.log), meta: { ...s.meta, adapt: state, lastSetDay: res.log.day } });
+    if (res.reason === 'earned') syncScreenTime(now);
   }
   return res;
 }

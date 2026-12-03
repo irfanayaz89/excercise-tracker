@@ -71,7 +71,7 @@ describe('earned time', () => {
   });
 
   it('the cap reached: the blocked screen offers no more exercise', () => {
-    const d = decide(london, r, day('2026-11-18 12:00', { usedMin: 60, earnedMin: 120, earnedUsedMin: 120 }), at('2026-11-18 12:00'));
+    const d = decide(london, r, day('2026-11-18 12:00', { usedMin: 60, earnedMin: 240, earnedUsedMin: 240 }), at('2026-11-18 12:00'));
     expect(d).toMatchObject({ blocked: true, canEarn: false });
   });
 });

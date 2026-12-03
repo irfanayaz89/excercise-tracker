@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
-import { color } from './theme';
+import { usePalette } from './palette';
 
 interface Props {
   /** One entry per rep: true = clean, false = counted with a fault. */
@@ -21,6 +21,7 @@ export function Tally({ reps, height = 34, maxGroups = 8 }: Props) {
   const gw = height * 0.9;
   const stroke = Math.max(2.5, height / 10);
 
+  const c = usePalette();
   return (
     <View
       style={{ flexDirection: 'row', flexWrap: 'wrap', gap: height * 0.35 }}
@@ -37,7 +38,7 @@ export function Tally({ reps, height = 34, maxGroups = 8 }: Props) {
                 y1={stroke}
                 x2={x + 1}
                 y2={height - stroke}
-                stroke={clean ? color.chalk : color.cue}
+                stroke={clean ? c.chalk : c.cue}
                 strokeWidth={stroke}
                 strokeLinecap="round"
               />
@@ -49,7 +50,7 @@ export function Tally({ reps, height = 34, maxGroups = 8 }: Props) {
               y1={height * 0.78}
               x2={gw - stroke / 2}
               y2={height * 0.22}
-              stroke={g[4] ? color.vial : color.cue}
+              stroke={g[4] ? c.vial : c.cue}
               strokeWidth={stroke}
               strokeLinecap="round"
             />

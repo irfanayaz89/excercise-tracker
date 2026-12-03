@@ -8,10 +8,11 @@
   android:orientation="vertical"
   android:padding="14dp">
   <TextView
+    android:id="@+id/st_widget_label"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:text="SCREEN TIME"
-    android:textColor="#F3D64B"
+    android:textColor="#7FB2FF"
     android:textSize="11sp"
     android:textStyle="bold"
     android:letterSpacing="0.1" />
@@ -22,7 +23,7 @@
     android:layout_marginTop="4dp"
     android:maxLines="3"
     android:text="Screen time is off"
-    android:textColor="#EEF1EA"
+    android:textColor="#ECEFF4"
     android:textSize="16sp"
     android:textStyle="bold" />
 </LinearLayout>

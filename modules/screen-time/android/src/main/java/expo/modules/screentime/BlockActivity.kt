@@ -44,17 +44,28 @@ import java.util.Date
  * the block the user is: Trueline's own mark, so the screen is recognisably the app's.
  */
 class BlockActivity : Activity() {
-  private val ground = Color.parseColor("#0C1A1D")
-  private val ground2 = Color.parseColor("#11262B")
-  private val surface = Color.parseColor("#132A2F")
-  private val raised = Color.parseColor("#1A363C")
-  private val line = Color.parseColor("#24464D")
-  private val chalk = Color.parseColor("#EEF1EA")
-  private val chalk2 = Color.parseColor("#C9D3CE")
-  private val muted = Color.parseColor("#86A1A4")
-  private val vial = Color.parseColor("#F3D64B")
-  private val vialInk = Color.parseColor("#1D1A05")
+  /** The app's Still colours in the theme the user picked (STCore.themeColor). */
+  private fun themed(key: String, fallback: String) = STCore.themeColor(this, key, fallback)
+  private val ground by lazy { themed("ground", "#0B0D10") }
+  private val surface by lazy { themed("surface", "#13161B") }
+  private val raised by lazy { themed("raised", "#1B1F25") }
+  private val line by lazy { themed("line", "#2A3038") }
+  private val chalk by lazy { themed("chalk", "#ECEFF4") }
+  private val chalk2 by lazy { themed("chalk2", "#C6CCD6") }
+  private val muted by lazy { themed("muted", "#8E97A6") }
+  private val vial by lazy { themed("vial", "#5B9BFF") }
+  private val vialInk by lazy { themed("vialInk", "#06101F") }
+  /** The top of the background, a little lighter than the ground. */
+  private val ground2 by lazy { blend(ground, surface, 0.7f) }
 
+  private fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
+    (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+    (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
+    (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt(),
+  )
+  private fun alpha(c: Int, a: Int): Int = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
+
+  /** Anybody Bold, the app's headline face (OFL, display-OFL.txt beside it). */
   private val faceDisplay by lazy { font("display.ttf", Typeface.DEFAULT_BOLD) }
   private val body by lazy { font("body.ttf", Typeface.DEFAULT) }
   private val bodySemi by lazy { font("body_semibold.ttf", Typeface.DEFAULT_BOLD) }
@@ -245,7 +256,7 @@ class BlockActivity : Activity() {
     col.addView(space(22))
     col.addView(chip(sc.chip))
     col.addView(space(12))
-    col.addView(text(sc.title, 38f, chalk, faceDisplay).apply { setLineSpacing(0f, 0.92f) })
+    col.addView(text(sc.title, 32f, chalk, faceDisplay).apply { setLineSpacing(0f, 1.0f) })
     col.addView(space(10))
     col.addView(text(sc.explain, 16f, chalk2, body).apply { setLineSpacing(0f, 1.2f) })
     col.addView(space(24))
@@ -306,7 +317,7 @@ class BlockActivity : Activity() {
     col.addView(space(22))
     col.addView(chip("Pause"))
     col.addView(space(12))
-    col.addView(text("Take a breath", 38f, chalk, faceDisplay))
+    col.addView(text("Take a breath", 32f, chalk, faceDisplay))
     col.addView(space(10))
     col.addView(text("You asked for a short pause before opening $app. Breathe with the circle, then decide.", 16f, chalk2, body).apply { setLineSpacing(0f, 1.2f) })
     col.addView(space(16))
@@ -417,7 +428,7 @@ class BlockActivity : Activity() {
       isFocusable = true
       contentDescription = "${o.label}. ${o.hint}"
       addView(text(o.label, 17f, if (primary) vialInk else chalk, bodySemi))
-      addView(text(o.hint, 13.5f, if (primary) Color.parseColor("#5C531A") else muted, body).apply { setPadding(0, dp(3), 0, 0) })
+      addView(text(o.hint, 13.5f, if (primary) alpha(vialInk, 0xB8) else muted, body).apply { setPadding(0, dp(3), 0, 0) })
       setOnClickListener { o.act() }
     }
   }
@@ -530,8 +541,8 @@ class BlockActivity : Activity() {
     private val done = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = vial; strokeWidth = dp(3).toFloat(); strokeCap = Paint.Cap.ROUND }
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; strokeWidth = dp(2).toFloat(); strokeCap = Paint.Cap.ROUND }
     private val bubble = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = vial }
-    private val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFF6C2") }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#33F3D64B") }
+    private val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blend(vial, Color.WHITE, 0.7f) }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(vial, 0x33) }
 
     fun settle() {
       ValueAnimator.ofFloat(0f, 1f).apply {
@@ -615,7 +626,7 @@ class BlockActivity : Activity() {
     var count = ""
     private var phase = 0f
     private val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = line; strokeWidth = dp(2f) }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22F3D64B") }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(vial, 0x22) }
     private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = vial }
     private val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = vialInk; textAlign = Paint.Align.CENTER; typeface = faceDisplay; textSize = dp(52f) }
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {

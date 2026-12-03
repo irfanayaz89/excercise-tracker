@@ -1,8 +1,8 @@
 import { isTimed } from '@/engine/exercises';
 import type { SessionSummary } from '@/engine/session';
 import { rollDay } from './decide';
-import { MILESTONES_PE, MIN_BONUS_PE } from './rules';
-import type { Zone } from './time';
+import { offsetAt, type AdaptState } from './adapt';
+import { deviceZone, type Zone } from './time';
 import type { DayLog, Grant, ScreenTimeRules } from './types';
 
 export interface EarnInput {
@@ -35,85 +35,130 @@ export function setPe(rules: ScreenTimeRules, summary: SessionSummary): number {
   return clean * (rate.perCleanRep ?? 0) + flagged * (rate.perFlaggedRep ?? 0);
 }
 
-export interface SetWorth {
-  minutes: number;
-  /** Milestone and day bonuses included in `minutes` (before halving). */
-  bonus: number;
-  halfRate: boolean;
-  pe: number;
+/** Where the day stands on the ladder. */
+export interface Ladder {
+  /** Steps already opened today (hours earned, at the default step). */
+  steps: number;
+  /** Push-up equivalents done towards the next step, and what the next step costs in all. */
+  donePe: number;
+  pricePe: number;
+  /** No more steps today: the day's most is reached. */
+  full: boolean;
+}
+
+/** What step `n` (0 = the first after the daily limit) costs on the plan: 10, 20, 40, 80… push-up equivalents. */
+export function stepPrice(rules: ScreenTimeRules, n: number): number {
+  return rules.earning.firstStepPe * 2 ** n;
+}
+
+/** Steps the day's most allows. */
+export function maxSteps(rules: ScreenTimeRules): number {
+  return Math.floor(rules.earning.dailyCapMin / rules.earning.stepMin);
+}
+
+/** What step `n` costs at a moment, with what the last two weeks taught (adapt.ts). */
+export function priceAt(rules: ScreenTimeRules, state: AdaptState | null, n: number, at: number, zone: Zone = deviceZone): number {
+  return rules.earning.firstStepPe * 2 ** (n + offsetAt(zone, rules, state, at));
 }
 
 /**
- * What a set is worth before the daily cap: 1 min per push-up equivalent (up
- * to `setCapPe` a set), plus `milestoneMin` for each milestone reached (10, 20
- * PE), plus the first-set-of-the-day and coming-back bonuses for a real set.
- * Past `fullRateMin` earned today, the rest is worth half.
+ * Climb the ladder with the day's work, set by set. Each step costs twice the one before, and work
+ * left over after a step counts towards the next, so one big set and several small ones pay the
+ * same. A step's price is fixed when work on it starts: a price that changes later in the day
+ * (late at night) never applies to an hour already under way.
  */
-export function setWorth(
+function climb(rules: ScreenTimeRules, work: { pe: number; at: number }[], price: (n: number, at: number) => number, now: number): Ladder {
+  const most = maxSteps(rules);
+  let steps = 0;
+  let carry = 0;
+  let current: number | null = null;
+  for (const w of [...work].sort((a, b) => a.at - b.at)) {
+    if (!(w.pe > 0) || steps >= most) continue;
+    current ??= price(steps, w.at);
+    carry += w.pe;
+    while (steps < most && current !== null && carry + 1e-9 >= current) {
+      carry -= current;
+      steps++;
+      current = steps < most && carry > 1e-9 ? price(steps, w.at) : null;
+    }
+  }
+  const full = steps >= most;
+  return { steps, donePe: full ? 0 : Math.max(0, Math.floor(carry + 1e-9)), pricePe: full ? 0 : (current ?? price(steps, now)), full };
+}
+
+/** The ladder for a day's total work at the plan's prices (no adapting). */
+export function ladderFor(rules: ScreenTimeRules, totalPe: number): Ladder {
+  return climb(rules, [{ pe: totalPe, at: 0 }], (n) => stepPrice(rules, n), 0);
+}
+
+/** The day's total work so far, from its credited sets. */
+export function dayPe(log: DayLog): number {
+  return log.grants.reduce((a, g) => a + (g.pe ?? 0), 0);
+}
+
+const workOf = (log: DayLog) => log.grants.map((g) => ({ pe: g.pe ?? 0, at: g.at }));
+
+/** Where today stands on the ladder, with today's learned prices. */
+export function todayLadder(
   rules: ScreenTimeRules,
-  summary: SessionSummary,
-  ctx: { earnedToday: number; firstOfDay?: boolean; cameBack?: boolean },
-): SetWorth {
-  const e = rules.earning;
-  const pe = setPe(rules, summary);
-  const base = Math.floor(Math.min(pe, e.setCapPe) + 1e-9);
-  const milestones = MILESTONES_PE.filter((m) => pe + 1e-9 >= m).length * e.milestoneMin;
-  const real = pe + 1e-9 >= MIN_BONUS_PE;
-  const day = real ? (ctx.firstOfDay ? e.firstSetMin : 0) + (ctx.firstOfDay && ctx.cameBack ? e.comebackMin : 0) : 0;
-  const bonus = milestones + day;
-  const raw = base + bonus;
-  const full = Math.max(0, e.fullRateMin - ctx.earnedToday);
-  if (raw <= full) return { minutes: raw, bonus, halfRate: false, pe };
-  return { minutes: full + Math.floor((raw - full) / 2), bonus, halfRate: true, pe };
+  log: DayLog,
+  state: AdaptState | null = null,
+  now = Date.now(),
+  zone: Zone = deviceZone,
+): Ladder {
+  return climb(rules, workOf(log), (n, at) => priceAt(rules, state, n, at, zone), now);
 }
 
 export type EarnResult = {
   minutes: number;
-  /** Set bonus included in `minutes` (before halving or the cap). */
-  bonus: number;
-  /** Some of this set was earned at half rate (past the day's full-rate minutes). */
-  halfRate: boolean;
   log: DayLog;
+  /** This set reached the day's most. */
   capped: boolean;
-  reason: 'earned' | 'disabled' | 'demo' | 'duplicate' | 'nothing' | 'cap-reached';
+  /** Where the ladder stands after this set: what the next hour costs and how much is done. */
+  ladder: Ladder;
+  reason: 'earned' | 'progress' | 'disabled' | 'demo' | 'duplicate' | 'nothing' | 'cap-reached';
 };
 
 /**
- * Credit a finished set. Earned minutes only ever come from here, at the end of
- * a set the engine verified: demo sets, sets already credited, and anything
- * over today's cap earn nothing.
+ * Credit a finished set. Earned minutes only ever come from here, at the end of a set the engine
+ * verified: demo sets, sets already credited, and anything past today's most earn nothing. A set
+ * that doesn't finish a step still counts: its work carries over to the next set until midnight.
  */
-export function earnFromSet(zone: Zone, rules: ScreenTimeRules, logIn: DayLog, input: EarnInput, now: number): EarnResult {
+export function earnFromSet(
+  zone: Zone,
+  rules: ScreenTimeRules,
+  logIn: DayLog,
+  input: EarnInput,
+  now: number,
+  state: AdaptState | null = null,
+): EarnResult {
   const log = rollDay(zone, logIn, now);
-  const none = { bonus: 0, halfRate: false };
-  if (!rules.earning.enabled) return { minutes: 0, ...none, log, capped: false, reason: 'disabled' };
-  if (input.demo) return { minutes: 0, ...none, log, capped: false, reason: 'demo' };
-  if (log.grants.some((g) => g.sessionId === input.sessionId)) return { minutes: 0, ...none, log, capped: false, reason: 'duplicate' };
-  // A small warm-up set doesn't use up the first-set (and coming-back) bonus: only a real set does.
-  const firstOfDay = !log.grants.some((g) => g.real ?? true);
-  const {
-    minutes: worth,
-    bonus,
-    halfRate,
-  } = setWorth(rules, input.summary, { earnedToday: log.earnedMin, firstOfDay, cameBack: input.cameBack });
-  if (worth <= 0) return { minutes: 0, ...none, log, capped: false, reason: 'nothing' };
-  const room = Math.max(0, rules.earning.dailyCapMin - log.earnedMin);
-  if (room <= 0) return { minutes: 0, ...none, log, capped: true, reason: 'cap-reached' };
-  const minutes = Math.min(worth, room);
+  const price = (n: number, at: number) => priceAt(rules, state, n, at, zone);
+  const before = climb(rules, workOf(log), price, now);
+  const out = (reason: EarnResult['reason']): EarnResult => ({ minutes: 0, log, capped: false, ladder: before, reason });
+  if (!rules.earning.enabled) return out('disabled');
+  if (input.demo) return out('demo');
+  if (log.grants.some((g) => g.sessionId === input.sessionId)) return out('duplicate');
+  const pe = setPe(rules, input.summary);
+  if (pe <= 0) return out('nothing');
+  if (before.full) return { ...out('cap-reached'), capped: true };
+  const after = climb(rules, [...workOf(log), { pe, at: now }], price, now);
+  // Minutes come in whole steps; earlier days' grants (before the ladder) may already have used some.
+  const target = Math.min(rules.earning.dailyCapMin, after.steps * rules.earning.stepMin);
+  const minutes = Math.max(0, target - Math.max(log.earnedMin, before.steps * rules.earning.stepMin));
   const grant: Grant = {
     id: `${input.sessionId}:${now}`,
     at: now,
     minutes,
     exercise: input.summary.exercise ?? 'pushup',
     sessionId: input.sessionId,
-    real: setPe(rules, input.summary) + 1e-9 >= MIN_BONUS_PE,
+    pe,
   };
   return {
     minutes,
-    bonus,
-    halfRate,
     log: { ...log, earnedMin: log.earnedMin + minutes, grants: [...log.grants, grant] },
-    capped: minutes < worth,
-    reason: 'earned',
+    capped: after.full,
+    ladder: after,
+    reason: minutes > 0 ? 'earned' : 'progress',
   };
 }

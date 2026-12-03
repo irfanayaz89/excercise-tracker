@@ -17,12 +17,17 @@ import { effectiveStrictness } from '@/screentime/rules';
 import { setFocusBlockAll, setFocusChoice, useScreenTime } from '@/screentime/store';
 import { difficultyCopy, formatDuration, rotationCopy } from '@/session/copy';
 import { bestFor, dailyTotals, listSessionsFor, listSessionsSince, type SessionRow } from '@/storage/history';
-import { HOLD_TARGETS, TARGETS, targetFor, useSettings } from '@/storage/settings';
+import { HOLD_TARGETS, repTargets, targetFor, useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
+import { FixedHeader, Glow, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
+import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { Stagger } from '@/ui/Stagger';
+import { BackPill } from '@/ui/StepChrome';
+import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotationCheck';
+import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { WeekBars } from '@/ui/WeekBars';
 
@@ -35,6 +40,9 @@ export default function ExerciseScreen() {
 
 function ExerciseDetail({ exercise }: { exercise: Exercise }) {
   const insets = useSafeAreaInsets();
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
+  const pal = usePalette();
   const guard = useTapGuard();
   const { width } = useWindowDimensions();
   const [settings, update] = useSettings();
@@ -92,7 +100,13 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
     guard(() => {
       // Landscape only tracks well when the picture turns with the phone: ask first.
       // Pull-ups always run in portrait (the phone stands facing the bar).
-      if (demo || exercise === 'pullup' || settings.orientation !== 'landscape' || !settings.rotationReminder) {
+      if (
+        demo ||
+        exercise === 'pullup' ||
+        settings.orientation !== 'landscape' ||
+        !settings.rotationReminder ||
+        rotationRecentlyConfirmed()
+      ) {
         go(demo);
         return;
       }
@@ -105,119 +119,132 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
             go(false);
           },
         },
-        { text: c.ok, style: 'default', isPreferred: true, onPress: () => go(false) },
+        {
+          text: c.ok,
+          style: 'default',
+          isPreferred: true,
+          onPress: () => {
+            confirmRotationOff();
+            go(false);
+          },
+        },
       ]);
     });
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.ground }}>
+    <View style={{ flex: 1, backgroundColor: pal.ground }}>
+      <Glow />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: space.huge }]}
+        scrollEventThrottle={32}
+        onScroll={onRaise}
+        scrollIndicatorInsets={{ top: room }}
+        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: space.huge }]}
       >
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
-            <Label tone="chalk">‹ Exercises</Label>
-          </Pressable>
-        </View>
-
-        <View style={styles.titleRow}>
-          <ExerciseGlyph exercise={exercise} size={72} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Display size={type.headline}>{info.label}</Display>
-            <Mono tone="vial">{info.tagline}</Mono>
-          </View>
-        </View>
-
-        <View style={{ gap: space.sm }}>
-          <View style={styles.statsRow}>
-            <Stat size="lg" label="Today" value={show(today)} />
-            <Stat size="lg" label="Last 7 days" value={show(weekTotal)} />
-            <Stat size="lg" label={timed ? 'Best hold' : 'Best set'} value={best === null ? '—' : show(best)} />
-          </View>
-          <WeekBars
-            days={week.map((d) => d.day)}
-            values={values}
-            label={`${show(weekTotal)} ${info.unit} in the last 7 days`}
-            height={56}
-          />
-          {body ? (
-            <View style={{ gap: space.xs }}>
-              <Mono size={type.small} tone="muted">
-                {`${weekKcal && weekKcal.kcal >= 1 ? `${kcalText(weekKcal)} this week from ${info.label.toLowerCase()} · ` : ''}${TYPICAL_SET[exercise].label} ${kcalText(typicalSetKcal(exercise, body))}`}
-              </Mono>
-              <CaloriesHow />
+        <Stagger gap={space.xxl}>
+          <View style={styles.titleRow}>
+            <ExerciseGlyph exercise={exercise} size={72} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Display size={type.headline}>{info.label}</Display>
+              <Mono tone="vial">{info.tagline}</Mono>
             </View>
-          ) : (
-            <AddWeightForCalories />
+          </View>
+
+          <View style={{ gap: space.sm }}>
+            <View style={styles.statsRow}>
+              <Stat size="lg" label="Today" value={show(today)} />
+              <Stat size="lg" label="Last 7 days" value={show(weekTotal)} />
+              <Stat size="lg" label={timed ? 'Best hold' : 'Best set'} value={best === null ? '—' : show(best)} />
+            </View>
+            <WeekBars
+              days={week.map((d) => d.day)}
+              values={values}
+              label={`${show(weekTotal)} ${info.unit} in the last 7 days`}
+              height={56}
+            />
+            {body ? (
+              <View style={{ gap: space.xs }}>
+                <Mono size={type.small} tone="muted">
+                  {`${weekKcal && weekKcal.kcal >= 1 ? `${kcalText(weekKcal)} this week from ${info.label.toLowerCase()} · ` : ''}${TYPICAL_SET[exercise].label} ${kcalText(typicalSetKcal(exercise, body))}`}
+                </Mono>
+                <CaloriesHow />
+              </View>
+            ) : (
+              <AddWeightForCalories />
+            )}
+          </View>
+
+          <View style={[styles.card, { backgroundColor: pal.glass, borderColor: pal.glassLine }]}>
+            <View style={styles.cardHead}>
+              <Label tone="vial">How to do it</Label>
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={guard(() => router.push({ pathname: '/guide', params: { ex: exercise, view: '1' } }))}
+              >
+                <LinkText>Step-by-step guide ›</LinkText>
+              </Pressable>
+            </View>
+            <ExerciseAnimation exercise={exercise} orientation={settings.orientation} width={art} view={view} />
+            <TechniqueSteps exercise={exercise} compact={!guided} />
+          </View>
+
+          {notes.length > 0 && (
+            <View style={styles.warn}>
+              <Label tone="cue">Take care</Label>
+              {notes.map((n) => (
+                <Body key={n} size={type.note}>
+                  {n}
+                </Body>
+              ))}
+            </View>
           )}
-        </View>
 
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <Label tone="vial">How to do it</Label>
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={10}
-              onPress={guard(() => router.push({ pathname: '/guide', params: { ex: exercise, view: '1' } }))}
-            >
-              <LinkText>Step-by-step guide ›</LinkText>
+          <View style={{ gap: space.md }}>
+            <Label>{info.perSide ? 'Target · each side' : 'Target'}</Label>
+            <View style={styles.chips}>
+              {timed
+                ? HOLD_TARGETS.map((t) => (
+                    <Chip
+                      key={t}
+                      label={t === 0 ? 'Open' : formatDuration(t * 1000)}
+                      selected={targetFor(settings, exercise) === t}
+                      onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
+                    />
+                  ))
+                : repTargets(exercise).map((t) => (
+                    <Chip
+                      key={t}
+                      label={t === 0 ? 'Open' : String(t)}
+                      selected={targetFor(settings, exercise) === t}
+                      onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
+                    />
+                  ))}
+            </View>
+          </View>
+
+          {/* Camera view, phone, difficulty and focus: set once, rarely changed, so one row says what they are. */}
+          <SetOptions exercise={exercise} view={view} />
+
+          {__DEV__ && (
+            <Pressable accessibilityRole="button" onPress={start(true)} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <LinkText tone="muted">Preview a demo set</LinkText>
             </Pressable>
+          )}
+
+          <View style={{ gap: space.md }}>
+            <Label>History</Label>
+            <HistoryList rows={rows} guard={guard} showExercise={false} body={body} empty="No sets yet. Each finished set is saved here." />
           </View>
-          <ExerciseAnimation exercise={exercise} orientation={settings.orientation} width={art} view={view} />
-          <TechniqueSteps exercise={exercise} compact={!guided} />
-        </View>
-
-        {notes.length > 0 && (
-          <View style={styles.warn}>
-            <Label tone="cue">Take care</Label>
-            {notes.map((n) => (
-              <Body key={n} size={type.note}>
-                {n}
-              </Body>
-            ))}
-          </View>
-        )}
-
-        <View style={{ gap: space.md }}>
-          <Label>{info.perSide ? 'Target · each side' : 'Target'}</Label>
-          <View style={styles.chips}>
-            {timed
-              ? HOLD_TARGETS.map((t) => (
-                  <Chip
-                    key={t}
-                    label={t === 0 ? 'Open' : formatDuration(t * 1000)}
-                    selected={targetFor(settings, exercise) === t}
-                    onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
-                  />
-                ))
-              : TARGETS.map((t) => (
-                  <Chip
-                    key={t}
-                    label={t === 0 ? 'Open' : String(t)}
-                    selected={targetFor(settings, exercise) === t}
-                    onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
-                  />
-                ))}
-          </View>
-        </View>
-
-        {/* Camera view, phone, difficulty and focus: set once, rarely changed, so one row says what they are. */}
-        <SetOptions exercise={exercise} view={view} />
-
-        {__DEV__ && (
-          <Pressable accessibilityRole="button" onPress={start(true)} hitSlop={8} style={{ alignSelf: 'center' }}>
-            <LinkText tone="muted">Preview a demo set</LinkText>
-          </Pressable>
-        )}
-
-        <View style={{ gap: space.md }}>
-          <Label>History</Label>
-          <HistoryList rows={rows} guard={guard} showExercise={false} body={body} empty="No sets yet. Each finished set is saved here." />
-        </View>
+        </Stagger>
       </ScrollView>
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        <View style={styles.header}>
+          <BackPill label="‹ Exercises" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      </FixedHeader>
       {/* Start is always in reach, not after the whole page (like the guide's footer). */}
-      <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>
+      <View style={[styles.footer, { backgroundColor: pal.ground, paddingBottom: insets.bottom + space.md }]}>
         <Button label={`Start ${info.label.toLowerCase()}`} size="lg" onPress={start()} />
       </View>
     </View>
@@ -237,6 +264,7 @@ function SetOptions({ exercise, view }: { exercise: Exercise; view: ReturnType<t
   const pull = exercise === 'pullup';
   const focusOn = st.meta.setUp && st.availability !== 'unsupported';
   const focus = st.meta.focusChoice;
+  const c = usePalette();
   const summary = [
     info.frontView ? (view === 'side' ? 'Side-on' : 'Facing the phone') : null,
     pull ? null : settings.orientation === 'landscape' ? 'Landscape' : 'Portrait',
@@ -247,7 +275,7 @@ function SetOptions({ exercise, view }: { exercise: Exercise; view: ReturnType<t
     .join(' · ');
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: c.glass, borderColor: c.glassLine }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -362,11 +390,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    backgroundColor: color.ground,
-    borderTopWidth: 1,
-    borderTopColor: color.lineSoft,
   },
-  page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  page: { paddingHorizontal: space.xl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -380,10 +405,8 @@ const styles = StyleSheet.create({
   card: {
     gap: space.lg,
     padding: space.xl,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    borderRadius: 26,
     borderWidth: 1,
-    borderColor: color.lineSoft,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   optionsHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
@@ -398,7 +421,7 @@ const styles = StyleSheet.create({
   warn: {
     gap: space.sm,
     padding: space.lg,
-    borderRadius: radius.md,
+    borderRadius: 22,
     backgroundColor: color.cueSoft,
     borderWidth: 1,
     borderColor: color.cue,

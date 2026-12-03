@@ -1,3 +1,4 @@
+import { mainList } from './categories';
 import { decide, EMERGENCIES_PER_DAY, EMERGENCY_MIN, ONE_MORE_MIN, ONE_MORE_PER_DAY, rollDay } from './decide';
 import { effectiveStrictness, PAUSE_MAX_S, PAUSE_PASS_MIN, PAUSE_STEP_S } from './rules';
 import { dayKey, parseHHMM, type Zone } from './time';
@@ -148,7 +149,7 @@ export function toNativePlan(zone: Zone, rules: ScreenTimeRules, logIn: DayLog, 
       apps: l.apps === 'main' || l.apps === 'all' ? null : l.apps,
       allApps: l.apps === 'all',
     })),
-    blocked: rules.blocked,
+    blocked: mainList(rules),
     allowed: rules.allowed,
   };
 }
@@ -265,8 +266,11 @@ export function mergeReport(zone: Zone, logIn: DayLog, report: NativeReport | nu
   const appUsed = most(log.appUsed, report.appUsed);
   const appOpens = most(log.appOpens, report.appOpens);
   const pauses = Math.max(log.pauses ?? 0, report.pauses ?? 0);
+  // The first time today the limit was seen used up (adaptive strictness looks for early mornings).
+  const limitAt = log.limitAt ?? (report.limitReached ? now : undefined);
   return {
     ...log,
+    ...(limitAt !== undefined ? { limitAt } : {}),
     usedMin,
     earnedUsedMin,
     unlocks,

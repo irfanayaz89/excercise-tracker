@@ -344,3 +344,23 @@ export function dailyTotals(rows: SessionRow[], days = 7, now = Date.now()): Day
   }
   return out;
 }
+
+/**
+ * For state setters: keep the list already on screen when a reload finds the same sets, so tab
+ * switches and refocusing don't re-render (and re-animate) a whole page for nothing.
+ */
+export function sameRows(prev: SessionRow[], next: SessionRow[]): SessionRow[] {
+  if (prev.length !== next.length) return next;
+  for (let i = 0; i < prev.length; i++) {
+    const a = prev[i];
+    const b = next[i];
+    if (a.id !== b.id || a.totalReps !== b.totalReps || a.cleanReps !== b.cleanReps || a.holdMs !== b.holdMs || a.endedAt !== b.endedAt)
+      return next;
+  }
+  return prev;
+}
+
+/** The same for plain number lists (active days). */
+export function sameNumbers(prev: number[], next: number[]): number[] {
+  return prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next;
+}

@@ -1,16 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { TAB_BAR_ROOM, TOP_GAP, BackPill } from '@/ui/StepChrome';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Toggle } from '@/ui/Toggle';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
-import { describeLock, EMPTY_SELECTION, LOCK_PRESETS, lockProblem, MAX_LOCK_TIMES } from '@/screentime/rules';
+import { describeLock, EMPTY_SELECTION, LOCK_PRESETS, lockProblem, MAX_LOCK_TIMES, MAX_APPS } from '@/screentime/rules';
 import { getScreenTime } from '@/screentime/store';
 import { lockLengthMin, parseHHMM } from '@/screentime/time';
 import { formatMin } from '@/screentime/summary';
 import type { LockTime } from '@/screentime/types';
+import { CategoryChoice } from '@/features/screentime/CategoryChoice';
+import { appCapProblem, linkCategories } from '@/screentime/categories';
 import { Body, Button, Chip, Display, Label, Mono, Strong } from '@/ui/primitives';
 import { Section } from '@/ui/rows';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { still as color, font, space, type } from '@/ui/theme';
+import { Atmosphere } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { earnableHere } from '@/screentime/decide';
 
@@ -29,8 +34,7 @@ const hhmm = (m: number) => {
 };
 
 /** Add or edit a lock time (plan §2): name, days, start and end, which apps, and whether earned time works during it. */
-export default function LockEditor() {
-  const insets = useSafeAreaInsets();
+function LockEditorBody() {
   const guard = useTapGuard();
   const { id } = useLocalSearchParams<{ id: string }>();
   const existing = getScreenTime().rules.lockTimes.find((l) => l.id === id) ?? null;
@@ -42,12 +46,20 @@ export default function LockEditor() {
   const noEarnHere = lock.apps === 'all' && !earnableHere({ earnable: true, apps: 'all' });
   const len = lockLengthMin(lock);
   const set = (patch: Partial<LockTime>) => setLock((l) => ({ ...l, ...patch }));
+  /** Back to the blocked apps, everything, or a list of its own: no longer following a category. */
+  const setOwn = (apps: LockTime['apps']) => setLock(({ catId: _off, ...l }) => ({ ...l, apps }));
+  const categories = getScreenTime().rules.categories;
+  const linked = categories.find((c) => c.id === lock.catId);
 
   const save = () => {
     const rules = getScreenTime().rules;
     if (isNew && rules.lockTimes.length >= MAX_LOCK_TIMES) return setMessage(`Up to ${MAX_LOCK_TIMES} lock times.`);
     const lockTimes = isNew ? [...rules.lockTimes, lock] : rules.lockTimes.map((l) => (l.id === lock.id ? lock : l));
-    const res = changeRules({ ...editBase(), lockTimes });
+    const next = { ...editBase(), lockTimes };
+    // iPhone's single-app cap may be shared by every list: check them all before saving.
+    const cap = appCapProblem(linkCategories(next), MAX_APPS, Platform.OS);
+    if (cap) return setMessage(cap);
+    const res = changeRules(next);
     if (res.result === 'applied') router.back();
     else setMessage(describeChange(res));
   };
@@ -59,18 +71,18 @@ export default function LockEditor() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
+    <GlowScroll
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[styles.page, { paddingTop: TOP_GAP, paddingBottom: TAB_BAR_ROOM }]}
       keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.header}>
-        <Display size={type.displayM}>{isNew ? 'New lock time' : lock.name || 'Lock time'}</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Cancel</Label>
-        </Pressable>
-      </View>
 
+      header={
+        <View style={styles.header}>
+          <Display size={type.displayM}>{isNew ? 'New lock time' : lock.name || 'Lock time'}</Display>
+          <BackPill label="Cancel" onPress={() => router.back()} />
+        </View>
+      }
+    >
       {isNew && (
         <View style={{ gap: space.sm }}>
           <Label>Start from</Label>
@@ -129,22 +141,29 @@ export default function LockEditor() {
       <Section title="Apps">
         <View style={styles.pad}>
           <View style={styles.chips}>
-            <Chip label="My blocked apps" selected={lock.apps === 'main'} onPress={() => set({ apps: 'main' })} />
-            <Chip label="Everything" selected={lock.apps === 'all'} onPress={() => set({ apps: 'all' })} />
+            <Chip label="My blocked apps" selected={lock.apps === 'main'} onPress={() => setOwn('main')} />
+            <Chip label="Everything" selected={lock.apps === 'all'} onPress={() => setOwn('all')} />
             <Chip
               label="Its own list"
-              selected={lock.apps !== 'main' && lock.apps !== 'all'}
-              onPress={() => (lock.apps === 'main' || lock.apps === 'all' ? set({ apps: EMPTY_SELECTION }) : undefined)}
+              selected={lock.apps !== 'main' && lock.apps !== 'all' && !linked}
+              onPress={() => (lock.apps === 'main' || lock.apps === 'all' || linked ? setOwn(EMPTY_SELECTION) : undefined)}
             />
           </View>
+          <CategoryChoice
+            categories={categories}
+            value={lock.catId}
+            onChange={(c) => (c ? set({ catId: c.id, apps: c.apps }) : setOwn(EMPTY_SELECTION))}
+          />
           <Body tone="muted" size={type.caption}>
             {lock.apps === 'main'
               ? 'Locks the same apps as the daily limit.'
               : lock.apps === 'all'
                 ? 'Locks every app except your always-allowed ones (and what the phone needs, like calls).'
-                : `Locks its own list: ${countLabel(lock.apps)}.`}
+                : linked
+                  ? `Locks ${linked.name}: ${countLabel(lock.apps)}. Edit the category to change its apps.`
+                  : `Locks its own list: ${countLabel(lock.apps)}.`}
           </Body>
-          {lock.apps !== 'main' && lock.apps !== 'all' && (
+          {lock.apps !== 'main' && lock.apps !== 'all' && !linked && (
             <Button
               size="sm"
               variant="ghost"
@@ -171,12 +190,10 @@ export default function LockEditor() {
                   : 'Fully locked: not even earned time opens them.'}
             </Body>
           </View>
-          <Switch
+          <Toggle
             value={lock.earnable && !noEarnHere}
             disabled={noEarnHere}
             onValueChange={(earnable) => set({ earnable })}
-            trackColor={{ false: color.raised, true: color.vial }}
-            thumbColor={lock.earnable ? color.vialInk : color.chalk2}
             accessibilityLabel="Earned time works"
           />
         </View>
@@ -209,7 +226,7 @@ export default function LockEditor() {
           />
         )}
       </View>
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -218,7 +235,7 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
   const step = (d: number) => onChange(hhmm(m + d));
   return (
     <View
-      style={styles.time}
+      style={{ gap: space.sm }}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={`${label} ${value}`}
@@ -226,16 +243,24 @@ function TimeField({ label, value, onChange }: { label: string; value: string; o
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 15 : -15)}
     >
-      <Body size={type.note} style={{ width: 56 }}>
+      <Body size={type.note} tone="muted">
         {label}
       </Body>
-      <StepButton label="−1h" onPress={() => step(-60)} />
-      <StepButton label="−15" onPress={() => step(-15)} />
-      <Display size={type.displayM} style={{ flex: 1, textAlign: 'center', fontFamily: font.displayMed }}>
-        {value}
-      </Display>
-      <StepButton label="+15" onPress={() => step(15)} />
-      <StepButton label="+1h" onPress={() => step(60)} />
+      {/* The time on one line between the buttons; it shrinks rather than wrap on narrow phones. */}
+      <View style={styles.time}>
+        <StepButton label="−1h" onPress={() => step(-60)} />
+        <StepButton label="−15" onPress={() => step(-15)} />
+        <Display
+          size={type.displayM}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{ flex: 1, textAlign: 'center', fontFamily: font.displayMed, fontVariant: ['tabular-nums'] }}
+        >
+          {value}
+        </Display>
+        <StepButton label="+15" onPress={() => step(15)} />
+        <StepButton label="+1h" onPress={() => step(60)} />
+      </View>
     </View>
   );
 }
@@ -246,7 +271,7 @@ function StepButton({ label, onPress }: { label: string; onPress: () => void }) 
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.step, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [styles.step, pressed && { transform: [{ scale: 0.94 }] }]}
     >
       <Mono size={type.small}>{label}</Mono>
     </Pressable>
@@ -264,8 +289,8 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  pad: { padding: space.lg, gap: space.md },
-  input: { padding: space.lg, color: color.chalk, fontFamily: font.body, fontSize: 17 },
+  pad: { paddingVertical: space.lg, gap: space.md },
+  input: { paddingVertical: space.lg, color: color.chalk, fontFamily: font.body, fontSize: 17 },
   days: { flexDirection: 'row', justifyContent: 'space-between' },
   day: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: color.vial, borderColor: color.vial },
@@ -273,9 +298,10 @@ const styles = StyleSheet.create({
   step: {
     paddingHorizontal: space.sm,
     minHeight: 44,
-    minWidth: 44,
-    borderRadius: radius.sm,
-    backgroundColor: color.raised,
+    minWidth: 48,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: color.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -283,9 +309,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
-    padding: space.lg,
+    paddingVertical: space.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.line,
   },
-  note: { padding: space.lg, borderRadius: radius.lg, backgroundColor: color.raised },
+  note: { padding: space.lg, borderRadius: 22, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function LockEditor() {
+  return (
+    <Atmosphere palette={color}>
+      <LockEditorBody />
+    </Atmosphere>
+  );
+}

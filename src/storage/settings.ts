@@ -111,6 +111,12 @@ export function loadSettings(): Settings {
 /** The target chips offered on Home. */
 export const TARGETS = [0, 10, 20, 30, 50];
 
+/** Pull-ups are harder: smaller steps. */
+export const PULLUP_TARGETS = [0, 5, 8, 10, 15];
+
+/** The rep-target chips for an exercise (0 = open). */
+export const repTargets = (e: Exercise): number[] => (e === 'pullup' ? PULLUP_TARGETS : TARGETS);
+
 /** Plank target chips, in seconds. */
 export const HOLD_TARGETS = [0, 30, 45, 60, 90, 120];
 
@@ -152,7 +158,7 @@ function normalizeTargets(v: unknown): Partial<Record<Exercise, number>> {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   const out: Partial<Record<Exercise, number>> = {};
   for (const e of EXERCISE_IDS) {
-    const options = EXERCISES[e].kind === 'hold' ? HOLD_TARGETS : TARGETS;
+    const options = EXERCISES[e].kind === 'hold' ? HOLD_TARGETS : repTargets(e);
     if (options.includes(o[e] as number)) out[e] = o[e] as number;
   }
   return out;
@@ -160,7 +166,10 @@ function normalizeTargets(v: unknown): Partial<Record<Exercise, number>> {
 
 /** This exercise's target: reps, or seconds of good form for planks. 0 = open. */
 export function targetFor(s: Pick<Settings, 'targets' | 'targetReps' | 'targetHoldSec'>, e: Exercise): number {
-  return s.targets[e] ?? (EXERCISES[e].kind === 'hold' ? s.targetHoldSec : s.targetReps);
+  if (s.targets[e] !== undefined) return s.targets[e];
+  if (EXERCISES[e].kind === 'hold') return s.targetHoldSec;
+  // The shared rep target only where it's one of this exercise's own chips (30 isn't one for pull-ups).
+  return repTargets(e).includes(s.targetReps) ? s.targetReps : 0;
 }
 
 function normalizeViews(v: unknown): Record<Exercise, CameraView> {

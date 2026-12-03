@@ -34,6 +34,7 @@ export function WeekBars({ days, values, label, height = 70 }: { days: Date[]; v
 const styles = StyleSheet.create({
   week: { flexDirection: 'row', gap: space.sm },
   col: { flex: 1, alignItems: 'center', gap: 4 },
-  track: { flex: 1, width: '100%', justifyContent: 'flex-end', borderRadius: 3, backgroundColor: color.surface, overflow: 'hidden' },
-  bar: { width: '100%', borderRadius: 3 },
+  // A slim pill per day: the faint track shows the room, the bar the amount.
+  track: { flex: 1, width: 14, justifyContent: 'flex-end', borderRadius: 7, backgroundColor: color.line, overflow: 'hidden' },
+  bar: { width: '100%', borderRadius: 7 },
 });

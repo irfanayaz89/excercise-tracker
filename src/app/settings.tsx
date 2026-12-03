@@ -1,27 +1,34 @@
+import { goToFocus } from '@/ui/goToFocus';
 import { router, useFocusEffect } from 'expo-router';
+import { BackPill, useTopPad } from '@/ui/StepChrome';
 import type { File } from 'expo-file-system';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deleteRecording, listRecordings, shareRecording } from '@/session/recordings';
 import type { Difficulty } from '@/engine/difficulty';
 import type { PhoneOrientation } from '@/engine/types';
 import { deleteAllSessions } from '@/storage/history';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
 import { useScreenTime } from '@/screentime/store';
-import { color, radius, space, type } from '@/ui/theme';
+import { applyTheme, applyThemeName, color, radius, scheme, space, themeName, themePref, type, type ThemePref } from '@/ui/theme';
+import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
+import { Canvas, LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const [s, update] = useSettings();
   const [, setProfile] = useProfile();
   const screenTime = useScreenTime();
   const [recs, setRecs] = useState<File[]>([]);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemePref>(themePref);
 
   useFocusEffect(
     useCallback(() => {
@@ -30,31 +37,24 @@ export default function SettingsScreen() {
   );
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.header}>
+          <Display size={type.stat}>Settings</Display>
+          <BackPill label="Done" onPress={() => router.back()} />
+        </View>
+      }
     >
-      <View style={styles.header}>
-        <Display size={type.stat}>Settings</Display>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-          <Label tone="chalk">Done</Label>
-        </Pressable>
-      </View>
-
       <Section title="Your set">
-        <Pressable
-          accessibilityRole="button"
+        <LinkRow
+          label="Your goal and plan"
+          hint="Change your aim, body details or goal and see the plan again. Your weigh-ins are kept."
           onPress={() => router.push({ pathname: '/welcome', params: { redo: '1' } })}
-          style={{ paddingVertical: space.sm }}
-        >
-          <Strong>Your goal and plan ›</Strong>
-          <Body tone="muted" size={type.note}>
-            Change your aim, body details or goal and see the plan again. Your weigh-ins are kept.
-          </Body>
-        </Pressable>
+        />
         <ChoiceRow
           label="Daily target"
-          hint="Reps count push-ups, pull-ups and crunches; plank time counts both planks. Home shows how far you are."
+          hint="Reps count push-ups, pull-ups and crunches; plank time counts both planks. Today shows how far you are."
           value={s.dailyGoal}
           options={[
             ['none', 'None'],
@@ -103,10 +103,29 @@ export default function SettingsScreen() {
             label="Screen time"
             hint="Block apps during lock times and after a daily limit; earn time back with exercise."
             value={screenTime.meta.setUp ? 'On' : 'Off'}
-            onPress={() => router.push(screenTime.meta.setUp ? '/screen-time' : '/screen-time/setup')}
+            onPress={() => (screenTime.meta.setUp ? goToFocus() : router.push('/screen-time/setup'))}
           />
         </Section>
       ) : null}
+
+      <Section title="Look">
+        <ChoiceRow
+          label="Theme"
+          hint={`Now ${scheme === 'light' ? 'light' : 'dark'}. Workouts and focus keep their own look either way.`}
+          value={theme}
+          options={[
+            ['system', 'Match phone'],
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+          ]}
+          onChange={(v) => {
+            setTheme(v as ThemePref);
+            // Restarts the app into the new look (about a second) and comes back here.
+            void applyTheme(v as ThemePref, '/settings');
+          }}
+        />
+        <ThemePicker />
+      </Section>
 
       <Section title="Camera">
         <ChoiceRow
@@ -275,13 +294,92 @@ export default function SettingsScreen() {
       <Body tone="muted" size={type.caption}>
         Video is processed on this phone and never stored or uploaded.
       </Body>
-    </ScrollView>
+    </GlowScroll>
+  );
+}
+
+/** A theme's gradient card in small, behind the preview's two lines of "text". */
+function Swatch({ colors }: { colors: [string, string] }) {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  return (
+    <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {size.w > 0 && (
+        <Canvas style={{ width: size.w, height: size.h }}>
+          <RoundedRect x={0} y={0} width={size.w} height={size.h} r={10}>
+            <LinearGradient start={vec(0, 0)} end={vec(size.w, size.h)} colors={colors} />
+          </RoundedRect>
+        </Canvas>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The colour theme: four tiles, each a small preview in its own colours (light or dark, as the
+ * app is now). Picking one restarts the app into it, like the light and dark choice above.
+ */
+function ThemePicker() {
+  const [picked, setPicked] = useState<ThemeName>(themeName);
+  return (
+    <View style={styles.themes}>
+      <Strong size={type.note}>Colour theme</Strong>
+      <View style={styles.themeGrid} accessibilityRole="radiogroup" accessibilityLabel="Colour theme">
+        {THEME_NAMES.map((name, i) => {
+          const t = THEMES[name];
+          const p = scheme === 'light' ? t.light : t.dark;
+          const on = picked === name;
+          return (
+            <Pressable
+              key={name}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={`Theme ${i + 1}, ${t.title}: ${t.detail}`}
+              onPress={() => {
+                setPicked(name);
+                void applyThemeName(name, '/settings');
+              }}
+              style={({ pressed }) => [
+                styles.themeTile,
+                { backgroundColor: p.ground, borderColor: on ? color.vialText : p.line },
+                on && styles.themeTileOn,
+                pressed && { transform: [{ scale: 0.97 }] },
+              ]}
+            >
+              <View style={styles.themeCard}>
+                <Swatch colors={p.feature} />
+                <View style={[styles.themeBar, { backgroundColor: p.onFeature, width: '62%' }]} />
+                <View style={[styles.themeBar, { backgroundColor: p.onFeatureMuted, width: '38%' }]} />
+              </View>
+              <View style={styles.themeFoot}>
+                <View style={[styles.themeDot, { backgroundColor: p.vial }]} />
+                <Body size={type.note} style={{ color: p.chalk, flex: 1 }} numberOfLines={1}>
+                  {`${i + 1}  ${t.title}`}
+                </Body>
+              </View>
+              <Body size={type.caption} style={{ color: p.muted }} numberOfLines={2}>
+                {t.detail}
+              </Body>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   // Like the other rows: text never touches the card's edge.
-  dataPad: { padding: space.lg, gap: space.md },
+  // The group already pads its sides: only space above and below, so this text lines up with the rows'.
+  dataPad: { paddingVertical: space.lg, gap: space.md },
+  // The section already pads its sides, like every row in it.
+  themes: { paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
+  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  themeTile: { width: '47%', flexGrow: 1, borderRadius: 18, borderWidth: 1, padding: space.md, gap: space.sm },
+  themeTileOn: { borderWidth: 2 },
+  themeCard: { height: 46, borderRadius: 10, padding: space.sm, gap: 5, justifyContent: 'center', overflow: 'hidden' },
+  themeBar: { height: 5, borderRadius: radius.pill },
+  themeFoot: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  themeDot: { width: 12, height: 12, borderRadius: 6 },
   devRow: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: {
@@ -292,6 +390,6 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
     alignItems: 'center',
   },
-  recs: { margin: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line },
+  recs: { margin: space.md, borderRadius: 22, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass },
   recRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.md, paddingVertical: space.sm },
 });

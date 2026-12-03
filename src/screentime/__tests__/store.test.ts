@@ -139,12 +139,31 @@ describe('screen time store', () => {
   it('a finished set earns minutes, once, and the phone is told at once', () => {
     const st = setUp();
     const res = st.creditSet(set('pushup', 20, 20), 'set-1', false);
-    // 20 reps + 10 for the milestones + 3 for the first set of the day = 33: 30 at full rate, then half.
-    expect(res).toMatchObject({ minutes: 31, reason: 'earned' });
-    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(31);
+    // The first 10 open an hour; the other 10 count towards the next (20).
+    expect(res).toMatchObject({ minutes: 60, reason: 'earned' });
+    expect(res!.ladder).toMatchObject({ donePe: 10, pricePe: 20 });
+    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(60);
     expect(st.creditSet(set('pushup', 20, 20), 'set-1', false)).toMatchObject({ minutes: 0, reason: 'duplicate' });
     expect(st.creditSet(set('pushup', 20, 20), 'demo', true)).toMatchObject({ minutes: 0, reason: 'demo' });
-    expect(st.getScreenTime().today.earnedMin).toBe(31);
+    expect(st.getScreenTime().today.earnedMin).toBe(60);
+  });
+
+  it('a set that does not finish an hour is still saved: its work carries over, even after a restart', () => {
+    const st = setUp();
+    expect(st.creditSet(set('pushup', 6, 6), 'set-1', false)).toMatchObject({ minutes: 0, reason: 'progress' });
+    const again = load();
+    expect(again.currentLadder()).toMatchObject({ steps: 0, donePe: 6, pricePe: 10 });
+    expect(again.creditSet(set('pushup', 4, 4), 'set-2', false)).toMatchObject({ minutes: 60, reason: 'earned' });
+  });
+
+  it('the time the limit ran out and Earn taps on the blocked screen are kept for the pattern rules', () => {
+    const st = setUp();
+    mockPhone.report = { ...emptyReport(Date.now()), limitReached: true, openEarn: true };
+    st.syncScreenTime();
+    const today = st.getScreenTime().today;
+    expect(today.limitAt).toEqual(expect.any(Number));
+    expect(today.asks).toHaveLength(1);
+    expect(st.getScreenTime().meta.adapt).toMatchObject({ day: today.day, offset: 0 });
   });
 
   it('nothing is earned before screen time is set up', () => {
@@ -154,12 +173,12 @@ describe('screen time store', () => {
 
   it('earned minutes spent on the phone come off what is left', () => {
     const st = setUp();
-    // 17 + 5 (milestone) + 3 (first set) = 25 earned.
-    st.creditSet(set('pushup', 17, 17), 'set-1', false);
+    // 10 push-ups open an hour.
+    st.creditSet(set('pushup', 10, 10), 'set-1', false);
     mockPhone.report = { ...emptyReport(Date.now()), earnedSpentMin: 10 };
     st.syncScreenTime();
-    expect(st.getScreenTime().decision.earnedLeftMin).toBe(15);
-    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(15);
+    expect(st.getScreenTime().decision.earnedLeftMin).toBe(50);
+    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(50);
   });
 
   it('"Earn time" tapped on the blocked screen opens the earn screen once', () => {
@@ -231,12 +250,13 @@ describe('screen time store', () => {
 
   it('everything survives a restart', () => {
     const st = setUp();
-    st.creditSet(set('crunch', 20, 20), 'set-1', false);
+    // 25 crunches are 10 push-ups' work: the first hour.
+    st.creditSet(set('crunch', 25, 25), 'set-1', false);
     const again = load();
     expect(again.getScreenTime()).toMatchObject({
       meta: { setUp: true },
       rules: { blocked: BLOCKED, dailyLimitMin: 60 },
-      today: { earnedMin: 11 },
+      today: { earnedMin: 60 },
     });
   });
 
@@ -247,10 +267,12 @@ describe('screen time store', () => {
     expect(st.getScreenTime().meta.setUp).toBe(false);
   });
 
-  it('history keeps two weeks, newest first', () => {
+  it('history keeps two months (for monthly stats), newest first', () => {
     const { withToday, HISTORY_DAYS } = load();
-    const days = Array.from({ length: 20 }, (_, i) => ({
-      day: `2026-10-${String(i + 1).padStart(2, '0')}`,
+    expect(HISTORY_DAYS).toBe(62);
+    // 70 days from 1 Sep, oldest first: more than are kept.
+    const days = Array.from({ length: 70 }, (_, i) => ({
+      day: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10),
       usedMin: i,
       earnedMin: 0,
       earnedUsedMin: 0,
@@ -260,7 +282,8 @@ describe('screen time store', () => {
     const out = withToday(days, { ...days[0], day: '2026-11-18' });
     expect(out).toHaveLength(HISTORY_DAYS);
     expect(out[0].day).toBe('2026-11-18');
-    expect(out[1].day).toBe('2026-10-20');
+    expect(out[1].day).toBe('2026-11-09');
+    expect(out[HISTORY_DAYS - 1].day).toBe('2026-09-10');
   });
 
   it('a broken file on disk never crashes or switches protection off', () => {

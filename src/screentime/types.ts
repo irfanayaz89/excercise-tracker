@@ -19,6 +19,18 @@ export interface Selection {
 
 export type Strictness = 'nudge' | 'standard' | 'strict';
 
+/**
+ * A named list of apps, categories and sites the user makes once ("Social", "Chat") and then uses
+ * in any rule: always blocked, an app limit, a lock time. Rules that use one keep a linked copy of
+ * its apps (`catId`), refreshed whenever it changes, so the rest of the app and the phone only ever
+ * see plain lists.
+ */
+export interface AppCategory {
+  id: string;
+  name: string;
+  apps: Selection;
+}
+
 /** A recurring window when apps can't be opened at all (plan §2). */
 export interface LockTime {
   id: string;
@@ -35,6 +47,8 @@ export interface LockTime {
   enabled: boolean;
   /** Local date "YYYY-MM-DD" of a skipped occurrence (the one starting that day). */
   skipDate: string | null;
+  /** Its own list is a category's (kept in step with it). */
+  catId?: string;
 }
 
 /** Minutes earned per unit of work, per exercise (plan §4). */
@@ -49,18 +63,17 @@ export interface Rate {
 export interface EarningRules {
   enabled: boolean;
   rates: Record<Exercise, Rate>;
-  /** Most minutes that can be earned in one day. */
+  /** Most minutes that can be earned in one day: a safety net, the doubling is the real brake. */
   dailyCapMin: number;
-  /** Minutes a day earned at the full rate; after this, sets earn at half rate up to the cap. */
-  fullRateMin: number;
-  /** Bonus minutes each time a set reaches a milestone (10 and 20 push-up equivalents). */
-  milestoneMin: number;
-  /** Most push-up equivalents one set is paid for (milestones still count). */
-  setCapPe: number;
-  /** Bonus for the first real set of the day. */
-  firstSetMin: number;
-  /** Bonus for coming back after a day or more without a set. */
-  comebackMin: number;
+  /**
+   * The ladder: once the daily limit is used, each step opens `stepMin` more minutes. The first
+   * step costs `firstStepPe` push-up equivalents and each one after costs twice the one before
+   * (10, 20, 40, 80…). Work carries over towards the next step until midnight.
+   */
+  firstStepPe: number;
+  stepMin: number;
+  /** Learn from the last two weeks and move the price of the first extra hour (see adapt.ts). */
+  adaptive: boolean;
 }
 
 /**
@@ -76,6 +89,8 @@ export interface AppLimit {
   /** Opens a day (null = no limit). Android only: iPhone can't count opens. */
   opensPerDay: number | null;
   enabled: boolean;
+  /** Its apps are a category's (kept in step with it). */
+  catId?: string;
 }
 
 /** A pause before a blocked app opens outside lock times and limits (a speed bump, not a block). */
@@ -87,8 +102,13 @@ export interface PauseRules {
 
 /** The part of the rules a change can affect (pending changes store a full copy of it). */
 export interface RulesCore {
+  /** The apps picked straight into the blocked list. The list in force also has `blockedCats` (see mainList). */
   blocked: Selection;
   allowed: Selection;
+  /** The user's own categories (at most MAX_CATEGORIES). */
+  categories: AppCategory[];
+  /** Categories that are always part of the blocked list. */
+  blockedCats: string[];
   /** null = no daily limit (lock times only). */
   dailyLimitMin: number | null;
   lockTimes: LockTime[];
@@ -116,8 +136,8 @@ export interface Grant {
   minutes: number;
   exercise: Exercise;
   sessionId: string;
-  /** A real set (at least MIN_BONUS_PE): only these count as the day's first set. Missing on older grants. */
-  real?: boolean;
+  /** The set's work in push-up equivalents: the day's total climbs the ladder. Missing on older grants. */
+  pe?: number;
 }
 
 /** A temporary opening: an emergency unlock (Standard) or "1 more minute" (Nudge). */
@@ -181,6 +201,10 @@ export interface DayLog {
   appOpens?: Record<string, number>;
   /** Passes taken through the pause screen today (each makes the next wait longer). */
   pauses?: number;
+  /** When the daily limit first ran out today (adaptive strictness looks for early mornings). */
+  limitAt?: number;
+  /** Times "Earn time" was tapped on the blocked screen today (wanting more, even without a set). */
+  asks?: number[];
 }
 
 /** Why the blocked apps are closed right now. */

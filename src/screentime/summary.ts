@@ -95,30 +95,89 @@ export function summarizeDays(rules: ScreenTimeRules, days: DayLog[]): DaySummar
   }));
 }
 
-/** A rate in words: "2.5 min per clean rep" or "10 min per minute in good form". */
-export function rateText(r: { perCleanRep?: number; per10s?: number }): string {
-  const n = (v: number) => String(Math.round(v * 100) / 100);
-  return r.per10s !== undefined ? `${n(r.per10s * 6)} min per minute in good form` : `${n(r.perCleanRep ?? 0)} min per clean rep`;
+/**
+ * An amount of work in one exercise's terms: "20 push-ups", "8 pull-ups", "a 2 min plank".
+ * Rates are push-up equivalents per clean rep (or per 10 s in good form), so this is the work
+ * the ladder asks for, said the way you'd do it.
+ */
+export function workText(r: { perCleanRep?: number; per10s?: number }, pe: number, unit: string): string {
+  if (r.per10s !== undefined) {
+    // Up to the next 5 s: always enough to earn it, and easier to read than "a 42 s plank".
+    const s = r.per10s > 0 ? Math.ceil(Math.ceil((pe / r.per10s) * 10 - 1e-9) / 5) * 5 : 0;
+    const m = Math.floor(s / 60);
+    const rest = s % 60;
+    const time = m === 0 ? `${s} s` : rest === 0 ? `${m} min` : `${m} min ${rest} s`;
+    return `a ${time} ${unit}`;
+  }
+  const n = r.perCleanRep ? Math.ceil(pe / r.perCleanRep - 1e-9) : 0;
+  return `${n} ${unit}`;
 }
 
+/** "1st", "2nd", "3rd", "4th". */
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+
 /**
- * The milestone tiers in words, for one exercise: "10 push-ups 15 min · 20 push-ups 30 min",
- * "60 s 15 min · 120 s 30 min". Each milestone is a number of push-up equivalents.
+ * The ladder in push-ups, one line per step: "1st hour: 10 push-ups · 2nd hour: 20 push-ups · …".
+ * Joined with " · " so plan rows can put each on its own line.
  */
-export function tierText(
-  r: { perCleanRep?: number; per10s?: number },
-  milestoneMin: number,
-  unit: string,
-  milestones: readonly number[] = [10, 20],
-): string {
-  const parts = milestones.map((pe, i) => {
-    const minutes = pe + milestoneMin * (i + 1);
-    if (r.per10s !== undefined) {
-      const s = r.per10s > 0 ? Math.ceil((pe / r.per10s) * 10) : 0;
-      return `${s} s: ${minutes} min`;
-    }
-    const n = r.perCleanRep ? Math.ceil(pe / r.perCleanRep) : 0;
-    return `${n} ${unit}: ${minutes} min`;
-  });
-  return parts.join(' · ');
+export function ladderText(rules: ScreenTimeRules, steps = 3): string {
+  const e = rules.earning;
+  const most = Math.max(1, Math.min(steps, Math.floor(e.dailyCapMin / e.stepMin)));
+  const what = e.stepMin === 60 ? 'hour' : formatMin(e.stepMin);
+  return Array.from({ length: most }, (_, i) => `${ordinal(i + 1)} ${what}: ${workText(e.rates.pushup, e.firstStepPe * 2 ** i, 'push-ups')}`).join(
+    ' · ',
+  );
+}
+
+/** "1h20", "45m", "2h": the big time-left figure on Home. */
+export function formatShort(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
+}
+
+/** Today's minutes in the blocked apps: the free allowance plus what was earned, and how much of each is used. */
+export interface DayBudget {
+  free: number;
+  earned: number;
+  freeUsed: number;
+  earnedUsed: number;
+  used: number;
+  left: number;
+  total: number;
+}
+
+/** Null without a daily limit (there's no budget to show, only use). */
+export function dayBudget(rules: ScreenTimeRules, log: DayLog): DayBudget | null {
+  if (rules.dailyLimitMin === null) return null;
+  const free = rules.dailyLimitMin;
+  const freeUsed = Math.min(free, Math.max(0, log.usedMin));
+  const earned = Math.max(0, log.earnedMin);
+  const earnedUsed = Math.min(earned, Math.max(0, log.earnedUsedMin));
+  return {
+    free,
+    earned,
+    freeUsed,
+    earnedUsed,
+    used: freeUsed + earnedUsed,
+    left: free - freeUsed + earned - earnedUsed,
+    total: free + earned,
+  };
+}
+
+export type BudgetDot = 'used' | 'free' | 'earned';
+
+/**
+ * The budget as dots, used first, then free minutes left, then earned minutes left: one dot a
+ * minute, or one per 2, 3, 5 or 10 minutes when the day is longer than `max` dots.
+ */
+export function budgetDots(b: DayBudget, max = 120): { per: number; dots: BudgetDot[] } {
+  const per = [1, 2, 3, 5, 10].find((p) => Math.ceil(b.total / p) <= max) ?? Math.ceil(b.total / max);
+  const n = Math.ceil(b.total / per);
+  const used = Math.min(n, Math.round(b.used / per));
+  const earnedLeft = Math.min(n - used, Math.round((b.earned - b.earnedUsed) / per));
+  const free = n - used - earnedLeft;
+  return { per, dots: [...Array(used).fill('used'), ...Array(free).fill('free'), ...Array(earnedLeft).fill('earned')] };
 }

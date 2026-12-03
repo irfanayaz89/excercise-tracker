@@ -1,9 +1,17 @@
+import { TAB_BAR_ROOM, BackPill } from '@/ui/StepChrome';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useNavigationState } from 'expo-router/react-navigation';
+import { Stagger } from '@/ui/Stagger';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Toggle } from '@/ui/Toggle';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import { DayTimeline } from '@/features/screentime/DayTimeline';
+import { FocusArt } from '@/features/onboarding/FocusArt';
+import { FocusPrivacy, FocusSteps, UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
+import { FocusRing, type RingPill, type RingStatus } from '@/features/screentime/FocusRing';
+import { Chevron, Group } from '@/features/screentime/FocusKit';
 import {
   AppLimitsSection,
   FriendPasscodeNote,
@@ -12,6 +20,7 @@ import {
   PauseSection,
   UsageSection,
 } from '@/features/screentime/ScreenTimeExtras';
+import { appCapProblem, MAX_CATEGORIES, usesOf } from '@/screentime/categories';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
 import { focusActive } from '@/screentime/focus';
 import {
@@ -20,6 +29,8 @@ import {
   describeLock,
   effectiveStrictness,
   EMPTY_SELECTION,
+  LOCK_PRESETS,
+  MAX_APPS,
   endStrictEarly,
   MAX_LOCK_TIMES,
   skipNext,
@@ -31,6 +42,7 @@ import {
 import {
   endFocusNow,
   getScreenTime,
+  hideSuggestion,
   markTurnOffPending,
   repairBlocked,
   saveRules,
@@ -40,15 +52,21 @@ import {
   useScreenTimeTick,
   type ScreenTimeState,
 } from '@/screentime/store';
-import { formatClock, formatMin, rateText, summarizeDays } from '@/screentime/summary';
+import { formatClock, formatMin, formatShort, nextLock, summarizeDays, workText } from '@/screentime/summary';
+import { maxSteps, priceAt, stepPrice } from '@/screentime/earn';
+import type { Suggestion } from '@/screentime/adapt';
 import { deviceZone } from '@/screentime/time';
 import type { ChangeResult } from '@/screentime/rules';
 import type { RulesCore, Strictness } from '@/screentime/types';
 import { listSessionsSince } from '@/storage/history';
-import { Body, Button, Chip, Display, Label, LinkText, Mono, Rule, Stat, Strong } from '@/ui/primitives';
+import { Body, Button, Chip, Display, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { LinkRow, Section } from '@/ui/rows';
-import { color, radius, space, type } from '@/ui/theme';
+import { still as color, font, space, type } from '@/ui/theme';
+import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, onFeaturePalette, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
+import { ArcGauge, Card, IconCard } from '@/ui/kit';
+import { Atmosphere, usePalette } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { TabScrollMarker } from '@/ui/TabScrollMarker';
 
 const LIMITS: [number | null, string][] = [
   [null, 'None'],
@@ -58,7 +76,8 @@ const LIMITS: [number | null, string][] = [
   [120, '2 h'],
   [180, '3 h'],
 ];
-const CAPS = [30, 60, 90, 120];
+/** The day's most, in whole steps of the ladder. */
+const CAPS = [60, 120, 180, 240];
 
 const STRICTNESS: Record<Strictness, { label: string; hint: string }> = {
   nudge: { label: 'Nudge', hint: 'Changes apply at once and the blocked screen offers "1 more minute" three times a day.' },
@@ -89,7 +108,7 @@ const TITLES: Record<Pane, string> = {
 const open = (pane: Pane) => router.push({ pathname: '/screen-time', params: { show: pane } });
 
 /** Screen time: today and Earn first; rules, earning, strictness, history and more each one tap away (plan §6). */
-export default function ScreenTimeScreen() {
+function ScreenTimeScreenBody() {
   const insets = useSafeAreaInsets();
   const guard = useTapGuard();
   const st = useScreenTimeTick();
@@ -97,7 +116,7 @@ export default function ScreenTimeScreen() {
   const { rules, decision: d, today, now } = st;
   const mode = effectiveStrictness(rules, now);
   const keyLockOn = st.focus?.kind === 'key' && focusActive(st.focus, now);
-  const { show } = useLocalSearchParams<{ show?: string }>();
+  const { show, preview } = useLocalSearchParams<{ show?: string; preview?: string }>();
   const pane: Pane = PANES.includes(show as Pane) ? (show as Pane) : 'main';
 
   const apply = useCallback((res: ChangeResult) => {
@@ -114,25 +133,38 @@ export default function ScreenTimeScreen() {
   // and the answer to a pick ("Strict mode: apps can't be taken off…") arrives as this one returns.
   useFocusEffect(useCallback(() => () => setMessage(null), []));
 
-  if (!st.meta.setUp) {
+  // In development, trueline:///screen-time?preview=intro shows the before-setup intro on a set-up phone.
+  if (!st.meta.setUp || (__DEV__ && preview === 'intro')) {
     return (
-      <Page insets={insets}>
-        <Header />
-        <Body tone="muted">Screen time isn&apos;t set up yet.</Body>
-        <Button label="Set up" onPress={guard(() => router.replace('/screen-time/setup'))} />
+      <Page insets={insets} header={<Header />}>
+        <FocusArt />
+        <View style={{ gap: space.sm }}>
+          <Display size={type.displayM}>{'Scroll less.\nEarn it back.'}</Display>
+          <Body tone="muted">
+            Lock the apps that take more of your day than you&apos;d like. They stay shut at the times you choose and once your daily
+            allowance is used up. A set of push-ups, crunches or a plank opens them again.
+          </Body>
+        </View>
+        <FocusSteps rules={rules} />
+        <FocusPrivacy />
+        {st.availability === 'unsupported' ? (
+          <Body tone="cue">{UNSUPPORTED_TEXT}</Body>
+        ) : (
+          <Button label="Set up screen time" size="lg" onPress={guard(() => router.push('/screen-time/setup'))} />
+        )}
       </Page>
     );
   }
 
   const limit = rules.dailyLimitMin;
+  const blockedCatNames = rules.categories.filter((c) => rules.blockedCats.includes(c.id)).map((c) => c.name);
+  const capProblem = appCapProblem(rules, MAX_APPS, Platform.OS);
   const pendingAt = rules.pending?.effectiveAt ?? null;
   const lost = st.meta.permissionLost || st.availability === 'needs-permission';
   const unsupported = st.meta.setUp && st.availability === 'unsupported';
 
   return (
-    <Page insets={insets}>
-      <Header pane={pane} />
-
+    <Page insets={insets} header={<Header pane={pane} />}>
       {pane === 'main' && unsupported && (
         <View style={styles.alert}>
           <Strong tone="fault">This version of Trueline can&apos;t block apps</Strong>
@@ -183,23 +215,8 @@ export default function ScreenTimeScreen() {
       )}
 
       {pane === 'main' && (
-        <View style={{ gap: space.md }}>
-          <Label>Today</Label>
-          <Display size={type.displayM}>
-            {d.blocked
-              ? d.reason === 'focus' && d.focus
-                ? `Workout focus until ${formatClock(deviceZone, d.focus.until, now)}`
-                : d.reason === 'lock' && d.lock
-                  ? `${d.lock.name} until ${formatClock(deviceZone, d.lock.until, now)}`
-                  : 'Time is up for today'
-              : d.usingEarned
-                ? `Earned time: ${formatMin(d.earnedLeftMin)} left`
-                : d.unlockedUntil
-                  ? `Unlocked until ${formatClock(deviceZone, d.unlockedUntil, now)}`
-                  : limit !== null && d.limitLeftMin !== null
-                    ? `${formatMin(d.limitLeftMin)} left`
-                    : 'Apps are open'}
-          </Display>
+        <View style={{ gap: space.lg }}>
+          <TodayRing st={st} />
           {d.focus && (
             <View style={styles.note}>
               <Body size={type.note}>
@@ -222,18 +239,19 @@ export default function ScreenTimeScreen() {
               )}
             </View>
           )}
-          <DayTimeline rules={rules} now={now} />
-          <View style={styles.stats}>
-            <Stat
-              label="Used"
-              value={limit === null ? formatMin(today.usedMin) : `${formatMin(Math.min(today.usedMin, limit))} / ${formatMin(limit)}`}
-            />
-            <Stat label="Earned today" value={`${formatMin(today.earnedMin)} / ${formatMin(rules.earning.dailyCapMin)}`} />
-            <Stat label="Earned left" value={formatMin(d.earnedLeftMin)} />
-          </View>
+          <EarnedBalance st={st} />
+          <FeatureCard>
+            <Atmosphere palette={onFeaturePalette(color)}>
+              <Body size={type.callout} style={{ fontFamily: font.bodySemi }}>
+                Lock times today
+              </Body>
+              <DayTimeline rules={rules} now={now} />
+            </Atmosphere>
+          </FeatureCard>
           {rules.earning.enabled && (
             <Button label="Earn time" onPress={guard(() => router.push('/earn'))} disabled={today.earnedMin >= rules.earning.dailyCapMin} />
           )}
+          <ThisWeek st={st} change={change} />
           {(d.blocked || d.ownLocks.length > 0 || d.limitBlocks.length > 0) && (d.emergency.available || d.oneMore.available) && (
             <Button
               variant="ghost"
@@ -273,39 +291,48 @@ export default function ScreenTimeScreen() {
       )}
 
       {pane === 'main' && (
-        <Section title="Settings">
-          <LinkRow
-            label="Rules"
-            hint={[
-              countLabel(rules.blocked),
+        <Group title="Settings">
+          <IconCard
+            icon="lock"
+            title="Rules"
+            sub={[
               limit === null ? 'no daily limit' : `${formatMin(limit)} a day`,
               rules.lockTimes.length === 1 ? '1 lock time' : `${rules.lockTimes.length} lock times`,
             ].join(' · ')}
+            pill={countLabel(rules.blocked)}
             onPress={guard(() => open('rules'))}
           />
-          <LinkRow
-            label="Earning"
-            hint={rules.earning.enabled ? `Up to ${formatMin(rules.earning.dailyCapMin)} a day from exercise` : 'Off'}
+          <IconCard
+            icon="bolt"
+            title="Earning"
+            sub={rules.earning.enabled ? `Up to ${formatMin(rules.earning.dailyCapMin)} a day from exercise` : 'Off'}
+            pill={rules.earning.enabled ? 'On' : undefined}
+            pillAccent
+            trailing={rules.earning.enabled ? undefined : <Chevron />}
             onPress={guard(() => open('earning'))}
           />
-          <LinkRow
-            label="Strictness"
-            hint={
+          <IconCard
+            icon="shield"
+            title="Strictness"
+            sub={
               mode === 'strict' && rules.strictUntil
                 ? `Strict until ${formatClock(deviceZone, rules.strictUntil, now)}`
                 : keyLockOn
-                  ? `${STRICTNESS[mode].label} · key lock on`
-                  : STRICTNESS[mode].label
+                  ? 'Key lock on'
+                  : 'How easy it is to undo'
             }
+            pill={STRICTNESS[mode].label}
             onPress={guard(() => open('strictness'))}
           />
-          <LinkRow label="History" hint="Usage and the last two weeks" onPress={guard(() => open('history'))} />
-          <LinkRow
-            label="More"
-            hint={Platform.OS === 'android' ? 'Pause before opening, notifications, turn off' : 'Pause before opening, turn off'}
+          <IconCard icon="history" title="History" sub="Usage and the last two weeks" trailing={<Chevron />} onPress={guard(() => open('history'))} />
+          <IconCard
+            icon="list"
+            title="More"
+            sub={Platform.OS === 'android' ? 'Pause before opening, notifications, turn off' : 'Pause before opening, turn off'}
+            trailing={<Chevron />}
             onPress={guard(() => open('more'))}
           />
-        </Section>
+        </Group>
       )}
 
       {pane === 'rules' && (
@@ -313,7 +340,11 @@ export default function ScreenTimeScreen() {
           <Section title="Apps">
             <LinkRow
               label="Blocked apps"
-              hint="Blocked during lock times and once the daily limit is used up."
+              hint={
+                blockedCatNames.length
+                  ? `Blocked during lock times and once the daily limit is used up. Plus ${blockedCatNames.join(', ')}.`
+                  : 'Blocked during lock times and once the daily limit is used up.'
+              }
               value={countLabel(rules.blocked)}
               onPress={guard(async () => {
                 const picked = await pickApps('Blocked apps', getScreenTime().rules.blocked);
@@ -336,6 +367,39 @@ export default function ScreenTimeScreen() {
                 else change({ allowed: picked });
               })}
             />
+          </Section>
+
+          <Section title="Your categories">
+            <View style={styles.pad}>
+              <Body tone="muted" size={type.caption}>
+                Name a group of apps once, like Social or Chat, then block it, give it a limit or use it in a lock time. Edit it once and
+                every rule that uses it follows.
+              </Body>
+            </View>
+            {rules.categories.map((c) => {
+              const uses = usesOf(rules, c.id);
+              return (
+                <LinkRow
+                  key={c.id}
+                  label={c.name}
+                  hint={`${countLabel(c.apps)}${uses.length ? ` · ${uses.join(', ')}` : ' · not used yet'}`}
+                  onPress={guard(() => router.push({ pathname: '/screen-time/category/[id]', params: { id: c.id } }))}
+                />
+              );
+            })}
+            {rules.categories.length < MAX_CATEGORIES && (
+              <LinkRow
+                label="Add a category"
+                onPress={guard(() => router.push({ pathname: '/screen-time/category/[id]', params: { id: 'new' } }))}
+              />
+            )}
+            {capProblem && (
+              <View style={styles.pad}>
+                <Body tone="cue" size={type.caption}>
+                  {capProblem}
+                </Body>
+              </View>
+            )}
           </Section>
 
           <Section title="Daily limit">
@@ -389,13 +453,11 @@ export default function ScreenTimeScreen() {
                     <LinkText>Skip next</LinkText>
                   </Pressable>
                 )}
-                <Switch
+                <Toggle
                   value={l.enabled}
                   onValueChange={(v) => {
                     change({ lockTimes: editBase().lockTimes.map((x) => (x.id === l.id ? { ...x, enabled: v } : x)) });
                   }}
-                  trackColor={{ false: color.raised, true: color.vial }}
-                  thumbColor={l.enabled ? color.vialInk : color.chalk2}
                   accessibilityLabel={`${l.name} on`}
                 />
               </View>
@@ -501,8 +563,99 @@ export default function ScreenTimeScreen() {
   }
 }
 
+/**
+ * Where the day stands, in the orb, with earned, used, unlocks and the next lock around it.
+ */
+function TodayRing({ st }: { st: ScreenTimeState }) {
+  const { rules, decision: d, today, now } = st;
+  const limit = rules.dailyLimitMin;
+  const clock = (t: number) => formatClock(deviceZone, t, now);
+  // How much of today's time is used: the ring's accent, and how shaky the line in the orb is.
+  const usedShare = limit ? Math.min(1, today.usedMin / Math.max(1, limit + today.earnedMin)) : 0;
+
+  const status: RingStatus = d.blocked
+    ? d.reason === 'focus' && d.focus
+      ? { label: `Workout focus until ${clock(d.focus.until)}`, over: 'Workout focus until', figure: clock(d.focus.until) }
+      : d.reason === 'lock' && d.lock
+        ? { label: `${d.lock.name} until ${clock(d.lock.until)}`, over: `${d.lock.name} until`, figure: clock(d.lock.until) }
+        : { label: 'Time is up for today', icon: 'lock', line: 'Time is up for today' }
+    : d.usingEarned
+      ? { label: `Earned time: ${formatMin(d.earnedLeftMin)} left`, over: 'Earned time', figure: formatShort(d.earnedLeftMin), line: 'left' }
+      : d.unlockedUntil
+        ? { label: `Unlocked until ${clock(d.unlockedUntil)}`, over: 'Unlocked until', figure: clock(d.unlockedUntil) }
+        : limit !== null && d.limitLeftMin !== null
+          ? {
+              label: `${formatMin(d.limitLeftMin + d.earnedLeftMin)} left`,
+              figure: formatShort(d.limitLeftMin + d.earnedLeftMin),
+              line: 'left today',
+            }
+          : { label: 'Apps are open', icon: 'check', line: 'Apps are open' };
+
+  const next = nextLock(deviceZone, rules, now);
+  const pills: (RingPill | null)[] = [
+    { key: 'earned', icon: 'plus', label: 'Earned', value: formatMin(today.earnedMin) },
+    {
+      key: 'used',
+      icon: 'clock',
+      label: limit === null ? 'Used, no daily limit' : `Used of ${formatMin(limit)} free`,
+      value: formatMin(today.usedMin),
+    },
+    { key: 'unlocks', icon: 'history', label: 'Unlocks', value: `${today.unlocks.length} today` },
+    next
+      ? next.running
+        ? { key: 'lock', icon: 'moon', label: 'Lock time', value: `${next.name} until ${clock(next.end)}` }
+        : { key: 'lock', icon: 'moon', label: 'Next lock', value: `${next.name}, ${clock(next.start)}` }
+      : null,
+  ];
+
+  return (
+    <FocusRing
+      status={status}
+      fill={usedShare}
+      bubble={d.blocked && (d.reason === 'focus' || d.reason === 'lock')}
+      noise={d.blocked ? 0 : usedShare}
+      pills={pills}
+    />
+  );
+}
+
+/** Today's earned time: how much of it is spent, and what's left. */
+function EarnedBalance({ st }: { st: ScreenTimeState }) {
+  const c = usePalette();
+  const { width } = useWindowDimensions();
+  const { decision: d, today } = st;
+  const spent = Math.max(0, today.earnedMin - d.earnedLeftMin);
+  const balance = `${formatMin(today.earnedMin)} earned today, ${formatMin(d.earnedLeftMin)} left`;
+  return (
+    <Card style={styles.balance}>
+      <ArcGauge
+        value={today.earnedMin > 0 ? spent / today.earnedMin : 0}
+        width={Math.min(260, Math.min(width, 560) - 48 - 40)}
+        stroke={14}
+        label={`Earned balance: ${balance}`}
+      >
+        <Text style={[styles.balanceFigure, { color: c.chalk }]} maxFontSizeMultiplier={1.1} numberOfLines={1}>
+          {formatShort(d.earnedLeftMin)}
+        </Text>
+        <Text style={[styles.balanceUnit, { color: c.muted }]} maxFontSizeMultiplier={1.3}>
+          left
+        </Text>
+      </ArcGauge>
+      <Text style={[styles.balanceTitle, { color: c.chalk }]} maxFontSizeMultiplier={1.4}>
+        Earned balance
+      </Text>
+      <Text style={[styles.balanceLine, { color: c.muted }]} maxFontSizeMultiplier={1.6}>
+        {balance}
+      </Text>
+    </Card>
+  );
+}
+
 function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Partial<RulesCore>) => void }) {
   const e = st.rules.earning;
+  const learned = st.meta.adapt?.day === st.today.day ? st.meta.adapt : null;
+  // Today's price for the first hour, right now (learned offset, late-night step included).
+  const firstNow = priceAt(st.rules, learned, 0, st.now);
   return (
     // The page is titled "Earning": no second heading saying the same.
     <Section>
@@ -510,35 +663,46 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
         <View style={{ flex: 1, gap: 2 }}>
           <Strong>Earn time with exercise</Strong>
           <Body tone="muted" size={type.caption}>
-            Finished sets add minutes for today. Earned time ends at midnight.
+            Once your daily limit is used, exercise opens an hour at a time. Earned time ends at midnight.
           </Body>
         </View>
-        <Switch
+        <Toggle
           value={e.enabled}
           onValueChange={(v) => {
             change({ earning: { ...editBase().earning, enabled: v } });
           }}
-          trackColor={{ false: color.raised, true: color.vial }}
-          thumbColor={e.enabled ? color.vialInk : color.chalk2}
           accessibilityLabel="Earn time with exercise"
         />
       </View>
       {e.enabled && (
         <View style={styles.pad}>
-          {EXERCISE_IDS.map((x) => {
-            const r = e.rates[x];
-            return (
-              <View key={x} style={styles.rateRow}>
-                <Body size={type.note}>{EXERCISES[x].label}</Body>
-                <Mono size={type.small} tone="muted">
-                  {r.per10s !== undefined ? rateText(r) : `${rateText(r)} · ${r.perFlaggedRep} flagged`}
-                </Mono>
-              </View>
-            );
-          })}
+          <Strong size={type.note}>{firstNow === e.firstStepPe ? 'The first hour takes' : 'Today the first hour takes'}</Strong>
+          {EXERCISE_IDS.map((x) => (
+            <View key={x} style={styles.rateRow}>
+              <Body size={type.note}>{EXERCISES[x].label}</Body>
+              <Mono size={type.small} tone="muted">
+                {workText(e.rates[x], firstNow, EXERCISES[x].unit)}
+              </Mono>
+            </View>
+          ))}
           <Body size={type.caption} tone="muted">
-            {`A set earns ${formatMin(e.milestoneMin)} more at 10 and again at 20 push-up equivalents (10 push-ups 15 min, 20 push-ups 30 min), up to ${e.setCapPe} a set. First set of the day +${formatMin(e.firstSetMin)}, coming back after a break +${formatMin(e.comebackMin)}. After ${formatMin(e.fullRateMin)} earned in a day, sets earn half until the daily most.`}
+            {`Each hour after takes twice the work of the one before (${Array.from({ length: maxSteps(st.rules) }, (_, i) => workText(st.rules.earning.rates.pushup, stepPrice(st.rules, i), 'push-ups').replace(' push-ups', '')).join(', ')} push-ups), and work carries over from set to set. Flagged reps count half.`}
           </Body>
+          <Rule style={{ marginVertical: space.sm }} />
+          <View style={styles.adaptRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Strong size={type.note}>Adapt to my patterns</Strong>
+              <Body tone="muted" size={type.caption}>
+                Looks at your last two weeks on this phone. Heavy days or late nights make the first extra hour cost more (up to two steps);
+                calm days bring it back down, and a week inside your free time makes it cheaper. Your free time never changes.
+              </Body>
+            </View>
+            <Toggle
+              value={e.adaptive}
+              onValueChange={(v) => change({ earning: { ...editBase().earning, adaptive: v } })}
+              accessibilityLabel="Adapt to my patterns"
+            />
+          </View>
           <Rule style={{ marginVertical: space.sm }} />
           <Strong size={type.note}>Most you can earn a day</Strong>
           <View style={styles.chips}>
@@ -547,9 +711,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
                 key={c}
                 label={formatMin(c)}
                 selected={e.dailyCapMin === c}
-                onPress={() =>
-                  change({ earning: { ...editBase().earning, dailyCapMin: c, fullRateMin: Math.min(editBase().earning.fullRateMin, c) } })
-                }
+                onPress={() => change({ earning: { ...editBase().earning, dailyCapMin: c } })}
               />
             ))}
           </View>
@@ -658,6 +820,18 @@ function StrictnessSection({
   );
 }
 
+/** "Today", "Yesterday", else "Mon 30 Nov": a day key ("2026-11-30") the way the rest of the app writes dates. */
+function historyDay(key: string): string {
+  const [y, m, d] = key.split('-').map(Number);
+  const day = new Date(y, m - 1, d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const ago = Math.round((today.getTime() - day.getTime()) / 86_400_000);
+  if (ago === 0) return 'Today';
+  if (ago === 1) return 'Yesterday';
+  return day.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 function HistorySection({ st }: { st: ScreenTimeState }) {
   const days = summarizeDays(st.rules, st.days);
   return (
@@ -667,7 +841,7 @@ function HistorySection({ st }: { st: ScreenTimeState }) {
           {i > 0 && <Rule />}
           <View style={styles.histRow}>
             <Mono size={type.small} style={{ width: 92 }}>
-              {d.day}
+              {historyDay(d.day)}
             </Mono>
             {/* A busy day has up to five items: let them wrap onto a second line instead of squeezing each other. */}
             <View style={styles.histItems}>
@@ -700,27 +874,88 @@ function HistorySection({ st }: { st: ScreenTimeState }) {
   );
 }
 
+/**
+ * What the last two weeks changed, in a sentence each, and changes worth making (only ever on a
+ * tap). Hidden when there's nothing to say.
+ */
+function ThisWeek({ st, change }: { st: ScreenTimeState; change: (p: Partial<RulesCore>) => void }) {
+  const learned = st.meta.adapt?.day === st.today.day ? st.meta.adapt : null;
+  if (!learned || (!learned.reasons.length && !learned.suggestions.length)) return null;
+  const act = (s: Suggestion) => {
+    if (s.kind === 'unlocks') return open('rules');
+    if (s.kind === 'lower-limit' && s.minutes) return change({ dailyLimitMin: s.minutes });
+    if (s.kind === 'morning-lock') {
+      const preset = LOCK_PRESETS.find((l) => l.name === 'Morning');
+      if (preset) change({ lockTimes: [...editBase().lockTimes, { ...preset, id: `lock-morning-${editBase().lockTimes.length + 1}` }] });
+    }
+  };
+  return (
+    <Glass style={styles.week}>
+      <Strong>This week</Strong>
+      {learned.reasons.map((r) => (
+        <Body key={r} tone="muted" size={type.note}>
+          {r}
+        </Body>
+      ))}
+      {learned.suggestions.map((s) => (
+        <View key={s.kind} style={{ gap: space.sm }}>
+          <Rule />
+          <Body size={type.note}>{s.text}</Body>
+          <View style={styles.chips}>
+            <Chip
+              label={
+                s.kind === 'unlocks' ? 'See lock times' : s.kind === 'lower-limit' ? `Set ${formatMin(s.minutes ?? 0)}` : 'Add Morning lock'
+              }
+              selected
+              onPress={() => act(s)}
+            />
+            <Chip label="Not now" selected={false} onPress={() => hideSuggestion(s.kind)} />
+          </View>
+        </View>
+      ))}
+    </Glass>
+  );
+}
+
 function Header({ pane = 'main' }: { pane?: Pane }) {
-  // Opened from a link there may be nothing to go back to.
-  const leave = () => (router.canGoBack() ? router.back() : router.replace(pane === 'main' ? '/' : '/screen-time'));
+  // The main pane is the Focus tab itself: nothing to leave. A part goes back to it. Only a step
+  // back inside the Focus tab will do: opened from Today (its app-limit lines) or a link, the step
+  // before is another tab, so the part swaps itself for the main pane instead.
+  const below = useNavigationState((s) => s.index > 0);
+  const leave = () => (below ? router.back() : router.replace('/screen-time'));
   return (
     <View style={styles.header}>
-      <Display size={type.stat}>{TITLES[pane]}</Display>
-      <Pressable accessibilityRole="button" onPress={leave} hitSlop={12}>
-        <Label tone="chalk">{pane === 'main' ? 'Done' : '‹ Screen time'}</Label>
-      </Pressable>
+      <Display size={type.stat} accessibilityRole="header">
+        {pane === 'main' ? 'Focus' : TITLES[pane]}
+      </Display>
+      {pane !== 'main' ? <BackPill label="‹ Focus" onPress={leave} /> : <MenuButton onPress={() => router.push('/settings')} />}
     </View>
   );
 }
 
-function Page({ insets, children }: { insets: { top: number; bottom: number }; children: React.ReactNode }) {
+/** The Focus page: its title row pinned at the top while the rest scrolls under it. */
+function Page({ children, header }: { insets: { top: number; bottom: number }; children: React.ReactNode; header: React.ReactNode }) {
+  const [room, setRoom] = useHeaderSpace();
+  const [raised, onRaise] = useRaised();
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
-    >
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: color.ground }}>
+      <TabScrollMarker>
+        <ScrollView
+          style={{ flex: 1 }}
+          scrollEventThrottle={32}
+          onScroll={onRaise}
+          contentInsetAdjustmentBehavior="never"
+          scrollIndicatorInsets={{ top: room }}
+          contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
+        >
+          <Glow />
+          <Stagger>{children}</Stagger>
+        </ScrollView>
+      </TabScrollMarker>
+      <FixedHeader onHeight={setRoom} raised={raised}>
+        {header}
+      </FixedHeader>
+    </View>
   );
 }
 
@@ -734,14 +969,18 @@ const styles = StyleSheet.create({
     rowGap: space.xs,
     alignItems: 'center',
   },
-  stats: { flexDirection: 'row', gap: space.md },
-  pad: { padding: space.lg, gap: space.md },
+  balance: { alignItems: 'center', gap: space.xs },
+  balanceFigure: { fontFamily: font.displayBlack, fontSize: type.headline, letterSpacing: -0.5 },
+  balanceUnit: { fontFamily: font.body, fontSize: type.caption },
+  balanceTitle: { fontFamily: font.bodySemi, fontSize: type.title, marginTop: space.sm },
+  balanceLine: { fontFamily: font.body, fontSize: type.caption, textAlign: 'center' },
+  pad: { paddingVertical: space.lg, gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   lockRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
+    gap: space.lg,
+    paddingVertical: space.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.line,
   },
@@ -753,15 +992,26 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     gap: space.md,
   },
-  histRow: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: space.lg, paddingVertical: space.sm },
+  histRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space.sm },
   histItems: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: space.xs },
   alert: {
     gap: space.xs,
     padding: space.lg,
-    borderRadius: radius.lg,
+    borderRadius: 22,
     backgroundColor: color.faultSoft,
     borderWidth: 1,
     borderColor: color.fault,
   },
-  note: { gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: color.raised },
+  week: { gap: space.sm },
+  adaptRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  note: { gap: space.sm, padding: space.lg, borderRadius: 22, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
 });
+
+/** Screen time lives in the Still atmosphere: a night ground and quiet type, whatever the phone's theme. */
+export default function ScreenTimeScreen() {
+  return (
+    <Atmosphere palette={color}>
+      <ScreenTimeScreenBody />
+    </Atmosphere>
+  );
+}

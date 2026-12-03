@@ -1,8 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Step } from '@/ui/NumberField';
+import { GlowScroll } from '@/features/today/Surfaces';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { fadeIn, riseIn } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTopPad } from '@/ui/StepChrome';
 import { HINT_FAULTS, type MissReason, type RepFault, type RepRecord } from '@/engine/repCounter';
 import type { Exercise } from '@/engine/types';
 import type { SessionSummary } from '@/engine/session';
@@ -15,34 +20,69 @@ import { useSettings } from '@/storage/settings';
 import { Body, Button, Display, Label, LinkText, Mono, Rule, Stat, Strong } from '@/ui/primitives';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Tally } from '@/ui/Tally';
-import { color, radius, space, type, font } from '@/ui/theme';
+import { TrueLine } from '@/ui/TrueLine';
+import { color, space, type, font } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { EXERCISES, isTimed } from '@/engine/exercises';
+import { formatMin } from '@/screentime/summary';
 
-/** "+18 min screen time" after a set that earned some (plan §4), and how the workout focus went. */
+/**
+ * What the set turned into: "+30 min" large in the accent with a dot per minute, the bonuses and
+ * caps in a line under it, and how the workout focus went. Reps become time here; it sits right
+ * under the count so the two read as cause and effect.
+ */
 function EarnedNote({
   earned,
   focus,
 }: {
-  earned: { minutes: number; capped: boolean; bonus?: number; halfRate?: boolean } | null;
+  earned: { minutes: number; capped: boolean; next?: string | null } | null;
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 }) {
+  const got = earned !== null && earned.minutes > 0;
+  // Pluck once the screen is up, and give one success tap as the minutes land.
+  const [pluck, setPluck] = useState(0);
+  useEffect(() => {
+    if (!got) return;
+    const t = setTimeout(() => {
+      setPluck(1);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [got]);
   if (!earned && !focus) return null;
-  const parts: string[] = [];
+  const notes: string[] = [];
   if (earned)
-    parts.push(
-      earned.minutes > 0
-        ? `+${earned.minutes} min screen time${earned.bonus ? `, including ${earned.bonus} min of bonuses` : ''}${earned.capped ? ' · today’s earning limit reached' : earned.halfRate ? ' · half rate after your first hour today' : ''}`
-        : 'Today’s earning limit is reached: this set earned no screen time.',
+    notes.push(
+      got
+        ? `Added to today's screen time.${earned.capped ? ' That reaches today’s earning limit.' : earned.next ? ` The next hour takes ${earned.next}.` : ''}`
+        : earned.capped || !earned.next
+          ? 'Today’s earning limit is reached: this set earned no screen time.'
+          : `Next hour: ${earned.next} to go. This set’s work carries over until midnight.`,
     );
   if (focus?.continuesUntil)
-    parts.push(`Focus continues until ${new Date(focus.continuesUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-  else if (focus && focus.heldMin > 0) parts.push(`Focus held ${focus.heldMin} min`);
-  if (!parts.length) return null;
-  const text = parts.join(' · ');
+    notes.push(`Focus continues until ${new Date(focus.continuesUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
+  else if (focus && focus.heldMin > 0) notes.push(`Focus held ${focus.heldMin} min.`);
+  if (!got && !notes.length) return null;
+  const text = `${got ? `Plus ${earned!.minutes} minutes. ` : ''}${notes.join(' ')}`;
   return (
-    <View style={styles.earned} accessible accessibilityLabel={text}>
-      <Mono tone={earned && earned.minutes === 0 && !focus ? 'muted' : 'good'}>{text}</Mono>
+    <View style={{ gap: space.sm }} accessible accessibilityLabel={text}>
+      {got && (
+        <>
+          {/* The moment reps become time: the line is plucked straight, the minutes arrive, one dot each. */}
+          <TrueLine pluck={pluck} thickness={3} />
+          <Animated.Text entering={riseIn(250)} style={styles.earnedBig} maxFontSizeMultiplier={1.2}>
+            {`+${formatMin(earned!.minutes)}`}
+          </Animated.Text>
+          <View style={styles.minutes}>
+            {Array.from({ length: Math.min(earned!.minutes, 60) }, (_, i) => (
+              <Animated.View key={i} entering={fadeIn(450 + i * 22)} style={styles.minuteDot} />
+            ))}
+          </View>
+        </>
+      )}
+      <Body tone="muted" size={type.note}>
+        {notes.join(' ')}
+      </Body>
     </View>
   );
 }
@@ -60,6 +100,7 @@ export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
 
 export default function SummaryScreen() {
   const insets = useSafeAreaInsets();
+  const topPad = useTopPad();
   const guard = useTapGuard();
   const { id, fresh: freshParam } = useLocalSearchParams<{ id: string; fresh?: string }>();
   const [settings, updateSettings] = useSettings();
@@ -102,7 +143,7 @@ export default function SummaryScreen() {
 
   if (!data) {
     return (
-      <View style={[styles.empty, { paddingTop: insets.top + space.xl }]}>
+      <View style={[styles.empty, { paddingTop: topPad + space.md }]}>
         <Display size={type.headline}>Set not found</Display>
         <Body tone="muted">This set is no longer in your history.</Body>
         <Button label="Back home" onPress={() => router.dismissTo('/')} />
@@ -139,15 +180,15 @@ export default function SummaryScreen() {
 
   if (isTimed(s.exercise ?? 'pushup')) {
     return (
-      <ScrollView
-        style={{ flex: 1, backgroundColor: color.ground }}
-        contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
+      <GlowScroll
+        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+        header={
+          <View style={styles.headRow}>
+            <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
+            <Label style={{ flexShrink: 1 }}>{header}</Label>
+          </View>
+        }
       >
-        <View style={styles.headRow}>
-          <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
-          <Label style={{ flexShrink: 1 }}>{header}</Label>
-        </View>
-        <EarnedNote earned={earned} focus={focus} />
         <PlankResult
           hold={s.hold}
           sides={s.exercise === 'sidePlank' ? (s.holdSides ?? {}) : null}
@@ -162,27 +203,27 @@ export default function SummaryScreen() {
             saved && savedId && !demo ? <PersonalBest exercise={s.exercise ?? 'plank'} id={savedId} value={s.hold?.goodMs ?? 0} /> : null
           }
         />
+        <EarnedNote earned={earned} focus={focus} />
         <View style={{ gap: space.md }}>
           {fresh && <RestTimer />}
           <Button label={`Another ${EXERCISES[s.exercise ?? 'plank'].label.toLowerCase()}`} size="lg" onPress={guard(another)} />
           <Button label="Done" variant="ghost" onPress={() => router.dismissTo('/')} />
           {saved && savedId && !demo && <DeleteSet id={savedId} />}
         </View>
-      </ScrollView>
+      </GlowScroll>
     );
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.ground }}
-      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.huge }]}
+    <GlowScroll
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      header={
+        <View style={styles.headRow}>
+          <ExerciseGlyph exercise={ex} size={36} />
+          <Label style={{ flexShrink: 1 }}>{header}</Label>
+        </View>
+      }
     >
-      <View style={styles.headRow}>
-        <ExerciseGlyph exercise={ex} size={36} />
-        <Label style={{ flexShrink: 1 }}>{header}</Label>
-      </View>
-      <EarnedNote earned={earned} focus={focus} />
-
       {s.totalReps === 0 ? (
         <View style={{ gap: space.md }}>
           <Display size={type.headline}>{`No ${EXERCISES[ex].unit} counted`}</Display>
@@ -191,7 +232,7 @@ export default function SummaryScreen() {
       ) : (
         <View style={{ gap: space.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
-            <Display size={type.hero * 1.8} style={{ fontFamily: font.displayBlack }}>
+            <Display size={type.hero * 1.8} fit style={{ fontFamily: font.displayBlack }}>
               {s.totalReps}
             </Display>
             <Body tone="muted" style={{ marginBottom: 18 }}>
@@ -207,6 +248,7 @@ export default function SummaryScreen() {
           <SetCalories exercise={ex} activeMs={s.activeMs} holdMs={0} reps={s.totalReps} />
         </View>
       )}
+      <EarnedNote earned={earned} focus={focus} />
       {saved && savedId && !demo && s.totalReps > 0 && <PersonalBest exercise={ex} id={savedId} value={s.totalReps} />}
       {saved && savedId && !demo && (
         <FixCount
@@ -315,7 +357,7 @@ export default function SummaryScreen() {
         <Button label="Done" variant="ghost" onPress={() => router.dismissTo('/')} />
         {saved && savedId && !demo && <DeleteSet id={savedId} />}
       </View>
-    </ScrollView>
+    </GlowScroll>
   );
 }
 
@@ -386,10 +428,11 @@ function PlankResult({
         : 'No breaks. Next time, pick a longer target.'
       : 'Rest a little longer between holds, then keep one straight line from shoulders to heels.';
   return (
-    <>
+    // Its own column: the screen staggers its children, and a fragment would arrive as one piece with no gaps.
+    <View style={{ gap: space.xxl }}>
       <View style={{ gap: space.sm }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
-          <Display size={type.hero * 1.5} style={{ fontFamily: font.displayBlack }}>
+          <Display size={type.hero * 1.5} fit style={{ fontFamily: font.displayBlack }}>
             {formatDuration(hold.goodMs)}
           </Display>
           <Body tone="muted" style={{ marginBottom: 16 }}>
@@ -470,7 +513,7 @@ function PlankResult({
           </View>
         )}
       </Details>
-    </>
+    </View>
   );
 }
 
@@ -537,7 +580,7 @@ function PersonalBest({ exercise, id, value }: { exercise: Exercise; id: string;
       : `Up from ${timed ? formatDuration(prev) : prev}. That's a new best.`;
   return (
     <View style={styles.best} accessible accessibilityLabel={`${prev === null ? 'First set' : 'New personal best'}. ${text}`}>
-      <Label tone="good">{prev === null ? 'First set' : 'New personal best'}</Label>
+      <Label tone="vial">{prev === null ? 'First set' : 'New personal best'}</Label>
       <Body size={type.detail}>{text}</Body>
     </View>
   );
@@ -561,11 +604,11 @@ function FixCount({ total, onFix }: { total: number; onFix: (n: number) => void 
     <View style={styles.fix}>
       <Label>Reps you did</Label>
       <View style={styles.fixRow}>
-        <Button label="−" variant="quiet" size="sm" onPress={() => setN((v) => Math.max(0, v - 1))} accessibilityLabel="One fewer rep" />
+        <Step label="−" a11y="One fewer rep" disabled={n <= 0} onPress={() => setN((v) => Math.max(0, v - 1))} />
         <Display size={type.pageHero} accessibilityLiveRegion="polite">
           {n}
         </Display>
-        <Button label="+" variant="quiet" size="sm" onPress={() => setN((v) => Math.min(500, v + 1))} accessibilityLabel="One more rep" />
+        <Step label="+" a11y="One more rep" disabled={n >= 500} onPress={() => setN((v) => Math.min(500, v + 1))} />
       </View>
       <Body tone="muted" size={type.caption}>
         {n === 0
@@ -685,43 +728,30 @@ function TempoChart({ reps }: { reps: RepRecord[] }) {
 }
 
 const styles = StyleSheet.create({
-  best: {
-    gap: space.xs,
-    padding: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: color.goodSoft,
-    borderWidth: 1,
-    borderColor: color.good,
-  },
+  best: { gap: space.xs },
   fix: {
     gap: space.sm,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.lineSoft,
+    paddingVertical: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: color.line,
   },
   fixRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  earned: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.md,
-    backgroundColor: color.goodSoft,
-  },
+  earnedBig: { fontFamily: font.wide, fontSize: 56, lineHeight: 62, color: color.vialText },
+  minutes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: 360 },
+  minuteDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.vial },
   page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   empty: { flex: 1, backgroundColor: color.ground, padding: space.xl, gap: space.lg },
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg },
   stat: { flex: 0, width: '50%' },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: color.lineSoft, overflow: 'hidden' },
+  list: { borderRadius: 26, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass, overflow: 'hidden' },
   item: { flexDirection: 'row', gap: space.lg, padding: space.lg, alignItems: 'flex-start' },
+  // A note, not a card: a rule above and the words.
   tip: {
     gap: space.sm,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderLeftWidth: 4,
-    borderLeftColor: color.vial,
+    paddingTop: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.line,
   },
   chart: { flexDirection: 'row', alignItems: 'flex-end', height: 96, gap: 3 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },

@@ -8,7 +8,7 @@ import { PLACEMENT, REALITY_COPY, SOFT_HINT_COPY, framingCopy, noRoomTip, phoneC
 import { SetupDiagram } from '@/ui/Diagrams';
 import { LevelVial } from '@/ui/LevelVial';
 import { Body, Button, Display, Label, Mono } from '@/ui/primitives';
-import { color, radius, space, type } from '@/ui/theme';
+import { move as color, radius, space, type } from '@/ui/theme';
 import { isTimed } from '@/engine/exercises';
 
 /** Step 1: get the phone standing level on the floor. */
@@ -256,7 +256,9 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.xl,
     borderRadius: radius.lg,
-    backgroundColor: color.scrimStrong,
+    // Nearly solid: the frame guide and the camera picture behind would otherwise run through the text.
+    backgroundColor: color.ground,
+    opacity: 0.94,
     borderWidth: 1,
     borderColor: color.lineSoft,
     maxWidth: 520,

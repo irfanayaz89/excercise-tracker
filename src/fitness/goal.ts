@@ -53,7 +53,8 @@ export function goalProgress(p: Profile, rows: SessionRow[], now = Date.now()): 
       fraction: Math.min(1, best / g.reps),
       met: best >= g.reps,
       value: String(best),
-      unit: g.exercise === 'pullup' ? 'pull-ups in one set' : 'push-ups in one set',
+      // The title above already says what the goal is: this line says what the number is.
+      unit: best === 1 ? 'clean rep in your best set' : 'clean reps in your best set',
       of: `of ${g.reps}`,
     };
   }

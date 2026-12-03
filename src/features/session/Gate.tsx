@@ -1,6 +1,6 @@
 import { Linking, StyleSheet, View } from 'react-native';
 import { Body, Button, Display, Label } from '@/ui/primitives';
-import { color, space, type } from '@/ui/theme';
+import { move as color, space, type } from '@/ui/theme';
 
 /** Full-screen explainer for anything that blocks the camera from starting. */
 export function Gate({
