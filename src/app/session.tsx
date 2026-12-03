@@ -1,6 +1,6 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
+import { creditFlipBonus, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
 import { workText } from '@/screentime/summary';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -59,8 +59,9 @@ function SessionBody() {
   const scenario = demoScenario(params.demo);
   const demo = scenario !== null;
   const [settings] = useState<Settings>(() => {
-    // Pull-ups: the phone stands upright (portrait) to fit the bar and the body, whatever the usual pick.
-    const upright = (s: Settings): Settings => (s.exercise === 'pullup' ? { ...s, orientation: 'portrait' } : s);
+    // Pull-ups and backflips: the phone stands upright (portrait) to fit the bar, or the jump, and the body.
+    const upright = (s: Settings): Settings =>
+      s.exercise === 'pullup' || EXERCISES[s.exercise].portraitOnly ? { ...s, orientation: 'portrait' } : s;
     if (!demo) return upright(liveSettings);
     const s: Settings = {
       ...liveSettings,
@@ -72,14 +73,18 @@ function SessionBody() {
     return upright(params.view === 'front' || params.view === 'side' ? { ...s, views: { ...s.views, [s.exercise]: params.view } } : s);
   });
   const permission = useCameraPermission();
-  const preferred = useCameraDevice(settings.camera);
-  const other = useCameraDevice(settings.camera === 'front' ? 'back' : 'front');
+  // Backflips always film with the back camera (see EXERCISES.backCamera).
+  const position = EXERCISES[settings.exercise].backCamera ? 'back' : settings.camera;
+  const preferred = useCameraDevice(position);
+  const other = useCameraDevice(position === 'front' ? 'back' : 'front');
   // Real-person check: on iPhone, prefer the same-side camera that can also see
   // depth (the front TrueDepth camera, or the back dual camera).
   const devices = useCameraDevices();
+  // A backflip screen test watches a TV on purpose: no real-person check, so no depth camera.
+  const screenTest = settings.exercise === 'backflip' && settings.backflip.screenTest;
   const depthDevice =
-    settings.realPersonCheck && Platform.OS === 'ios'
-      ? devices.find((d) => d.position === settings.camera && d.mediaTypes.includes('depth'))
+    settings.realPersonCheck && !screenTest && Platform.OS === 'ios'
+      ? devices.find((d) => d.position === position && d.mediaTypes.includes('depth'))
       : undefined;
   const device = depthDevice ?? preferred ?? other;
   useKeepAwake();
@@ -217,14 +222,33 @@ function LiveSession({
       // A demo set is synthetic: show its summary but keep it out of your history.
       const id = demo ? null : saveSession(summary, wallStart);
       // Only a saved, real set earns screen time (and only once: the id is its key).
-      let earned: { minutes: number; capped: boolean; next?: string | null } | null = null;
+      let earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null = null;
+      // A backflip screen test (a video on a TV) is kept in history but never earns.
+      const screenTest = summary.exercise === 'backflip' && settings.backflip.screenTest;
       try {
-        const res = id ? creditSet(summary, id, demo) : null;
+        const res = id ? creditSet(summary, id, demo || screenTest) : null;
         if (res && (res.reason === 'earned' || res.reason === 'progress' || res.reason === 'cap-reached')) {
           const ex = summary.exercise ?? 'pushup';
           const rate = getScreenTime().rules.earning.rates[ex];
           const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
           earned = { minutes: res.minutes, capped: res.capped, next };
+        }
+        // The day's first landed backflip: a bonus hour and a bonus point.
+        const bonus = id ? creditFlipBonus(summary, id, demo || screenTest) : null;
+        if (bonus && (bonus.minutes > 0 || bonus.point)) {
+          const note = `Backflip bonus: ${[bonus.minutes > 0 ? `+${bonus.minutes} min` : null, bonus.point ? '+1 point' : null].filter(Boolean).join(' and ')}, once a day.`;
+          earned = earned
+            ? { ...earned, minutes: earned.minutes + bonus.minutes, note }
+            : { minutes: bonus.minutes, capped: false, next: null, note, noteOnly: true };
+        }
+        if (screenTest && summary.totalReps > 0) {
+          earned = {
+            minutes: 0,
+            capped: false,
+            next: null,
+            note: 'Screen test: flips from a video are counted but never earn screen time.',
+            noteOnly: true,
+          };
         }
       } catch {
         // Screen time must never get in the way of saving a set.
@@ -251,11 +275,16 @@ function LiveSession({
       allowLeaveRef.current?.();
       router.replace({ pathname: '/summary/[id]', params: { id: id ?? 'last', fresh: '1' } });
     },
-    [demo],
+    [demo, settings.backflip.screenTest],
   );
 
   const ctrl = useSessionController(settings, onEnded);
-  const pose = usePoseStream({ modelPreference: settings.model, onPose: ctrl.onPose, depth: withDepth, onDepth: ctrl.onDepth });
+  const pose = usePoseStream({
+    modelPreference: EXERCISES[settings.exercise].fullModel ? 'full' : settings.model,
+    onPose: ctrl.onPose,
+    depth: withDepth,
+    onDepth: ctrl.onDepth,
+  });
   const motion = usePhoneAttitude(!demo, settings.orientation, ctrl.onAttitude);
   useDemoFeed(
     demo,
@@ -298,7 +327,9 @@ function LiveSession({
     };
   }, [demo]);
 
-  const constraints = useMemo(() => [{ fps: 30 }], []);
+  // Fast movements (backflips) ask for more frames; the depth camera's formats stay at 30.
+  const fps = !withDepth && EXERCISES[settings.exercise].cameraFps ? EXERCISES[settings.exercise].cameraFps! : 30;
+  const constraints = useMemo(() => [{ fps }], [fps]);
   const onCameraError = useCallback(
     (e: Error) => {
       ctrl.interrupt();
@@ -448,15 +479,17 @@ function StageDecor({
             height={width * 0.78 * 0.56}
             facing={snap.side === 'right' ? 'right' : 'left'}
             variant={
-              snap.view === 'front'
-                ? 'front'
-                : snap.exercise === 'crunch'
-                  ? 'crunch'
-                  : snap.exercise === 'sidePlank'
-                    ? 'side'
-                    : isTimed(snap.exercise)
-                      ? 'forearm'
-                      : 'high'
+              snap.exercise === 'backflip'
+                ? 'stand'
+                : snap.view === 'front'
+                  ? 'front'
+                  : snap.exercise === 'crunch'
+                    ? 'crunch'
+                    : snap.exercise === 'sidePlank'
+                      ? 'side'
+                      : isTimed(snap.exercise)
+                        ? 'forearm'
+                        : 'high'
             }
           />
         </View>

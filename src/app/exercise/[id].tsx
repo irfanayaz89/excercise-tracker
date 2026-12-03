@@ -103,6 +103,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
       if (
         demo ||
         exercise === 'pullup' ||
+        EXERCISES[exercise].portraitOnly ||
         settings.orientation !== 'landscape' ||
         !settings.rotationReminder ||
         rotationRecentlyConfirmed()
@@ -261,7 +262,8 @@ function SetOptions({ exercise, view }: { exercise: Exercise; view: ReturnType<t
   const st = useScreenTime();
   const info = EXERCISES[exercise];
   const level = difficultyCopy(settings.difficulty, exercise);
-  const pull = exercise === 'pullup';
+  // Pull-ups and backflips always run in portrait: no orientation to show.
+  const pull = exercise === 'pullup' || !!EXERCISES[exercise].portraitOnly;
   const focusOn = st.meta.setUp && st.availability !== 'unsupported';
   const focus = st.meta.focusChoice;
   const c = usePalette();

@@ -17,8 +17,25 @@ const FAULTS: RepFault[] = [
   'knees-bent',
   'swinging',
   'dropping',
+  'deep-landing',
+  'step-out',
 ];
-const MISSES: MissReason[] = ['not-deep-enough', 'no-lockout', 'too-slow', 'not-high-enough', 'not-back-down', 'kipped'];
+const MISSES: MissReason[] = [
+  'not-deep-enough',
+  'no-lockout',
+  'too-slow',
+  'not-high-enough',
+  'not-back-down',
+  'kipped',
+  'under-rotated',
+  'hands-down',
+  'knees-down',
+  'fell',
+  'front-flip',
+  'handspring',
+  'side-flip',
+  'too-high',
+];
 const HOLD_FAULTS: HoldFault[] = [
   'hips-sagging',
   'hips-piking',
@@ -88,6 +105,10 @@ export function normalizeSummary(
             score: num(r.score, 100),
             clean: typeof r.clean === 'boolean' ? r.clean : faults.every((f) => HINT_FAULTS.includes(f)),
             peakLiftDeg: numOrNull(r.peakLiftDeg),
+            topClearance: numOrNull(r.topClearance),
+            rotationDeg: numOrNull(r.rotationDeg),
+            flightMs: numOrNull(r.flightMs),
+            jumpHeight: numOrNull(r.jumpHeight),
           };
         })
     : [];

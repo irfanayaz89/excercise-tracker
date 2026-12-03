@@ -177,6 +177,9 @@ export function DepthColumn({ snap }: { snap: SessionSnapshot }) {
     <View style={styles.depthCol}>
       {snap.exercise === 'crunch' ? (
         <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} label="Lift" rising />
+      ) : snap.exercise === 'backflip' ? (
+        // How far round the body has turned in this attempt.
+        <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} label="Turn" rising />
       ) : (
         <>
           <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} />

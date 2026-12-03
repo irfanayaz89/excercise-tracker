@@ -34,6 +34,7 @@ export const MOTION_MS: Record<Exercise, number> = {
   crunch: 3000,
   plank: 4000,
   sidePlank: 12000,
+  backflip: 2800,
 };
 
 function ease(x: number): number {
@@ -225,6 +226,96 @@ function sidePlank(p: number): Figure {
   };
 }
 
+/** A direction `deg` from straight down, turned towards the way the figure faces (+x). */
+function rel(deg: number, len: number): P {
+  'worklet';
+  const a = (deg * Math.PI) / 180;
+  return { x: len * Math.sin(a), y: len * Math.cos(a) };
+}
+
+/**
+ * Backflip, side-on, facing right: stand, swing the arms back and dip, drive up, tuck and turn
+ * backwards through a whole circle, land soft and stand. The camera view leaves room above the head.
+ */
+function backflip(p: number): Figure {
+  'worklet';
+  const X = 118;
+  const THIGH = 16;
+  const SHIN = 14;
+  const add = (a: P, b: P): P => ({ x: a.x + b.x, y: a.y + b.y });
+  // Arm: upper arm and forearm nearly straight, `deg` from hanging down.
+  const arm = (shoulder: P, deg: number, turn: number) => {
+    const elbow = add(shoulder, rel(deg + turn, 12));
+    return { elbow, wrist: add(elbow, rel(deg + turn + 12, 11)) };
+  };
+  // On the floor: feet fixed, the dip bends hips and knees (c 0..1), the trunk leans forward.
+  const ground = (c: number, armDeg: number, lean: number): Figure => {
+    const ankle = { x: X, y: FLOOR_Y };
+    const shinD = rel(-45 * c, SHIN);
+    const thighD = rel(60 * c, THIGH);
+    const knee = { x: ankle.x - shinD.x, y: ankle.y - shinD.y };
+    const hip = { x: knee.x - thighD.x, y: knee.y - thighD.y };
+    const up = rel(180 - lean, 24);
+    const shoulder = add(hip, up);
+    const head = add(hip, rel(180 - lean - 6, 33));
+    const a = arm(shoulder, armDeg, 0);
+    return {
+      pts: { shoulder, elbow: a.elbow, wrist: a.wrist, hip, knee, ankle },
+      body: line([shoulder, hip, knee, ankle]),
+      arm: line([shoulder, a.elbow, a.wrist]),
+      extra: '',
+      head,
+    };
+  };
+  if (p < 0.12) return ground(0, 8, 0);
+  if (p < 0.3) {
+    const k = ease((p - 0.12) / 0.18);
+    return ground(k, 8 - 58 * k, 22 * k);
+  }
+  if (p < 0.36) {
+    const k = ease((p - 0.3) / 0.06);
+    return ground(1 - k, -50 + 190 * k, 22 * (1 - k));
+  }
+  if (p < 0.72) {
+    // In the air: the hips rise and fall, the body turns backwards a full circle around them.
+    const s = (p - 0.36) / 0.36;
+    const tuck = Math.sin(Math.PI * s);
+    const turn = -360 * ease(s);
+    const hip = { x: X, y: FLOOR_Y - THIGH - SHIN - 23 * Math.sin(Math.PI * s) };
+    const t = (q: P): P => {
+      const a = (turn * Math.PI) / 180;
+      return { x: hip.x + q.x * Math.cos(a) - q.y * Math.sin(a), y: hip.y + q.x * Math.sin(a) + q.y * Math.cos(a) };
+    };
+    const kneeB = rel(120 * tuck, THIGH);
+    const ankleB = add(kneeB, rel(120 * tuck - 140 * tuck, SHIN));
+    const shoulderB = { x: 0, y: -24 };
+    const armDeg = s < 0.3 ? 140 - 45 * (s / 0.3) : 95 - 15 * ((s - 0.3) / 0.7);
+    const elbowB = add(shoulderB, rel(armDeg, 12));
+    const wristB = add(elbowB, rel(armDeg + 12, 11));
+    const shoulder = t(shoulderB);
+    const knee = t(kneeB);
+    const ankle = t(ankleB);
+    const elbow = t(elbowB);
+    const wrist = t(wristB);
+    return {
+      pts: { shoulder, elbow, wrist, hip, knee, ankle },
+      body: line([shoulder, hip, knee, ankle]),
+      arm: line([shoulder, elbow, wrist]),
+      extra: '',
+      head: t(rel(174, 33)),
+    };
+  }
+  if (p < 0.8) {
+    const k = ease((p - 0.72) / 0.08);
+    return ground(0.7 * k, 80, 16 * k);
+  }
+  if (p < 0.95) {
+    const k = ease((p - 0.8) / 0.15);
+    return ground(0.7 * (1 - k), 80 - 72 * k, 16 * (1 - k));
+  }
+  return ground(0, 8, 0);
+}
+
 export function figureAt(exercise: Exercise, p: number): Figure {
   'worklet';
   switch (exercise) {
@@ -238,11 +329,13 @@ export function figureAt(exercise: Exercise, p: number): Figure {
       return sidePlank(p);
     case 'pullup':
       return pullup(p);
+    case 'backflip':
+      return backflip(p);
   }
 }
 
 /** A still frame for reduced motion: the exercise's working position. */
-export const STILL_P: Record<Exercise, number> = { pushup: 0.5, pullup: 0.5, crunch: 0.5, plank: 0.25, sidePlank: 0.3 };
+export const STILL_P: Record<Exercise, number> = { pushup: 0.5, pullup: 0.5, crunch: 0.5, plank: 0.25, sidePlank: 0.3, backflip: 0.53 };
 
 /**
  * Head-on figures (front view: push-ups and the plank), as the phone sees you

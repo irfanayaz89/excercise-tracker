@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCameraPermission } from 'react-native-vision-camera';
-import { EXERCISE_IDS } from '@/engine/exercises';
+import { offeredExercises } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { SAFETY_LABELS } from '@/features/onboarding/safety';
 import {
@@ -71,7 +71,8 @@ const NOT_QUESTIONS: StepId[] = ['hook', 'access', 'rotation'];
 const FOCUS: Record<Aim, Exercise[]> = {
   'lose-fat': ['pushup', 'plank', 'crunch', 'pullup', 'sidePlank'],
   'get-stronger': ['pushup', 'pullup', 'plank'],
-  'stay-active': [...EXERCISE_IDS],
+  // Opt-in exercises (backflips) are never offered here: they're turned on later, in Settings.
+  'stay-active': offeredExercises(undefined),
   'less-screen': ['pushup', 'plank', 'crunch', 'pullup', 'sidePlank'],
 };
 
@@ -262,7 +263,7 @@ function HookStep({ next, skip, canBlock }: StepProps) {
         <FocusArt />
       ) : (
         <View style={styles.glyphRow}>
-          {EXERCISE_IDS.map((e, k) => (
+          {offeredExercises(undefined).map((e, k) => (
             <Animated.View
               key={e}
               entering={fadeIn(350 + k * 70)}

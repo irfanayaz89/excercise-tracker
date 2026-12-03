@@ -255,7 +255,8 @@ export function useSessionController(settings: Settings, onEnded: (s: SessionSum
         return;
       }
       const pts: number[] = [];
-      const full = session.exercise === 'pullup';
+      // Pull-ups and backflips: the whole body (both sides, head and feet), not one side's chain.
+      const full = session.exercise === 'pullup' || session.exercise === 'backflip';
       const front = full || (session.cfg.view === 'front' && EXERCISES[session.exercise].frontView);
       for (const i of CHAIN[full ? 'full' : front ? 'front' : side]) {
         if (tracked.vis[i] > 0) pts.push(tracked.points[i].x / tracked.width, tracked.points[i].y / tracked.height);
@@ -269,7 +270,7 @@ export function useSessionController(settings: Settings, onEnded: (s: SessionSum
         visible: true,
         front,
         full,
-        barY: full ? session.pullupBar : null,
+        barY: session.exercise === 'pullup' ? session.pullupBar : null,
       });
     },
     [session, overlay],

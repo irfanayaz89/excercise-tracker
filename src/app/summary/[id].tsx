@@ -35,7 +35,7 @@ function EarnedNote({
   earned,
   focus,
 }: {
-  earned: { minutes: number; capped: boolean; next?: string | null } | null;
+  earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 }) {
   const got = earned !== null && earned.minutes > 0;
@@ -51,7 +51,9 @@ function EarnedNote({
   }, [got]);
   if (!earned && !focus) return null;
   const notes: string[] = [];
-  if (earned)
+  // A note of its own (the backflip bonus, or a screen test that earns nothing) leads.
+  if (earned?.note) notes.push(earned.note);
+  if (earned && !earned.noteOnly)
     notes.push(
       got
         ? `Added to today's screen time.${earned.capped ? ' That reaches today’s earning limit.' : earned.next ? ` The next hour takes ${earned.next}.` : ''}`
@@ -367,6 +369,10 @@ function noRepsTip(ex: Exercise, view: 'side' | 'front', seen: boolean): string 
     return seen
       ? 'Crunches were seen but did not lift far enough. Curl up until your shoulder blades leave the floor, then lower back down.'
       : 'Make sure your whole body is in view, side-on to the phone, and that you start lying still on your back with your knees bent.';
+  if (ex === 'backflip')
+    return seen
+      ? 'Flips were seen but not counted: land on both feet and stand up tall, without hands or knees touching down.'
+      : 'Stand the phone 3–5 m away in portrait, side-on to you, with your whole body and room above your head in view, and start standing still.';
   if (ex === 'pullup')
     return seen
       ? 'Pulls were seen but not counted: get your chin over the bar from a still hang, without kicking the knees up.'
@@ -550,17 +556,22 @@ function NextTime({
 }) {
   const topFault = faults.find(([f]) => !HINT_FAULTS.includes(f));
   const crunch = exercise === 'crunch';
+  const flip = exercise === 'backflip';
   const tip = topFault
     ? `Most flagged reps were "${faultCopy(topFault[0], exercise).short.toLowerCase()}". ${faultCopy(topFault[0], exercise).detail}`
     : misses[0]
       ? `${missCopy(misses[0][0], exercise).detail} Those reps were not counted.`
       : cleanShare === 1
-        ? crunch
-          ? 'Every crunch was clean. Next time, try a few more, or pause a moment at the top of each one.'
-          : 'Every rep was clean. Next time, try a few more or slow the way down to about two seconds.'
-        : crunch
-          ? 'Solid set. Curl up with your stomach, keep your feet down, and lower slowly.'
-          : 'Solid set. Keep your body in one straight line from shoulders to heels.';
+        ? flip
+          ? 'Every landing was clean. Rest fully between flips, and stop while your landings are still this good.'
+          : crunch
+            ? 'Every crunch was clean. Next time, try a few more, or pause a moment at the top of each one.'
+            : 'Every rep was clean. Next time, try a few more or slow the way down to about two seconds.'
+        : flip
+          ? 'Solid set. Jump up before you turn, tuck tight, and land with your knees soft.'
+          : crunch
+            ? 'Solid set. Curl up with your stomach, keep your feet down, and lower slowly.'
+            : 'Solid set. Keep your body in one straight line from shoulders to heels.';
   return (
     <View style={styles.tip}>
       <Label tone="vial">Next time</Label>

@@ -304,6 +304,8 @@ export type PlankIssue =
   | 'feet-on-floor'
   /** Pull-ups: hands not up on the bar above the head. */
   | 'grab-bar'
+  /** Backflips: stand up straight, side-on to the phone, to start. */
+  | 'stand-up'
   | 'hold-still';
 
 export interface PlankCheck {

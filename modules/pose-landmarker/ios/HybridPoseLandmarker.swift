@@ -84,7 +84,13 @@ final class HybridPoseLandmarker: HybridPoseLandmarkerSpec {
     let ts = max(now, lastTimestampMs + 1)
     lastTimestampMs = ts
 
-    let orientation = Self.uiOrientation(frame.orientation)
+    // VisionCamera's left/right and UIImage's are opposite ways round. The front camera's frames are
+    // mirrored, and mirroring the landmarks afterwards (in JS) instead of before the turn turns them
+    // a further 180°, which happens to cancel that out, so the front camera has always come out
+    // upright. The back camera isn't mirrored: without the swap its picture reached the model, and
+    // the landmarks the app, upside down (found on an iPhone 13, iOS 27, with backflips).
+    let reported = Self.uiOrientation(frame.orientation)
+    let orientation = frame.isMirrored ? reported : Self.swapSides(reported)
     let rawW = Double(CVPixelBufferGetWidth(pixelBuffer))
     let rawH = Double(CVPixelBufferGetHeight(pixelBuffer))
     let rotated = orientation == .left || orientation == .right
@@ -173,6 +179,15 @@ final class HybridPoseLandmarker: HybridPoseLandmarkerSpec {
     case .left: return (y, 1 - x)
     case .down: return (1 - x, 1 - y)
     default: return (x, y)
+    }
+  }
+
+  /// Left for right and right for left; up and down stay.
+  private static func swapSides(_ o: UIImage.Orientation) -> UIImage.Orientation {
+    switch o {
+    case .left: return .right
+    case .right: return .left
+    default: return o
     }
   }
 

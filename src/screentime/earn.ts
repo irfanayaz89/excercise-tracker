@@ -1,6 +1,6 @@
 import { isTimed } from '@/engine/exercises';
 import type { SessionSummary } from '@/engine/session';
-import { rollDay } from './decide';
+import { ladderMin, rollDay } from './decide';
 import { offsetAt, type AdaptState } from './adapt';
 import { deviceZone, type Zone } from './time';
 import type { DayLog, Grant, ScreenTimeRules } from './types';
@@ -144,8 +144,9 @@ export function earnFromSet(
   if (before.full) return { ...out('cap-reached'), capped: true };
   const after = climb(rules, [...workOf(log), { pe, at: now }], price, now);
   // Minutes come in whole steps; earlier days' grants (before the ladder) may already have used some.
+  // A bonus (the backflip hour) is extra: it never stands in for a step.
   const target = Math.min(rules.earning.dailyCapMin, after.steps * rules.earning.stepMin);
-  const minutes = Math.max(0, target - Math.max(log.earnedMin, before.steps * rules.earning.stepMin));
+  const minutes = Math.max(0, target - Math.max(ladderMin(log), before.steps * rules.earning.stepMin));
   const grant: Grant = {
     id: `${input.sessionId}:${now}`,
     at: now,

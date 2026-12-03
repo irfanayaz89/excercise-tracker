@@ -23,6 +23,22 @@ export interface ExerciseInfo {
    * facing the phone in its own way.
    */
   frontView: boolean;
+  /**
+   * Hidden until turned on in Settings (after a safety check): an advanced skill with a real risk of
+   * injury, so it is never offered by default.
+   */
+  optIn?: boolean;
+  /** Camera frame rate to ask for (default 30): fast movements need more frames. */
+  cameraFps?: number;
+  /** Always use the full pose model (the light one loses fast, unusual poses first). */
+  fullModel?: boolean;
+  /** Always filmed in portrait (the body is tall in the picture). */
+  portraitOnly?: boolean;
+  /**
+   * Always the back camera, whatever the camera setting: the phone stands metres away (the screen
+   * can't be read anyway, the voice coaches), and the back camera is sharper and faster.
+   */
+  backCamera?: boolean;
 }
 
 export const EXERCISES: Record<Exercise, ExerciseInfo> = {
@@ -48,10 +64,32 @@ export const EXERCISES: Record<Exercise, ExerciseInfo> = {
     tagline: 'Timed, each side',
     frontView: false,
   },
+  backflip: {
+    id: 'backflip',
+    label: 'Backflips',
+    unit: 'backflips',
+    kind: 'reps',
+    perSide: false,
+    tagline: 'Counted landings',
+    frontView: false,
+    optIn: true,
+    cameraFps: 60,
+    fullModel: true,
+    portraitOnly: true,
+    backCamera: true,
+  },
 };
 
 /** Display order. */
-export const EXERCISE_IDS: Exercise[] = ['pushup', 'pullup', 'crunch', 'plank', 'sidePlank'];
+export const EXERCISE_IDS: Exercise[] = ['pushup', 'pullup', 'crunch', 'plank', 'sidePlank', 'backflip'];
+
+/**
+ * The exercises to offer: everything, except opt-in ones (backflips) the user hasn't turned on.
+ * Lists of past work (history, stats, rates) keep using EXERCISE_IDS so nothing already done hides.
+ */
+export function offeredExercises(backflip: { enabled?: boolean } | undefined): Exercise[] {
+  return EXERCISE_IDS.filter((e) => !EXERCISES[e].optIn || (e === 'backflip' && backflip?.enabled === true));
+}
 
 export function isExercise(v: unknown): v is Exercise {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(EXERCISES, v);

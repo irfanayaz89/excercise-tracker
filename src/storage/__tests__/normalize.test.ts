@@ -58,3 +58,30 @@ describe('profile start date', () => {
     expect(normalizeProfile(raw)?.startedAt).toBe(normalizeProfile(raw)?.startedAt);
   });
 });
+
+describe('backflip settings', () => {
+  const on = { enabled: true, safetyAcceptedAt: 1_700_000_000_000, screenTest: false };
+
+  test('off by default, and off without a confirmed safety check', () => {
+    expect(normalizeSettings({}).backflip).toEqual({ enabled: false, safetyAcceptedAt: null, screenTest: false });
+    expect(normalizeSettings({ backflip: { enabled: true } }).backflip.enabled).toBe(false);
+    expect(normalizeSettings({ backflip: on }).backflip.enabled).toBe(true);
+  });
+
+  test('a health answer that rules backflips out turns them off; a sore wrist does not', () => {
+    expect(normalizeSettings({ backflip: on, safety: ['neck'] }).backflip.enabled).toBe(false);
+    expect(normalizeSettings({ backflip: on, safety: ['back'] }).backflip.enabled).toBe(false);
+    expect(normalizeSettings({ backflip: on, safety: ['wrist'] }).backflip.enabled).toBe(true);
+  });
+
+  test('backflips picked but turned off fall back to push-ups', () => {
+    expect(normalizeSettings({ exercise: 'backflip' }).exercise).toBe('pushup');
+    expect(normalizeSettings({ exercise: 'backflip', backflip: on }).exercise).toBe('backflip');
+    expect(normalizeSettings({ exercise: 'backflip', backflip: on, safety: ['heart'] }).exercise).toBe('pushup');
+  });
+
+  test('backflip targets are their own small steps', () => {
+    expect(targetFor(normalizeSettings({ targets: { backflip: 3 } }), 'backflip')).toBe(3);
+    expect(targetFor(normalizeSettings({ targets: { backflip: 30 } }), 'backflip')).toBe(0);
+  });
+});

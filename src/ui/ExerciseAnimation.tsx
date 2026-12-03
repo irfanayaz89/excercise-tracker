@@ -65,7 +65,7 @@ export function ExerciseAnimation({
 
   const counter = useLoopCounter(exercise, period, reduce);
   const portrait = orientation === 'portrait';
-  const distance = pull ? '2–2.5 m' : front ? '1.2–2 m' : portrait ? '2.5–3 m' : '1.5–2 m';
+  const distance = pull ? '2–2.5 m' : exercise === 'backflip' ? '3–5 m' : front ? '1.2–2 m' : portrait ? '2.5–3 m' : '1.5–2 m';
   const facing = exercise === 'sidePlank' || front || pull;
 
   return (
@@ -126,21 +126,31 @@ export function ExerciseAnimation({
       ) : front ? (
         <FrontMap distance={distance} portrait={portrait} />
       ) : (
-        <SideMap distance={distance} portrait={portrait} />
+        <SideMap distance={distance} portrait={portrait} standing={exercise === 'backflip'} />
       )}
     </Svg>
   );
 }
 
 /** From above, side view: the phone level with your hips, at a right angle to your body. */
-function SideMap({ distance, portrait }: { distance: string; portrait: boolean }) {
+function SideMap({ distance, portrait, standing = false }: { distance: string; portrait: boolean; standing?: boolean }) {
   return (
     <>
       <Rect x="238" y="72" width="72" height="20" rx="3" fill={color.raised} stroke={color.line} strokeWidth={1} />
-      <Line x1="249" y1="82" x2="304" y2="82" stroke={color.chalk} strokeWidth={3} strokeLinecap="round" />
-      <Circle cx="245" cy="82" r="4" fill={color.chalk} />
+      {standing ? (
+        // Standing, seen from above: shoulders across, the head between them, facing along the mat.
+        <>
+          <Line x1="262" y1="76" x2="262" y2="88" stroke={color.chalk} strokeWidth={3} strokeLinecap="round" />
+          <Circle cx="265" cy="82" r="4" fill={color.chalk} />
+        </>
+      ) : (
+        <>
+          <Line x1="249" y1="82" x2="304" y2="82" stroke={color.chalk} strokeWidth={3} strokeLinecap="round" />
+          <Circle cx="245" cy="82" r="4" fill={color.chalk} />
+        </>
+      )}
       <SvgText x="274" y="68" fontSize={7} fill={color.muted} fontFamily={font.mono} textAnchor="middle">
-        YOU, ON THE MAT
+        {standing ? 'YOU, STANDING' : 'YOU, ON THE MAT'}
       </SvgText>
       {/* sight line from the phone to the hips, at a right angle to the body */}
       <Line x1="270" y1="119" x2="270" y2="94" stroke={color.vialText} strokeWidth={1.5} strokeDasharray="4 3" />
@@ -214,6 +224,7 @@ function BarMap({ distance }: { distance: string }) {
 }
 
 function label(e: Exercise): string {
+  if (e === 'backflip') return 'a backflip: dip, jump, tuck and turn backwards, land and stand';
   return e === 'pullup'
     ? 'a pull-up'
     : e === 'pushup'

@@ -51,15 +51,17 @@ describe.each(EXERCISE_IDS)('%s: every demo scenario at every level', (exercise)
     expect(summary.exercise).toBe(exercise);
     // An upright demo body is never taken for an upside-down picture.
     expect(framing).not.toContain('upside-down');
-    // Pull-ups don't need the feet in view (only the hands, head and hips).
-    if (scenario === 'nofeet' && level !== 'easy' && exercise !== 'pullup') {
+    // Pull-ups don't need the feet in view (only the hands, head and hips); backflips always do
+    // (the landing is on them), at every level.
+    if (scenario === 'nofeet' && (level !== 'easy' || exercise === 'backflip') && exercise !== 'pullup') {
       // Medium and Hard need the feet: the set never starts, and says why.
       expect(summary.activeMs).toBe(0);
       expect(framing).toContain('show-feet');
       return;
     }
     expect(work).toBeGreaterThan(0);
-    const pause = PAUSE_FOR[scenario];
+    // Backflips: resting on your feet between flips is the start position, never "left position".
+    const pause = exercise === 'backflip' && scenario === 'standup' ? undefined : PAUSE_FOR[scenario];
     if (pause) expect(pauses).toContain(pause);
     else if (!(exercise === 'sidePlank' && scenario === 'basic')) expect(pauses).toEqual([]);
     if (scenario === 'shake' || scenario === 'tv') expect(summary.realityFlags).toBeGreaterThan(0);
@@ -142,5 +144,21 @@ describe.each(DIFFICULTIES)('pull-up demos at %s', (level) => {
 
   it('nofeet: counts without the legs in view', () => {
     expect(play('pullup', 'nofeet', level).reps).toHaveLength(6);
+  });
+});
+
+describe.each(DIFFICULTIES)('backflip demos at %s', (level) => {
+  it('basic: four landed (one deep), a front flip and a knees-down landing turned away', () => {
+    const { reps, misses } = play('backflip', 'basic', level, true);
+    expect(reps).toHaveLength(4);
+    expect(misses).toEqual(['front-flip', 'knees-down']);
+    expect(reps.filter((r) => r.faults.includes('deep-landing'))).toHaveLength(level === 'easy' ? 0 : 1);
+  });
+
+  it('faults: each one is named', () => {
+    const { reps, misses } = play('backflip', 'faults', level, true);
+    expect(misses).toEqual(['hands-down', 'fell', 'handspring', 'side-flip', 'under-rotated']);
+    expect(reps).toHaveLength(2);
+    expect(reps[0].faults).toEqual(level === 'easy' ? [] : ['step-out']);
   });
 });

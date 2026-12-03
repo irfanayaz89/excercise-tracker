@@ -16,8 +16,8 @@ const angle = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x:
   return d;
 };
 
-// Floor exercises; the pull-up hangs from a bar and has its own checks below.
-describe.each(EXERCISE_IDS.filter((e) => e !== 'pullup'))('%s animation', (exercise) => {
+// Floor exercises; the pull-up hangs from a bar and the backflip leaves the floor: their own checks below.
+describe.each(EXERCISE_IDS.filter((e) => e !== 'pullup' && e !== 'backflip'))('%s animation', (exercise) => {
   it('stays inside the camera view, with valid paths, on every frame', () => {
     for (const p of frames()) {
       const f = figureAt(exercise, p);
@@ -114,6 +114,45 @@ describe('head-on figures (front view)', () => {
     const pl = frames().map((p) => figureFrontAt('plank', p).pts.shoulder.y);
     expect(Math.max(...pl) - Math.min(...pl)).toBeLessThan(3);
     for (const p of frames()) expect(FLOOR_Y - figureFrontAt('pushup', p).pts.wrist.y).toBeLessThan(3);
+  });
+});
+
+describe('backflip animation', () => {
+  it('stays inside the camera view, with valid paths, on every frame', () => {
+    for (const p of frames(240)) {
+      const f = figureAt('backflip', p);
+      for (const q of [...Object.values(f.pts), f.head]) {
+        expect(Number.isFinite(q.x) && Number.isFinite(q.y)).toBe(true);
+        expect(q.x).toBeGreaterThan(10);
+        expect(q.x).toBeLessThan(220);
+        expect(q.y).toBeGreaterThan(58);
+        expect(q.y).toBeLessThanOrEqual(FLOOR_Y + 0.5);
+      }
+      expect(f.body).toMatch(/^M[\d. -]+( L[\d. -]+)+$/);
+      expect(f.arm).toMatch(/^M[\d. -]+( L[\d. -]+)+$/);
+    }
+  });
+
+  it('stands on the floor, leaves it, and lands back where it took off; loops cleanly', () => {
+    expect(FLOOR_Y - figureAt('backflip', 0).pts.ankle.y).toBeLessThan(1);
+    expect(FLOOR_Y - figureAt('backflip', 0.54).pts.ankle.y).toBeGreaterThan(20);
+    expect(FLOOR_Y - figureAt('backflip', 0.9).pts.ankle.y).toBeLessThan(1);
+    const start = figureAt('backflip', 0).pts;
+    const end = figureAt('backflip', 0.9999).pts;
+    for (const k of Object.keys(start)) expect(Math.hypot(start[k].x - end[k].x, start[k].y - end[k].y)).toBeLessThan(0.5);
+  });
+
+  it('turns backwards through a whole circle: upside down at the top, head first going back', () => {
+    const up = (p: number) => {
+      const f = figureAt('backflip', p);
+      return f.head.y - f.pts.hip.y;
+    };
+    // Head above the hips standing, below them mid-flip.
+    expect(up(0)).toBeLessThan(-20);
+    expect(up(0.54)).toBeGreaterThan(20);
+    // Facing right (+x), the head swings back (to the left of the hips) first.
+    const early = figureAt('backflip', 0.42);
+    expect(early.head.x).toBeLessThan(early.pts.hip.x);
   });
 });
 

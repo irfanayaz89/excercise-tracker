@@ -76,12 +76,15 @@ const KW = { mid: 6.0, low: 4.8, high: 7.5 };
 /** The high case adds the anaerobic share that oxygen measurements miss. */
 const HIGH_GLYCOLYTIC = 1.2;
 const REP: Record<
-  'pushup' | 'pullup' | 'crunch',
+  'pushup' | 'pullup' | 'crunch' | 'backflip',
   { f: number; fFemale?: number; rd: number; met: number; metLow: number; metHigh: number; repS: number }
 > = {
   pushup: { f: 0.64, rd: 0.19, met: 5.2, metLow: 3.0, metHigh: 6.2, repS: 2.0 },
   pullup: { f: 0.95, rd: 0.23, met: 6.0, metLow: 4.2, metHigh: 7.8, repS: 2.5 },
   crunch: { f: 0.33, fFemale: 0.31, rd: 0.045, met: 1.4, metLow: 0.9, metHigh: 2.2, repS: 2.0 },
+  // Not measured anywhere: the whole body lifted about 0.3 of its height (the hip rise of a
+  // standing back tuck, Mkaouer 2014) plus a hard jump's tension cost over the rep's ~1.5 s.
+  backflip: { f: 1.0, rd: 0.3, met: 8.0, metLow: 5.0, metHigh: 10.0, repS: 1.5 },
 };
 const HOLD = { met: 3.0, low: 1.8, high: 4.6 };
 /** No study has measured a side plank: its range is widened a further 20%. */
@@ -90,7 +93,7 @@ const SIDE_PLANK_WIDEN = 0.2;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Net calories of one rep, with its range. `repS` is the rep's measured duration in seconds. */
-export function repKcal(exercise: 'pushup' | 'pullup' | 'crunch', body: ExerciseBody, repS: number | null = null): Kcal {
+export function repKcal(exercise: 'pushup' | 'pullup' | 'crunch' | 'backflip', body: ExerciseBody, repS: number | null = null): Kcal {
   const c = REP[exercise];
   const m = body.weightKg;
   if (!(m > 0)) return ZERO_KCAL;
@@ -135,6 +138,7 @@ export const TYPICAL_SET: Record<Exercise, { reps: number; holdMs: number; label
   crunch: { reps: 20, holdMs: 0, label: '20 crunches' },
   plank: { reps: 0, holdMs: 60_000, label: 'a 60 s plank' },
   sidePlank: { reps: 0, holdMs: 60_000, label: '30 s on each side' },
+  backflip: { reps: 3, holdMs: 0, label: '3 backflips' },
 };
 
 export function typicalSetKcal(exercise: Exercise, body: ExerciseBody): Kcal {

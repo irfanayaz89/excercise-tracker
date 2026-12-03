@@ -4,8 +4,7 @@ import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
-import type { Exercise } from '@/engine/types';
+import { EXERCISES, offeredExercises } from '@/engine/exercises';
 import { currentLadder, useScreenTimeTick } from '@/screentime/store';
 import { maxSteps, priceAt } from '@/screentime/earn';
 import { formatMin, workText } from '@/screentime/summary';
@@ -15,7 +14,6 @@ import { Body, Button, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
-const ORDER: Exercise[] = EXERCISE_IDS;
 /** "a 1 min plank" at the start of a line: "A 1 min plank". */
 const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -33,7 +31,8 @@ export default function EarnScreen() {
   // The step after this one, for "then 40 push-ups for the hour after".
   const after = ladder.steps + 1 < maxSteps(st.rules) ? priceAt(st.rules, learned, ladder.steps + 1, st.now) : null;
   const hour = e.stepMin === 60 ? 'hour' : formatMin(e.stepMin);
-  const order = [...settings.focus, ...ORDER.filter((x) => !settings.focus.includes(x))];
+  const offered = offeredExercises(settings.backflip);
+  const order = [...settings.focus.filter((x) => offered.includes(x)), ...offered.filter((x) => !settings.focus.includes(x))];
   const off = !st.meta.setUp || !e.enabled;
 
   return (

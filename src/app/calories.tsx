@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSettings } from '@/storage/settings';
 import { BackPill, useTopPad } from '@/ui/StepChrome';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
+import { EXERCISES, offeredExercises } from '@/engine/exercises';
 import { TYPICAL_SET, typicalSetKcal, type ExerciseBody, type Sex } from '@/fitness/energy';
 import { kcalText } from '@/fitness/format';
 import { AddWeightForCalories, useEnergyBody } from '@/features/energy/Calories';
@@ -26,6 +27,7 @@ export default function CaloriesInfo() {
       ? { weightKg: Number(q.kg), heightCm: Number(q.cm), sex: (['female', 'male'].includes(q.sex ?? '') ? q.sex : 'unspecified') as Sex }
       : null;
   const body = saved ?? given;
+  const [settings] = useSettings();
   return (
     <GlowScroll
       contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
@@ -44,7 +46,7 @@ export default function CaloriesInfo() {
       <View style={styles.card}>
         <Label>Your sets</Label>
         {body ? (
-          EXERCISE_IDS.map((e) => (
+          offeredExercises(settings.backflip).map((e) => (
             <View key={e} style={styles.row}>
               <Body size={type.detail} style={{ flex: 1 }}>
                 {`${EXERCISES[e].label}: ${TYPICAL_SET[e].label}`}

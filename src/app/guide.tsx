@@ -114,7 +114,8 @@ interface Page {
 function guidePages(exercise: Exercise, s: Settings, art: number, update: (p: Partial<Settings>) => void): Page[] {
   const timed = isTimed(exercise);
   const camView = viewFor(exercise, s.views);
-  const pull = exercise === 'pullup';
+  // Pull-ups and backflips always run in portrait.
+  const pull = exercise === 'pullup' || !!EXERCISES[exercise].portraitOnly;
   const t = TECHNIQUE[exercise];
 
   const setup: Page = {
@@ -164,6 +165,9 @@ function guidePages(exercise: Exercise, s: Settings, art: number, update: (p: Pa
 function placementText(exercise: Exercise, s: Settings): string {
   const place = PLACEMENT[s.orientation];
   const easy = s.difficulty === 'easy';
+  if (exercise === 'backflip') {
+    return 'Portrait, on a tripod or propped up at hip height, 3–5 m away, side-on to you. Keep your whole body in view with room above your head for the jump.';
+  }
   if (exercise === 'pullup') {
     return 'Portrait, 2–2.5 m from the bar, about waist high (or on the floor, leaning back). Keep the bar, your hands, face and hips in view.';
   }
@@ -211,6 +215,13 @@ function countsText(exercise: Exercise, s: Settings): string {
         (easy
           ? 'Lie still to start. Curl up a little, then lower. Easy mode just counts.'
           : 'Lie still to start. Curl until your shoulder blades leave the floor, then lower. Half crunches don’t count.') + rest
+      );
+    case 'backflip':
+      return (
+        (easy
+          ? 'Stand still side-on to start. Flip back and land on your feet. Easy mode just counts landings.'
+          : 'Stand still side-on to start. Flip back, land on your feet and stand. Hands or knees down, front flips and handsprings don’t count; deep or stepped landings are flagged.') +
+        rest
       );
     case 'plank':
       return 'Get into your plank and the clock starts. It runs while your body stays in one straight line.' + test;

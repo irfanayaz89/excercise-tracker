@@ -15,6 +15,9 @@ export type SafetyFlag = 'heart' | 'back' | 'neck' | 'wrist' | 'pregnancy' | 'in
 
 export const SAFETY_FLAGS: SafetyFlag[] = ['heart', 'back', 'neck', 'wrist', 'pregnancy', 'injury'];
 
+/** Health answers that rule backflips out entirely: with any of them, backflips stay off. */
+export const BACKFLIP_BLOCKERS: SafetyFlag[] = ['heart', 'back', 'neck', 'pregnancy', 'injury'];
+
 /** What each daily goal asks for: counted reps (push-ups, crunches) and time in good form (planks). */
 export const GOAL_TARGETS: Record<Exclude<DailyGoal, 'none'>, { reps: number; holdMs: number }> = {
   light: { reps: 10, holdMs: 30_000 },
@@ -29,7 +32,22 @@ export const DEFAULT_VIEWS: Record<Exercise, CameraView> = {
   crunch: 'side',
   plank: 'side',
   sidePlank: 'side',
+  backflip: 'side',
 };
+
+/**
+ * Backflips are off until the user turns them on and confirms the safety check (they can already
+ * land one, on a soft surface, with a spotter). Screen test: counting a video of a flip played on a
+ * TV, for trying the tracking out; those sets never earn screen time.
+ */
+export interface BackflipSettings {
+  enabled: boolean;
+  /** When the safety check was confirmed (ms); null until then. */
+  safetyAcceptedAt: number | null;
+  screenTest: boolean;
+}
+
+export const DEFAULT_BACKFLIP: BackflipSettings = { enabled: false, safetyAcceptedAt: null, screenTest: false };
 
 export interface Settings {
   /** Push-ups (counted) or plank (timed). */
@@ -69,6 +87,7 @@ export interface Settings {
   focus: Exercise[];
   dailyGoal: DailyGoal;
   safety: SafetyFlag[];
+  backflip: BackflipSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -93,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   focus: [],
   dailyGoal: 'none',
   safety: [],
+  backflip: DEFAULT_BACKFLIP,
 };
 
 const KEY = 'settings.v1';
@@ -114,8 +134,11 @@ export const TARGETS = [0, 10, 20, 30, 50];
 /** Pull-ups are harder: smaller steps. */
 export const PULLUP_TARGETS = [0, 5, 8, 10, 15];
 
+/** Backflips: a few landed flips is a lot. */
+export const BACKFLIP_TARGETS = [0, 1, 3, 5, 10];
+
 /** The rep-target chips for an exercise (0 = open). */
-export const repTargets = (e: Exercise): number[] => (e === 'pullup' ? PULLUP_TARGETS : TARGETS);
+export const repTargets = (e: Exercise): number[] => (e === 'pullup' ? PULLUP_TARGETS : e === 'backflip' ? BACKFLIP_TARGETS : TARGETS);
 
 /** Plank target chips, in seconds. */
 export const HOLD_TARGETS = [0, 30, 45, 60, 90, 120];
@@ -129,8 +152,14 @@ export function normalizeSettings(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   const oneOf = <T>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
   const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  const safety = Array.isArray(o.safety)
+    ? [...new Set(o.safety.filter((f): f is SafetyFlag => SAFETY_FLAGS.includes(f as SafetyFlag)))]
+    : [];
+  const backflip = normalizeBackflip(o.backflip, safety);
+  const exercise = oneOf(o.exercise, EXERCISE_IDS, d.exercise);
   return {
-    exercise: oneOf(o.exercise, EXERCISE_IDS, d.exercise),
+    // Backflips turned off (or never confirmed): back to the default exercise.
+    exercise: exercise === 'backflip' && !backflip.enabled ? d.exercise : exercise,
     targetReps: oneOf(o.targetReps, TARGETS, d.targetReps),
     targetHoldSec: oneOf(o.targetHoldSec, HOLD_TARGETS, d.targetHoldSec),
     targets: normalizeTargets(o.targets),
@@ -150,8 +179,18 @@ export function normalizeSettings(raw: unknown): Settings {
     views: normalizeViews(o.views),
     focus: Array.isArray(o.focus) ? [...new Set(o.focus.filter((e): e is Exercise => EXERCISE_IDS.includes(e as Exercise)))] : [],
     dailyGoal: oneOf(o.dailyGoal, ['none', 'light', 'regular', 'serious'] as const, d.dailyGoal),
-    safety: Array.isArray(o.safety) ? [...new Set(o.safety.filter((f): f is SafetyFlag => SAFETY_FLAGS.includes(f as SafetyFlag)))] : [],
+    safety,
+    backflip,
   };
+}
+
+function normalizeBackflip(v: unknown, safety: SafetyFlag[]): BackflipSettings {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  const at = typeof o.safetyAcceptedAt === 'number' && Number.isFinite(o.safetyAcceptedAt) ? o.safetyAcceptedAt : null;
+  // On only with the safety check confirmed, and never with a health answer that rules it out
+  // (given later, it turns backflips off).
+  const blocked = safety.some((f) => BACKFLIP_BLOCKERS.includes(f));
+  return { enabled: o.enabled === true && at !== null && !blocked, safetyAcceptedAt: at, screenTest: o.screenTest === true };
 }
 
 function normalizeTargets(v: unknown): Partial<Record<Exercise, number>> {
@@ -200,7 +239,11 @@ export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
     };
   }, []);
   const update = useCallback((patch: Partial<Settings>) => {
-    const next = { ...(current ?? loadSettings()), ...patch };
+    let next = { ...(current ?? loadSettings()), ...patch };
+    // A health answer that rules backflips out turns them off at once (and off the current exercise).
+    if (next.backflip.enabled && next.safety.some((f) => BACKFLIP_BLOCKERS.includes(f))) {
+      next = { ...next, backflip: { ...next.backflip, enabled: false }, exercise: next.exercise === 'backflip' ? 'pushup' : next.exercise };
+    }
     current = next;
     saveSettings(next);
     listeners.forEach((l) => l(next));

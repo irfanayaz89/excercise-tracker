@@ -174,6 +174,33 @@ export default function SettingsScreen() {
         />
       </Section>
 
+      <Section title="Backflips">
+        <ToggleRow
+          label="Backflips (advanced)"
+          hint="Counts landed backflips, for people who can already do them on a soft surface with a spotter. The day’s first landed flip adds a bonus hour of screen time and a bonus point."
+          value={s.backflip.enabled}
+          onChange={(v) => {
+            if (!v) {
+              update({
+                backflip: { ...s.backflip, enabled: false },
+                ...(s.exercise === 'backflip' ? { exercise: 'pushup' as const } : {}),
+              });
+              return;
+            }
+            // The safety check comes first, every time it's turned back on.
+            router.push('/backflip-safety');
+          }}
+        />
+        {s.backflip.enabled && (
+          <ToggleRow
+            label="Screen test"
+            hint="Count flips from a video played on a TV, to try the tracking. The real-person check is off, and those sets never earn screen time or the bonus."
+            value={s.backflip.screenTest}
+            onChange={(v) => update({ backflip: { ...s.backflip, screenTest: v } })}
+          />
+        )}
+      </Section>
+
       <Section title="Planks">
         <ToggleRow
           label="Test mode"

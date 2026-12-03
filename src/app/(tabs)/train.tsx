@@ -4,7 +4,7 @@ import { Stagger } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { EXERCISE_IDS, EXERCISES, isTimed } from '@/engine/exercises';
+import { EXERCISES, isTimed, offeredExercises } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { HistoryList } from '@/features/history/HistoryList';
 import { kgToLb, lbToKg, scaleKcal, weightPlan, workoutKcal } from '@/fitness/energy';
@@ -116,7 +116,9 @@ export default function Train() {
   const week = useMemo(() => dailyTotals(weekRows, 7), [weekRows]);
   const weekTotal = (e: Exercise) => week.reduce((s, d) => s + d.byExercise[e], 0);
   // Picked exercises first, the rest after in the usual order.
-  const order = [...settings.focus, ...EXERCISE_IDS.filter((e) => !settings.focus.includes(e))];
+  // Opt-in exercises (backflips) only once turned on.
+  const offered = offeredExercises(settings.backflip);
+  const order = [...settings.focus.filter((e) => offered.includes(e)), ...offered.filter((e) => !settings.focus.includes(e))];
   // A filter reads that exercise's own sets, not just those among the latest 60.
   // "Show more" adds 30 at a time; one extra row tells whether there is more to show.
   const [limit, setLimit] = useState(30);
@@ -273,7 +275,7 @@ export default function Train() {
                       setLimit(30);
                     }}
                   />
-                  {EXERCISE_IDS.map((e) => (
+                  {offered.map((e) => (
                     <Chip
                       key={e}
                       label={EXERCISES[e].label}

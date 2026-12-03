@@ -6,7 +6,7 @@ import { Redirect, router, useFocusEffect, useIsFocused } from 'expo-router';
 import { Stagger } from '@/ui/Stagger';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { EXERCISE_IDS, EXERCISES, isTimed } from '@/engine/exercises';
+import { EXERCISES, isTimed, offeredExercises } from '@/engine/exercises';
 import { AreaChart, RingChart, ringColors } from '@/features/today/Charts';
 import { CARD_RADIUS, FeatureCard, FixedHeader, Glass, Glow, useHeaderSpace } from '@/features/today/Surfaces';
 import { focusMinutes, greeting, setShares, weekReps, weekUsage } from '@/features/today/todayStats';
@@ -246,7 +246,7 @@ export default function Today() {
                   <ActionTile
                     onPress={guard(() => router.navigate('/train'))}
                     label="All exercises"
-                    badge={String(EXERCISE_IDS.length)}
+                    badge={String(offeredExercises(settings.backflip).length)}
                     icon={<ExerciseGlyph exercise="plank" size={40} />}
                     title={'All\nexercises'}
                   />

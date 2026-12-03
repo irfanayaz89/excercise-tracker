@@ -55,6 +55,10 @@ export const DEFAULT_RATES: Record<Exercise, Rate> = {
   crunch: { perCleanRep: 0.4, perFlaggedRep: 0.2 },
   plank: { per10s: 10 / 6 },
   sidePlank: { per10s: 10 / 6 },
+  // A landed backflip moves the whole body through a full turn and is a skill most people never
+  // learn: worth a little more than a pull-up. The first one each day also opens a bonus hour
+  // (see screentime/flipBonus.ts).
+  backflip: { perCleanRep: 3, perFlaggedRep: 1.5 },
 };
 
 
