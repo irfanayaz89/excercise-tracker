@@ -26,6 +26,8 @@ import { color, space, type, font } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { formatMin } from '@/screentime/summary';
+import { proofBlock } from '@/features/proof/proof';
+import { deletePhoto } from '@/features/proof/photoStore';
 
 /**
  * What the set turned into: "+30 min" large in the accent with a dot per minute, the bonuses and
@@ -168,6 +170,8 @@ export default function SummaryScreen() {
             earned: last.earned ?? null,
             focus: last.focus ?? null,
             skills: last.skills ?? [],
+            ghostNote: last.ghostNote ?? null,
+            replay: (last.track?.frames.length ?? 0) > 0,
             savedId: last.savedId,
             fresh: true,
           }
@@ -183,6 +187,8 @@ export default function SummaryScreen() {
           earned: null,
           focus: null,
           skills: [] as string[],
+          ghostNote: null as string | null,
+          replay: false,
           savedId: id,
           fresh: false,
         }
@@ -201,7 +207,7 @@ export default function SummaryScreen() {
     );
   }
 
-  const { wallStart, saved, demo, earned, focus, savedId, fresh, skills } = data;
+  const { wallStart, saved, demo, earned, focus, savedId, fresh, skills, ghostNote, replay } = data;
   /** Another set of this exercise (not whatever was picked last), and a demo stays a demo. */
   const another = () => {
     const exercise = data.summary.exercise ?? 'pushup';
@@ -253,6 +259,9 @@ export default function SummaryScreen() {
             saved && savedId && !demo ? <PersonalBest exercise={s.exercise ?? 'plank'} id={savedId} value={s.hold?.goodMs ?? 0} /> : null
           }
         />
+        <GhostNote text={ghostNote} />
+        {replay && <ReplayLink raced={ghostNote !== null} />}
+        <ProofLink summary={s} id={savedId} saved={saved} demo={demo} />
         <EarnedNote earned={earned} focus={focus} />
         <NewSkills ids={skills} />
         <View style={{ gap: space.md }}>
@@ -302,13 +311,19 @@ export default function SummaryScreen() {
       <EarnedNote earned={earned} focus={focus} />
       <NewSkills ids={skills} />
       {saved && savedId && !demo && s.totalReps > 0 && <PersonalBest exercise={ex} id={savedId} value={s.totalReps} />}
+      {/* A count fixed by hand drops the ghost it made, so the race note no longer holds. */}
+      {fixed === null && <GhostNote text={ghostNote} />}
+      {replay && <ReplayLink raced={ghostNote !== null} />}
+      <ProofLink summary={s} id={savedId} saved={saved} demo={demo} />
       {saved && savedId && !demo && (
         <FixCount
           total={s.totalReps}
           onFix={(n) => {
             const res = correctReps(savedId, n);
-            if (res === 'deleted') router.dismissTo('/');
-            else if (res === 'saved') setFixed(n);
+            if (res === 'deleted') {
+              deletePhoto(savedId);
+              router.dismissTo('/');
+            } else if (res === 'saved') setFixed(n);
           }}
         />
       )}
@@ -647,6 +662,48 @@ function PersonalBest({ exercise, id, value }: { exercise: Exercise; id: string;
   );
 }
 
+/** How the set went against your ghost (the best set at its level). */
+function GhostNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <View style={styles.best} accessible accessibilityLabel={`Ghost race. ${text}`}>
+      <Label tone="vial">Ghost race</Label>
+      <Body size={type.detail}>{text}</Body>
+    </View>
+  );
+}
+
+/** The just-finished set, replayed as stick figures (against the ghost it raced, if any). */
+function ReplayLink({ raced }: { raced: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Plays this set back as a stick figure"
+      hitSlop={8}
+      onPress={() => router.push('/replay')}
+      style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+    >
+      <LinkText>{raced ? 'Watch the race ›' : 'Watch replay ›'}</LinkText>
+    </Pressable>
+  );
+}
+
+/** The way to the set's proof card, only for a set that can be one. */
+function ProofLink({ summary, id, saved, demo }: { summary: SessionSummary; id: string | null; saved: boolean; demo: boolean }) {
+  if (!id || !proofBlock(summary, { saved, demo }).ok) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Opens an image of this set you can share"
+      hitSlop={8}
+      onPress={() => router.push({ pathname: '/proof/[id]', params: { id } })}
+      style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+    >
+      <LinkText>Share proof card ›</LinkText>
+    </Pressable>
+  );
+}
+
 /**
  * "Count wrong? Fix it": the camera can miss or add a rep. The fix goes into
  * history and calories, never into screen time already earned.
@@ -743,6 +800,7 @@ function DeleteSet({ id }: { id: string }) {
               style: 'destructive',
               onPress: () => {
                 deleteSession(id);
+                deletePhoto(id);
                 router.dismissTo('/');
               },
             },

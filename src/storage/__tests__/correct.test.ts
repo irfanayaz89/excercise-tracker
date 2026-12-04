@@ -4,7 +4,29 @@
  * database (Node's built-in one stands in for expo-sqlite).
  */
 import type { SessionSummary } from '@/engine/session';
-import { activeDays, bestBefore, correctReps, countSessions, deleteAllSessions, firstSessionAt, getSession, saveSession } from '../history';
+import {
+  activeDays,
+  bestBefore,
+  correctReps,
+  countSessions,
+  deleteAllSessions,
+  firstSessionAt,
+  getSession,
+  saveSession,
+  deleteSession,
+} from '../history';
+import { getGhost, offerGhost } from '@/features/ghost/store';
+import type { GhostTrack } from '@/features/ghost/ghost';
+
+const mockKv = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: (k: string) => mockKv.get(k) ?? null,
+    setItemSync: (k: string, v: string) => void mockKv.set(k, v),
+    removeItemSync: (k: string) => void mockKv.delete(k),
+  },
+}));
 
 // Hoisted above the imports by Jest.
 jest.mock(
@@ -95,5 +117,48 @@ describe('streak days and first sets', () => {
     expect(activeDays()).toEqual([day(3, 9), day(5, 7)]);
     expect(firstSessionAt('pushup')).toBe(day(3, 9));
     expect(firstSessionAt('pullup')).toBeNull();
+  });
+});
+
+describe('the ghost made from a set', () => {
+  const ghostOf = (sessionId: string, totalReps: number): GhostTrack => ({
+    v: 1,
+    exercise: 'pushup',
+    level: 'medium',
+    sessionId,
+    savedAt: 0,
+    activeMs: 30_000,
+    reps: Array.from({ length: totalReps }, (_, i) => (i + 1) * 2000),
+    hold: [],
+    totalReps,
+    heldMs: 0,
+    chain: 'side',
+    aspect: 16 / 9,
+    frames: [],
+  });
+
+  test('goes when that set is fixed by hand: its rep times no longer match the count', () => {
+    const id = saveSession(set(12), 1000)!;
+    offerGhost(ghostOf(id, 12));
+    expect(getGhost('pushup', 'medium')?.sessionId).toBe(id);
+    correctReps(id, 11);
+    expect(getGhost('pushup', 'medium')).toBeNull();
+  });
+
+  test('goes when that set is deleted, and stays when another set is', () => {
+    const keep = saveSession(set(3), 1000)!;
+    const id = saveSession(set(12), 2000)!;
+    offerGhost(ghostOf(id, 12));
+    deleteSession(keep);
+    expect(getGhost('pushup', 'medium')?.sessionId).toBe(id);
+    deleteSession(id);
+    expect(getGhost('pushup', 'medium')).toBeNull();
+  });
+
+  test('all ghosts go with "Delete my workout data"', () => {
+    const id = saveSession(set(12), 1000)!;
+    offerGhost(ghostOf(id, 12));
+    deleteAllSessions();
+    expect(getGhost('pushup', 'medium')).toBeNull();
   });
 });

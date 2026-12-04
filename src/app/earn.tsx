@@ -13,6 +13,8 @@ import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Body, Button, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { payExercise } from '@/features/screentime/price';
+import type { Exercise } from '@/engine/types';
 
 /** "a 1 min plank" at the start of a line: "A 1 min plank". */
 const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -35,6 +37,14 @@ export default function EarnScreen() {
   const offered = offeredExercises(settings.backflip);
   const order = [...settings.focus.filter((x) => offered.includes(x)), ...offered.filter((x) => !settings.focus.includes(x))];
   const off = !st.meta.setUp || !e.enabled;
+  // The price the blocked screen showed, in the same exercise: one tap to pay it.
+  const pay = payExercise(settings);
+  const start = (x: Exercise) => {
+    // Straight towards a set: the short guide (phone placement) leads into it.
+    updateSettings({ exercise: x });
+    router.push({ pathname: '/guide', params: { ex: x } });
+  };
+  const price = upper(workText(boostedRate(e.rates[pay], pay, skills), left, EXERCISES[pay].unit));
 
   return (
     <GlowScroll
@@ -67,44 +77,50 @@ export default function EarnScreen() {
         </View>
       )}
 
+      {!off && !ladder.full && (
+        <View style={styles.bill} accessible={false}>
+          <View accessible accessibilityLabel={`The next ${hour} costs ${price}.`} style={{ gap: space.xs }}>
+            <Label>{`Next ${hour} costs`}</Label>
+            <Display size={type.headline}>{price}</Display>
+          </View>
+          <Button label={`Start ${EXERCISES[pay].label.toLowerCase()}`} size="lg" onPress={guard(() => start(pay))} />
+        </View>
+      )}
+
       <View style={styles.stats}>
         <Stat label="Earned left" value={formatMin(st.decision.earnedLeftMin)} />
-        <Stat
-          label={ladder.full ? 'Earned today' : `Next ${hour}`}
-          value={ladder.full ? formatMin(st.today.earnedMin) : workText(boostedRate(e.rates.pushup, 'pushup', skills), left, 'push-ups')}
-        />
+        {ladder.full && <Stat label="Earned today" value={formatMin(st.today.earnedMin)} />}
       </View>
 
       <View style={{ gap: space.md }}>
-        {order.map((x) => (
-          <Pressable
-            key={x}
-            accessibilityRole="button"
-            accessibilityLabel={`${EXERCISES[x].label}: ${ladder.full ? 'no more time today' : `${workText(boostedRate(e.rates[x], x, skills), left, EXERCISES[x].unit)} for the next ${hour}`}`}
-            onPress={guard(() => {
-              // Straight towards a set: the short guide (phone placement) leads into it.
-              updateSettings({ exercise: x });
-              router.push({ pathname: '/guide', params: { ex: x } });
-            })}
-            style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
-          >
-            <ExerciseGlyph exercise={x} active size={44} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Strong size={type.callout}>{EXERCISES[x].label}</Strong>
-              {!ladder.full && (
-                <Mono size={type.small} tone="vial">
-                  {`${upper(workText(boostedRate(e.rates[x], x, skills), left, EXERCISES[x].unit))}: +${formatMin(e.stepMin)}`}
-                </Mono>
-              )}
-              {after !== null && !ladder.full && (
-                <Mono size={type.small} tone="muted">
-                  {`then ${workText(boostedRate(e.rates[x], x, skills), after, EXERCISES[x].unit)} for the ${hour} after`}
-                </Mono>
-              )}
-            </View>
-            <LinkText>Start ›</LinkText>
-          </Pressable>
-        ))}
+        {!off && !ladder.full && <Label>Or pay with another exercise</Label>}
+        {order
+          .filter((x) => off || ladder.full || x !== pay)
+          .map((x) => (
+            <Pressable
+              key={x}
+              accessibilityRole="button"
+              accessibilityLabel={`${EXERCISES[x].label}: ${ladder.full ? 'no more time today' : `${workText(boostedRate(e.rates[x], x, skills), left, EXERCISES[x].unit)} for the next ${hour}`}`}
+              onPress={guard(() => start(x))}
+              style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
+            >
+              <ExerciseGlyph exercise={x} active size={44} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Strong size={type.callout}>{EXERCISES[x].label}</Strong>
+                {!ladder.full && (
+                  <Mono size={type.small} tone="vial">
+                    {`${upper(workText(boostedRate(e.rates[x], x, skills), left, EXERCISES[x].unit))}: +${formatMin(e.stepMin)}`}
+                  </Mono>
+                )}
+                {after !== null && !ladder.full && (
+                  <Mono size={type.small} tone="muted">
+                    {`then ${workText(boostedRate(e.rates[x], x, skills), after, EXERCISES[x].unit)} for the ${hour} after`}
+                  </Mono>
+                )}
+              </View>
+              <LinkText>Start ›</LinkText>
+            </Pressable>
+          ))}
       </View>
 
       <Body tone="muted" size={type.caption}>
@@ -126,6 +142,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stats: { flexDirection: 'row', gap: space.lg },
+  bill: { gap: space.lg, padding: space.lg, borderRadius: 22, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass },
   why: { gap: space.xs, padding: space.lg, borderRadius: 22, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass },
   // One ruled row per exercise, like the Train list: not a card each.
   card: {

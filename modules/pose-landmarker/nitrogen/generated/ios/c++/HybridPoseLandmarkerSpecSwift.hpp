@@ -110,6 +110,14 @@ namespace margelo::nitro::poselandmarker {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline bool snapshot(const std::shared_ptr<margelo::nitro::camera::HybridFrameSpec>& frame, const std::string& path, double maxSide, double quality) override {
+      auto __result = _swiftPart.snapshot(frame, path, std::forward<decltype(maxSide)>(maxSide), std::forward<decltype(quality)>(quality));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
     inline void close() override {
       auto __result = _swiftPart.close();
       if (__result.hasError()) [[unlikely]] {

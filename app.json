@@ -14,7 +14,7 @@
       "supportsTablet": false,
       "requireFullScreen": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone.",
+        "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone. With proof photos turned on, one photo of each set is kept on your phone for a day.",
         "NSMotionUsageDescription": "Trueline uses motion sensors to check your phone is level before a set."
       },
       "privacyManifests": {
@@ -75,7 +75,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone.",
+          "cameraPermission": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone. With proof photos turned on, one photo of each set is kept on your phone for a day.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

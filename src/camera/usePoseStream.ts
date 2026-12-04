@@ -12,7 +12,7 @@ import {
   type Frame,
 } from 'react-native-vision-camera';
 import { createWorkletRuntimeForThread } from 'react-native-vision-camera-worklets';
-import { scheduleOnRN, scheduleOnRuntime } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnRuntime, type Synchronizable } from 'react-native-worklets';
 import type { DepthProbe } from '@/engine/reality';
 import { LANDMARK_COUNT, type Landmark, type PoseSample } from '@/engine/types';
 import { sampleDepthAtBody, type RawDepthProbe } from './depthProbe';
@@ -54,12 +54,28 @@ const SLOW_MS = 55;
  */
 let users = 0;
 
+/**
+ * Proof photo: JS puts a photo id in `request`; the camera thread saves the next frame with a
+ * person in it to `dir/c<id>.jpg` and reports back with that frame's result.
+ */
+export interface PhotoGrab {
+  request: Synchronizable<number>;
+  dir: string;
+  onTaken: (id: number, ok: boolean, r: PoseResult) => void;
+}
+
+/** Longer side of a proof photo, and its JPEG quality. */
+const PHOTO_SIDE = 1280;
+const PHOTO_QUALITY = 0.85;
+
 export function usePoseStream(opts: {
   modelPreference: 'auto' | 'full' | 'lite';
   onPose: (s: PoseSample) => void;
   /** The camera device can deliver depth and the real-person check is on. */
   depth?: boolean;
   onDepth?: (p: DepthProbe) => void;
+  /** Proof photos (the setting is on): null when off. */
+  photo?: PhotoGrab | null;
 }) {
   const landmarker = useMemo(() => getPoseLandmarker(), []);
   const [status, setStatus] = useState<ModelStatus>(landmarker ? 'loading' : 'unsupported');
@@ -68,10 +84,15 @@ export function usePoseStream(opts: {
   const [stats, setStats] = useState<PoseStats | null>(null);
   const onPoseRef = useRef(opts.onPose);
   const onDepthRef = useRef(opts.onDepth);
+  const onPhotoRef = useRef(opts.photo?.onTaken);
   useLayoutEffect(() => {
     onPoseRef.current = opts.onPose;
     onDepthRef.current = opts.onDepth;
+    onPhotoRef.current = opts.photo?.onTaken;
   });
+  const photoRequest = opts.photo?.request ?? null;
+  const photoDir = opts.photo?.dir ?? '';
+  const handlePhoto = useCallback((id: number, ok: boolean, r: PoseResult) => onPhotoRef.current?.(id, ok, r), []);
   const [depthStatus, setDepthStatus] = useState<DepthStatus>(opts.depth && Platform.OS === 'ios' ? 'waiting' : 'off');
   const lastResultAt = useRef(0);
 
@@ -199,7 +220,18 @@ export function usePoseStream(opts: {
       try {
         if (landmarker != null) {
           const r = landmarker.detect(frame);
-          if (r !== undefined) scheduleOnRN(handleResult, r);
+          if (r !== undefined) {
+            scheduleOnRN(handleResult, r);
+            // A proof photo was asked for: this frame, if it has a person in it.
+            if (photoRequest !== null && r.landmarks.length > 0) {
+              const id = photoRequest.getDirty();
+              if (id > 0) {
+                photoRequest.setBlocking(0);
+                const ok = landmarker.snapshot(frame, `${photoDir}/c${id}.jpg`, PHOTO_SIDE, PHOTO_QUALITY);
+                scheduleOnRN(handlePhoto, id, ok, r);
+              }
+            }
+          }
         }
       } catch {
         // Never let an exception escape a frame callback (it can crash iOS release builds).
@@ -207,7 +239,7 @@ export function usePoseStream(opts: {
         frame.dispose();
       }
     },
-    [landmarker, handleResult],
+    [landmarker, handleResult, photoRequest, photoDir, handlePhoto],
   );
 
   const depthWanted = depthStatus === 'waiting' || depthStatus === 'live';
@@ -263,6 +295,14 @@ export function usePoseStream(opts: {
                 ? sampleDepthAtBody(depth, r.landmarks, r.width, r.height)
                 : null;
             scheduleOnRN(handleResult, r, probe);
+            if (photoRequest !== null && r.landmarks.length > 0) {
+              const id = photoRequest.getDirty();
+              if (id > 0) {
+                photoRequest.setBlocking(0);
+                const ok = landmarker.snapshot(frame, `${photoDir}/c${id}.jpg`, PHOTO_SIDE, PHOTO_QUALITY);
+                scheduleOnRN(handlePhoto, id, ok, r);
+              }
+            }
           }
         }
       } catch {
@@ -273,7 +313,7 @@ export function usePoseStream(opts: {
       }
       return true;
     },
-    [landmarker, handleResult],
+    [landmarker, handleResult, photoRequest, photoDir, handlePhoto],
   );
 
   const sync = useRef<{ synchronizer: CameraOutputSynchronizer; runtime: ReturnType<typeof createWorkletRuntimeForThread> } | null>(null);

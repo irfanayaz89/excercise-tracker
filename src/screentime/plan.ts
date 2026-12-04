@@ -2,7 +2,9 @@ import { mainList } from './categories';
 import { decide, EMERGENCIES_PER_DAY, EMERGENCY_MIN, ONE_MORE_MIN, ONE_MORE_PER_DAY, rollDay } from './decide';
 import { effectiveStrictness, PAUSE_MAX_S, PAUSE_PASS_MIN, PAUSE_STEP_S } from './rules';
 import { dayKey, parseHHMM, type Zone } from './time';
-import type { DayLog, Focus, Gap, ScreenTimeRules, Selection, Unlock } from './types';
+import type { DayLog, Focus, Gap, Rate, ScreenTimeRules, Selection, Unlock } from './types';
+import { stepPrice, type Ladder } from './earn';
+import { formatMin, workText } from './summary';
 
 /**
  * The bridge between the rules engine and the phone's own blocking. The app
@@ -86,6 +88,31 @@ export interface NativePlan {
   /** The app lists travel in the plan, so a change to them follows the same strictness rules as any other. */
   blocked: Selection;
   allowed: Selection;
+}
+
+/**
+ * The price on the blocked screen: what the next step of the ladder still takes, in the exercise the
+ * user picked (with their skill boost), and what it opens. Null when there's nothing to buy: earning
+ * is off, or today's most is already earned.
+ */
+export interface NativePrice {
+  /** "10 push-ups", "a 1 min plank". */
+  work: string;
+  /** "1 h", "15 min". */
+  opens: string;
+  /** A fresh day's first step, for a new day the app hasn't sent a plan for yet. */
+  firstWork: string;
+}
+
+export function nativePrice(rules: ScreenTimeRules, ladder: Ladder, pay: { rate: Rate; unit: string } | null): NativePrice | null {
+  if (!pay || !rules.earning.enabled || ladder.full) return null;
+  const left = Math.max(0, ladder.pricePe - ladder.donePe);
+  if (left <= 0) return null;
+  return {
+    work: workText(pay.rate, left, pay.unit),
+    opens: formatMin(rules.earning.stepMin),
+    firstWork: workText(pay.rate, stepPrice(rules, 0), pay.unit),
+  };
 }
 
 export function toNativePlan(zone: Zone, rules: ScreenTimeRules, logIn: DayLog, now: number, focus: Focus | null = null): NativePlan {

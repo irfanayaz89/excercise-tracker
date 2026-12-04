@@ -70,6 +70,10 @@ export interface Settings {
   plankTestMode: boolean;
   /** Pause when the camera seems to be watching a video on a screen instead of a person. */
   realPersonCheck: boolean;
+  /** Race your best set at the same level: its count and stick figure run beside you. */
+  ghostRace: boolean;
+  /** Keep one photo of each set, at its best rep, for its proof card (stays on the phone, a day). */
+  proofPhoto: boolean;
   camera: 'front' | 'back';
   voice: boolean;
   /** Speak the rep number on every rep. */
@@ -102,6 +106,8 @@ export const DEFAULT_SETTINGS: Settings = {
   targets: {},
   plankTestMode: false,
   realPersonCheck: true,
+  ghostRace: true,
+  proofPhoto: false,
   camera: 'front',
   voice: true,
   countAloud: true,
@@ -170,6 +176,8 @@ export function normalizeSettings(raw: unknown): Settings {
     targets: normalizeTargets(o.targets),
     plankTestMode: bool(o.plankTestMode, d.plankTestMode),
     realPersonCheck: bool(o.realPersonCheck, d.realPersonCheck),
+    ghostRace: bool(o.ghostRace, d.ghostRace),
+    proofPhoto: bool(o.proofPhoto, d.proofPhoto),
     camera: oneOf(o.camera, ['front', 'back'] as const, d.camera),
     voice: bool(o.voice, d.voice),
     countAloud: bool(o.countAloud, d.countAloud),

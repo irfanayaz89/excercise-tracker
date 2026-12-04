@@ -18,6 +18,7 @@ public protocol HybridPoseLandmarkerSpec_protocol: HybridObject {
   // Methods
   func load(options: PoseLandmarkerOptions) throws -> Promise<Void>
   func detect(frame: (any HybridFrameSpec)) throws -> PoseResult?
+  func snapshot(frame: (any HybridFrameSpec), path: String, maxSide: Double, quality: Double) throws -> Bool
   func close() throws -> Void
 }
 

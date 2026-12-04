@@ -83,7 +83,9 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     }
     // Below iOS 26.5 "Earn time" reaches Trueline through a notification: with those off, say so.
     if s.canEarn {
-      lines.append(notificationsOff ? "Notifications are off, so this screen can't take you there: open Trueline yourself and do a set to earn minutes." : "Do a set in Trueline to earn minutes.")
+      // The price, in the exercise picked in Trueline: "To open Instagram: 10 push-ups for 1 h."
+      let ask = STShared.priceNow().map { "To open \(app): \($0.work) for \($0.opens)." } ?? "Do a set in Trueline to earn minutes."
+      lines.append(notificationsOff ? "\(ask) Notifications are off, so this screen can't take you there: open Trueline yourself." : ask)
     }
     if s.mode == "strict" { lines.append("Strict mode: no unlocks. You chose this to stay on track.") }
     return config(shown, title, lines, kind, s, pauseLeft: 0, app: app, symbol: symbol)
@@ -141,7 +143,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
   private func label(_ b: STShared.ShieldButton, _ s: STShared.Status, pauseLeft: Int, app: String) -> String {
     switch b {
     case .open: return pauseLeft > 0 ? "Open in \(pauseLeft) s" : "Open \(app)"
-    case .earn: return "Earn time"
+    case .earn: return STShared.priceNow().map { "Do \($0.work)" } ?? "Earn time"
     case .workout: return STShared.plan?.focusKind == "key" ? "Scan my key" : "Back to workout"
     case .emergency: return "Emergency · \(STShared.plan?.emergencyMin ?? 10) min"
     case .oneMore: return (STShared.plan?.oneMoreMin ?? 1) == 1 ? "1 more minute" : "\(STShared.plan?.oneMoreMin ?? 1) more minutes"

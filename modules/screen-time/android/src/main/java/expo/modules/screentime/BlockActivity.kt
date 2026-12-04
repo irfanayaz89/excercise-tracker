@@ -184,7 +184,15 @@ class BlockActivity : Activity() {
     val options = mutableListOf<Option>()
     if (key) options += Option("Scan my key", "Point the camera at the key you printed or saved.") { openScanner() }
     if (workout) options += Option("Back to workout", "Finish your set. Your apps open when it ends.") { openTrueline() }
-    if (s.canEarn && mainHere) options += Option("Earn time", "Do a set in Trueline. Clean reps earn you minutes.") { earn() }
+    if (s.canEarn && mainHere) {
+      // The price, in the exercise picked in Trueline: "Do 10 push-ups", earning 1 h for the blocked apps.
+      val price = p?.priceOn(STCore.dayKey(now))
+      options += if (price != null) {
+        Option("Do ${price.first}", "Earns ${price.second} for your blocked apps. Trueline counts them with the camera.") { earn() }
+      } else {
+        Option("Earn time", "Do a set in Trueline. Clean reps earn you minutes.") { earn() }
+      }
+    }
     if (s.emergency) {
       val m = p?.emergencyMin ?: 10
       options += Option("Emergency · $m min", "For something urgent. ${plural(s.emergenciesLeft, "emergency unlock", "emergency unlocks")} left today.") { unlock("emergency", m) }

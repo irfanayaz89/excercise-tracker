@@ -177,6 +177,8 @@ export interface SessionSummary {
   screenTest?: boolean;
   /** Knee push-ups and knee planks were allowed (Easy, or "Allow knees down"): those count as clean. */
   kneesAllowed?: boolean;
+  /** The real-person check ran during the set (missing in sets saved before it was recorded). */
+  realCheck?: boolean;
 }
 
 export interface SessionOptions {
@@ -539,6 +541,16 @@ export class PushupSession {
 
   get currentPhase(): SessionPhase {
     return this.phase;
+  }
+
+  /** How far into the current rep (0..1: the push-up's bottom, the pull-up's top), null when unknown. */
+  get currentDepth(): number | null {
+    return this.depth;
+  }
+
+  /** Active time (pauses left out) at clock time `t`, between frames: what the ghost race runs on. */
+  activeAt(t: number): number {
+    return this.activeMs + (this.lastActiveT !== null ? Math.max(0, t - this.lastActiveT) : 0);
   }
 
   /** Pull-ups: the bar's height as a share of the picture height (where the hands rest), once known. */

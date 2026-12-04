@@ -457,3 +457,51 @@ describe('workout focus and protection gaps', () => {
     expect(mockPhone.plans.at(-1)).toMatchObject({ focusAll: true, focusKind: 'timed' });
   });
 });
+
+describe('the price on the blocked screen', () => {
+  const pushups = (r: import('../types').ScreenTimeRules) => ({ rate: r.earning.rates.pushup, unit: 'push-ups' });
+  /** The price in the last plan sent (sent beside the plan, like the colours). */
+  const price = () => (mockPhone.plans.at(-1) as unknown as { price: import('../plan').NativePrice | null }).price;
+
+  it('is what the next step takes in the picked exercise, and drops as a set makes progress', () => {
+    const st = setUp();
+    st.setPriceSource(pushups);
+    st.syncScreenTime();
+    const before = price()!;
+    expect(before).toMatchObject({ opens: '1 h' });
+    expect(before.work).toBe(before.firstWork);
+    const n = Number(/^(\d+) push-ups$/.exec(before.work)![1]);
+    expect(n).toBeGreaterThan(4);
+    // A set short of the hour sends the lower price straight away (before: only a whole hour did).
+    st.creditSet(set('pushup', 4, 4), 'p1', false);
+    expect(price()!.work).toBe(`${n - 4} push-ups`);
+    expect(price()!.firstWork).toBe(before.firstWork);
+  });
+
+  it('a plank states its price in time', () => {
+    const st = setUp();
+    st.setPriceSource((r) => ({ rate: r.earning.rates.plank, unit: 'plank' }));
+    st.syncScreenTime();
+    expect(price()!.work).toMatch(/^a (\d+ min( \d+ s)?|\d+ s) plank$/);
+  });
+
+  it('none with earning off, or when the app sets no price source', () => {
+    const st = setUp();
+    st.syncScreenTime();
+    expect(price()).toBeNull();
+    st.setPriceSource(pushups);
+    st.saveRules({ ...st.getScreenTime().rules, earning: { ...st.getScreenTime().rules.earning, enabled: false } });
+    st.syncScreenTime();
+    expect(price()).toBeNull();
+  });
+
+  it('a price source that throws never stops the plan going out', () => {
+    const st = setUp();
+    st.setPriceSource(() => {
+      throw new Error('settings unreadable');
+    });
+    st.syncScreenTime();
+    expect(price()).toBeNull();
+    expect(mockPhone.plans.at(-1)).toMatchObject({ earningEnabled: true });
+  });
+});

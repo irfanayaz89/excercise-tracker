@@ -51,6 +51,10 @@ abstract class HybridPoseLandmarkerSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun snapshot(frame: com.margelo.nitro.camera.HybridFrameSpec, path: String, maxSide: Double, quality: Double): Boolean
+  
+  @DoNotStrip
+  @Keep
   abstract fun close(): Unit
 
   // Default implementation of `HybridObject.toString()`

@@ -6,6 +6,17 @@
 import type { SessionSummary } from '@/engine/session';
 import { bestFor, saveSession } from '../history';
 
+// Ghosts live in the key-value store; history only clears them.
+const mockKv = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: (k: string) => mockKv.get(k) ?? null,
+    setItemSync: (k: string, v: string) => void mockKv.set(k, v),
+    removeItemSync: (k: string) => void mockKv.delete(k),
+  },
+}));
+
 // A database created by the first release: no plank columns yet.
 const mockDb = {
   cols: ['id', 'started_at', 'ended_at', 'total_reps', 'clean_reps', 'active_ms', 'end_reason', 'summary'],

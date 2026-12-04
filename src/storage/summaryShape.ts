@@ -138,6 +138,8 @@ export function normalizeSummary(
         : undefined,
     ...(o.screenTest === true ? { screenTest: true } : {}),
     ...(o.kneesAllowed === true ? { kneesAllowed: true } : {}),
+    // Sets saved before this was kept have neither: a proof card then says nothing about it.
+    ...(typeof o.realCheck === 'boolean' ? { realCheck: o.realCheck } : {}),
     startedAt: num(o.startedAt, row.startedAt),
     endedAt: num(o.endedAt, row.endedAt),
     activeMs: num(o.activeMs, row.activeMs),

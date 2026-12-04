@@ -1,4 +1,5 @@
 import type { SessionSummary } from '@/engine/session';
+import type { GhostTrack } from '@/features/ghost/ghost';
 
 /** The set that just ended, kept in memory so the summary screen works even if saving failed. */
 let last: {
@@ -15,6 +16,12 @@ let last: {
   earned?: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
   /** Skills this set unlocked (ids, in tree order). */
   skills?: string[];
+  /** What the set did against your ghost (shown when the ghost race is on). */
+  ghostNote?: string | null;
+  /** The set's own figure and rep times, for its proof card and replay (kept in memory only). */
+  track?: GhostTrack | null;
+  /** The ghost this set raced, for the replay (null: there was none). */
+  raced?: GhostTrack | null;
   /** Workout focus: minutes it held (ended with the set), or when a timed focus still ends. */
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 } | null = null;

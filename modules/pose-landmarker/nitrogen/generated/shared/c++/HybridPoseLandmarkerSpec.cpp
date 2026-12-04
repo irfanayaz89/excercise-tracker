@@ -19,6 +19,7 @@ namespace margelo::nitro::poselandmarker {
       prototype.registerHybridGetter("lastError", &HybridPoseLandmarkerSpec::getLastError);
       prototype.registerHybridMethod("load", &HybridPoseLandmarkerSpec::load);
       prototype.registerHybridMethod("detect", &HybridPoseLandmarkerSpec::detect);
+      prototype.registerHybridMethod("snapshot", &HybridPoseLandmarkerSpec::snapshot);
       prototype.registerHybridMethod("close", &HybridPoseLandmarkerSpec::close);
     });
   }

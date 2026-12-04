@@ -18,10 +18,10 @@ import {
   type FocusChoice,
 } from './focus';
 import { parseAnchor, trustedTime, type ClockAnchor } from './clock';
-import { mergeGaps, mergeReport, parseReport, toNativePlan } from './plan';
+import { mergeGaps, mergeReport, nativePrice, parseReport, toNativePlan, type NativePrice } from './plan';
 import { applyPending, clearOldSkips, normalizeRules, DEFAULT_RULES } from './rules';
 import { dayKey, deviceZone } from './time';
-import type { DayLog, Decision, Focus, ScreenTimeRules, Selection, Unlock } from './types';
+import type { DayLog, Decision, Focus, Rate, ScreenTimeRules, Selection, Unlock } from './types';
 
 /**
  * The colours the phone's own screens use (Android's blocked screen), in solid hex: the app's Still
@@ -35,6 +35,26 @@ export type NativeTheme = Record<
 let nativeTheme: NativeTheme | null = null;
 export function setNativeTheme(t: NativeTheme): void {
   nativeTheme = t;
+}
+
+/**
+ * The exercise the blocked screen states its price in, with its rate (skill boost included). Set by
+ * the app at start (src/app/_layout.tsx), like the colours, so this module keeps no UI imports.
+ */
+export type PriceSource = (rules: ScreenTimeRules) => { rate: Rate; unit: string } | null;
+let priceSource: PriceSource | null = null;
+export function setPriceSource(f: PriceSource): void {
+  priceSource = f;
+}
+
+/** Today's price for the blocked screen; never stops a sync. */
+function priceNow(rules: ScreenTimeRules, today: DayLog, adaptState: AdaptState | null, now: number): NativePrice | null {
+  try {
+    const learned = adaptState?.day === today.day ? adaptState : null;
+    return nativePrice(rules, todayLadder(rules, today, learned, now, deviceZone), priceSource?.(rules) ?? null);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -384,7 +404,13 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
       // The phone's report was taken above: save it before sending the plan, so a failed send can't lose it.
       publish(build(normalizeRules(rules), withToday(pastDays, today), meta, s.problems, focus, now));
       try {
-        problems = ScreenTime.sync(JSON.stringify({ ...toNativePlan(deviceZone, rules, today, now, focus), theme: nativeTheme }));
+        problems = ScreenTime.sync(
+          JSON.stringify({
+            ...toNativePlan(deviceZone, rules, today, now, focus),
+            theme: nativeTheme,
+            price: priceNow(rules, today, meta.adapt, now),
+          }),
+        );
         meta.lastSync = now;
       } catch (e) {
         problems = [`Blocking couldn't be updated: ${e instanceof Error ? e.message : String(e)}`];
@@ -548,7 +574,8 @@ export function creditSet(summary: SessionSummary, sessionId: string, demo: bool
   if (res.reason === 'earned' || res.reason === 'progress') {
     // A set that didn't finish an hour is still kept: its work carries over to the next set.
     publish({ ...s, days: withToday(s.days, res.log), meta: { ...s.meta, adapt: state, lastSetDay: res.log.day } });
-    if (res.reason === 'earned') syncScreenTime(now);
+    // The blocked screen's price changes with every set (progress lowers it): send it along.
+    syncScreenTime(now);
   }
   return res;
 }

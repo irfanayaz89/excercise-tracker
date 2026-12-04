@@ -9,6 +9,8 @@ import type { Difficulty } from '@/engine/difficulty';
 import type { PhoneOrientation } from '@/engine/types';
 import { deleteAllSessions } from '@/storage/history';
 import { resetSkills } from '@/features/skills/store';
+import { clearGhosts, hasGhosts } from '@/features/ghost/store';
+import { clearPhotos } from '@/features/proof/photoStore';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
@@ -31,10 +33,12 @@ export default function SettingsScreen() {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
   const [theme, setTheme] = useState<ThemePref>(themePref);
+  const [ghosts, setGhosts] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       setRecs(listRecordings());
+      setGhosts(hasGhosts());
     }, []),
   );
 
@@ -147,6 +151,16 @@ export default function SettingsScreen() {
           onChange={(v) => update({ rotationReminder: v })}
         />
         <ToggleRow
+          label="Proof photos"
+          hint="Keeps one photo of each set, from its best rep, so its proof card can show you instead of a stick figure. Faces are blurred unless you choose otherwise. The photo stays on this phone, is deleted after a day, and only leaves it if you share the card."
+          value={s.proofPhoto}
+          onChange={(v) => {
+            update({ proofPhoto: v });
+            // Turned off: the photos already kept go too.
+            if (!v) clearPhotos();
+          }}
+        />
+        <ToggleRow
           label="Real-person check"
           hint="Pauses the set when the camera seems to be watching a video on a screen instead of you, and does not count those seconds. Uses depth on iPhones that have it; on other phones it catches a screen held up to the camera."
           value={s.realPersonCheck}
@@ -155,6 +169,37 @@ export default function SettingsScreen() {
       </Section>
 
       <Section title="Coaching">
+        <ToggleRow
+          label="Ghost race"
+          hint="Race your best set at the same level: its count and stick figure run beside you, and pause when you pause. Backflips never race."
+          value={s.ghostRace}
+          onChange={(v) => update({ ghostRace: v })}
+        />
+        {ghosts && (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.inlineAction}
+            onPress={() =>
+              Alert.alert(
+                'Forget your ghosts?',
+                'Your best sets stay in your history. The next set at each level becomes the ghost to race.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Forget',
+                    style: 'destructive',
+                    onPress: () => {
+                      clearGhosts();
+                      setGhosts(false);
+                    },
+                  },
+                ],
+              )
+            }
+          >
+            <LinkText>Forget my ghosts</LinkText>
+          </Pressable>
+        )}
         <ToggleRow
           label="Voice coach"
           hint="Spoken cues. The phone is 2 m away, so this is how feedback reaches you."
@@ -237,6 +282,7 @@ export default function SettingsScreen() {
                     onPress: () => {
                       deleteAllSessions();
                       resetSkills();
+                      clearPhotos();
                       setProfile(null);
                       update({ safety: [], focus: [] });
                       router.dismissTo('/');
@@ -405,6 +451,8 @@ const styles = StyleSheet.create({
   // Like the other rows: text never touches the card's edge.
   // The group already pads its sides: only space above and below, so this text lines up with the rows'.
   dataPad: { paddingVertical: space.lg, gap: space.md },
+  // A link under the row it belongs to, divided like the rows around it.
+  inlineAction: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
   // The section already pads its sides, like every row in it.
   themes: { paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
   themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
