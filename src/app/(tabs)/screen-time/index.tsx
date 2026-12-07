@@ -21,7 +21,7 @@ import {
   PauseSection,
   UsageSection,
 } from '@/features/screentime/ScreenTimeExtras';
-import { appCapProblem, MAX_CATEGORIES, usesOf } from '@/screentime/categories';
+import { ALLOWED_DRIFT_NOTE, allowedStillCountsNote, appCapProblem, MAX_CATEGORIES, usesOf } from '@/screentime/categories';
 import { changeRules, countLabel, describeChange, editBase, pickApps, selectionProblem } from '@/screentime/edit';
 import { focusActive } from '@/screentime/focus';
 import {
@@ -358,7 +358,13 @@ function ScreenTimeScreenBody() {
             />
             <LinkRow
               label="Always allowed"
-              hint="Never blocked, even inside a blocked category (Phone, Maps, Messages…)."
+              hint={[
+                'Never blocked, even inside a blocked category (Phone, Maps, Messages…).',
+                Platform.OS === 'ios' && rules.allowed.apps.length > 0 ? ALLOWED_DRIFT_NOTE : null,
+                allowedStillCountsNote(rules, Platform.OS),
+              ]
+                .filter(Boolean)
+                .join(' ')}
               value={countLabel(rules.allowed)}
               onPress={guard(async () => {
                 const picked = await pickApps('Always allowed', getScreenTime().rules.allowed);

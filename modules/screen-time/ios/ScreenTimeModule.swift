@@ -75,6 +75,13 @@ public class ScreenTimeModule: Module {
       presenter.present(vc, animated: true)
     }.runOnQueue(.main)
 
+    /// iOS 26.5+: swap expired tokens for current ones. Takes the token strings the app stores and
+    /// returns old -> new for each one that changed. Throws on older iOS, or if Apple refuses.
+    Function("refreshTokens") { (current: [String: [String]]) throws -> [String: String] in
+      guard #available(iOS 26.5, *) else { throw RefreshUnavailable() }
+      return try STShared.refreshTokens(current)
+    }
+
     /// Store the plan, apply blocks for right now, and (re)start the schedules.
     /// Returns any schedule errors (empty when all is well).
     Function("sync") { (planJson: String) -> [String] in
@@ -181,6 +188,8 @@ public class ScreenTimeModule: Module {
     default: return "notDetermined"
     }
   }
+
+  private struct RefreshUnavailable: Error {}
 
   private static func summary(_ sel: FamilyActivitySelection) -> [String: Any] {
     let t = STShared.Sel(sel)

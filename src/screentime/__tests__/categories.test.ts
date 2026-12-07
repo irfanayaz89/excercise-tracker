@@ -3,7 +3,7 @@
  * The user's own categories: made once, used by any rule, kept in step, and never a way around a
  * block (an app in a blocked category stays blocked whatever other category it's in).
  */
-import { appCapProblem, linkCategories, mainList, newCategoryId, overlapsOf, shieldedApps, union, usesOf } from '../categories';
+import { allowedStillCountsNote, appCapProblem, linkCategories, mainList, newCategoryId, overlapNotes, overlapsOf, shieldedApps, union, usesOf } from '../categories';
 import { coreOf, loosens, normalizeRules, requestChange } from '../rules';
 import type { AppCategory, AppLimit, RulesCore, Selection } from '../types';
 import { lock, london, rules, T } from './helpers';
@@ -115,9 +115,54 @@ describe('what the categories screen shows', () => {
     expect(overlapsOf(base(), { id: 'x', name: 'X', apps: sel(['zoom']) })).toEqual([]);
   });
 
+  it('on Android the shared count is exact, and the rule shows only when something is shared', () => {
+    expect(overlapNotes('android', [{ name: 'Chat', count: 1 }], 1)).toEqual({
+      lines: ['Shares 1 item with Chat.'],
+      rule: expect.stringMatching(/^An app is blocked if any category/),
+    });
+    expect(overlapNotes('android', [], 3)).toEqual({ lines: [], rule: null });
+  });
+
+  it('on iPhone the count is a floor, and the rule shows whenever there are other categories', () => {
+    const shared = overlapNotes('ios', [{ name: 'Chat', count: 2 }], 1);
+    expect(shared.lines).toEqual(['Shares at least 2 items with Chat.']);
+    expect(shared.rule).toMatch(/may share more than shown/);
+    // No match found, but iPhone can't promise there's none.
+    expect(overlapNotes('ios', [], 2).rule).toMatch(/may share more than shown/);
+    // The only category: nothing to share with.
+    expect(overlapNotes('ios', [], 0)).toEqual({ lines: [], rule: null });
+  });
+
+  it('iPhone warns that an allowed app inside a category still uses up a limit, only when that can happen', () => {
+    const allowed = sel(['whatsapp']);
+    const withCat = base({ blocked: sel([], ['cat:social']), dailyLimitMin: 60, allowed });
+    expect(allowedStillCountsNote(withCat, 'ios')).toMatch(/still uses up that category’s time limit/);
+    expect(allowedStillCountsNote(withCat, 'android')).toBeNull();
+    // Nothing allowed, no daily limit, or only single apps counted: nothing to say.
+    expect(allowedStillCountsNote({ ...withCat, allowed: sel([]) }, 'ios')).toBeNull();
+    expect(allowedStillCountsNote({ ...withCat, dailyLimitMin: null }, 'ios')).toBeNull();
+    expect(allowedStillCountsNote(base({ blocked: sel(['insta']), dailyLimitMin: 60, allowed }), 'ios')).toBeNull();
+    // A per-app limit on a whole category counts too, while it's on.
+    const lim = base({ allowed, dailyLimitMin: null, appLimits: [limit({ apps: sel([], ['cat:games']) })] });
+    expect(allowedStillCountsNote(lim, 'ios')).not.toBeNull();
+    expect(allowedStillCountsNote({ ...lim, appLimits: [limit({ apps: sel([], ['cat:games']), enabled: false })] }, 'ios')).toBeNull();
+  });
+
   it('new ids never clash', () => {
     expect(newCategoryId(base())).toBe('cat-3');
     expect(newCategoryId(base({ categories: [{ ...social, id: 'cat-2' }] }))).toBe('cat-3');
+  });
+});
+
+describe('iPhone’s website cap, across every rule', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `site${i}.com`);
+
+  it('counts websites once across lists, leaves out allowed ones, and says so only on iPhone', () => {
+    const over = base({ blocked: sel([], [], many(40)), appLimits: [limit({ apps: sel([], [], many(51).slice(30)) })] });
+    expect(appCapProblem(over, 50, 'ios')).toMatch(/51 websites/);
+    expect(appCapProblem(over, 50, 'android')).toBeNull();
+    // Allowing one of them brings it back under.
+    expect(appCapProblem({ ...over, allowed: sel([], [], ['site0.com']) }, 50, 'ios')).toBeNull();
   });
 });
 
