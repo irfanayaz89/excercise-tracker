@@ -136,6 +136,22 @@ describe('what never unlocks a skill', () => {
     expect(new Set(SKILLS.map((k) => k.id)).size).toBe(SKILLS.length);
     for (const p of PATHS) for (const k of p.skills) expect(k.path).toBe(p.id);
   });
+
+  it('each skill names its own exercise ("Go for it" opens it), and only that exercise unlocks it', () => {
+    // A huge set of every exercise: whatever it unlocks must be a skill of that exercise.
+    const huge = (e: Exercise): SessionSummary => ({
+      ...reps(e, 100, { difficulty: 'hard' }),
+      view: 'side',
+      hold: holdOf(600_000),
+      holdSides: { left: holdOf(600_000), right: holdOf(600_000) },
+    });
+    for (const p of PATHS) for (const k of p.skills) expect(p.exercises).toContain(k.exercise);
+    const all = new Set(PATHS.flatMap((p) => p.exercises));
+    for (const e of all) for (const k of skillsMetBy(huge(e))) expect(k.exercise).toBe(e);
+    // The core path's crunch and side plank skills don't send you to the plank.
+    expect(SKILLS.find((k) => k.id === 'core-crunch-30')?.exercise).toBe('crunch');
+    expect(SKILLS.find((k) => k.id === 'core-side-45')?.exercise).toBe('sidePlank');
+  });
 });
 
 describe('the earning boost', () => {
@@ -161,8 +177,8 @@ describe('the earning boost', () => {
 describe('what the tree shows', () => {
   it('the flip path only once backflips are on, or a flip skill is already unlocked', () => {
     const shown = (have: string[], on: boolean) => visiblePaths(new Set(have), on).map((p) => p.id);
-    expect(shown([], false)).toEqual(['push', 'pull', 'core']);
-    expect(shown([], true)).toEqual(['push', 'pull', 'core', 'flip']);
+    expect(shown([], false)).toEqual(['push', 'pull', 'legs', 'core']);
+    expect(shown([], true)).toEqual(['push', 'pull', 'legs', 'core', 'flip']);
     expect(shown(['flip-first'], false)).toContain('flip');
   });
 

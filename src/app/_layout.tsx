@@ -6,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { installReminderHandler, syncReminders } from '@/features/reminders/reminders';
 import { AppState, Appearance, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -65,6 +66,7 @@ export default function RootLayout() {
   });
 
   useScreenTimeSync();
+  useReminders();
   // The opening animation plays once per launch, over the first screen, after the phone's own splash.
   // A restart for a new theme skips the opening animation: it should feel like a quick refresh.
   const [intro, setIntro] = useState(themeRestart === null);
@@ -84,6 +86,16 @@ export default function RootLayout() {
   if (!loaded && !error) return <View style={{ flex: 1, backgroundColor: color.ground }} />;
 
   return <AppShell intro={intro} endIntro={endIntro} />;
+}
+
+/** Reminders: planned again at launch and each time the app comes to the front. */
+function useReminders() {
+  useEffect(() => {
+    installReminderHandler();
+    void syncReminders();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void syncReminders());
+    return () => sub.remove();
+  }, []);
 }
 
 /**

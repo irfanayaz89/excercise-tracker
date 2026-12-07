@@ -20,6 +20,7 @@ export function SetupDiagram({
   const c = usePalette();
   if (exercise === 'pullup') return <PullupSetupDiagram width={width} />;
   if (exercise === 'backflip') return <BackflipSetupDiagram width={width} />;
+  if (exercise === 'squat') return <SquatSetupDiagram width={width} />;
   const h = width * 0.3;
   const portrait = orientation === 'portrait';
   const distance = portrait ? '2.5–3 m' : '1.5–2 m';
@@ -137,6 +138,40 @@ function BackflipSetupDiagram({ width }: { width: number }) {
   );
 }
 
+/** Squats: the phone stood upright on the floor, 2–3 m away, side-on to you. */
+function SquatSetupDiagram({ width }: { width: number }) {
+  const c = usePalette();
+  return (
+    <Svg
+      width={width}
+      height={width * 0.3}
+      viewBox="0 40 320 96"
+      accessibilityLabel="Stand the phone upright on the floor, 2 to 3 metres away, side-on to you, so your whole body from head to feet is in view."
+    >
+      <Line x1="6" y1="116" x2="314" y2="116" stroke={c.line} strokeWidth={2} />
+      <Rect x="18" y="78" width="22" height="36" rx="4" fill={c.raised} stroke={c.vial} strokeWidth={2} />
+      <Circle cx="29" cy="86" r="3.5" fill={c.vial} />
+      <Path d="M40 86 L304 44 L304 116 L40 110 Z" fill={c.vial} opacity={0.07} />
+      <Line x1="40" y1="124" x2="200" y2="124" stroke={c.muted} strokeWidth={1.5} strokeDasharray="4 4" />
+      <SvgText x="120" y="135" fontSize={10} fill={c.muted} fontFamily={font.mono} textAnchor="middle">
+        2–3 m
+      </SvgText>
+      {/* standing tall, side-on */}
+      <G stroke={c.chalk} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Path d="M236 76 L236 96 L238 106 L236 115" />
+        <Path d="M236 78 L240 88 L241 96" />
+      </G>
+      <Circle cx="237" cy="68" r="7" fill={c.chalk} />
+      {/* up-down arrow: counted reps */}
+      <G stroke={c.vial} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Path d="M262 70 L262 104" />
+        <Path d="M257 75 L262 70 L267 75" />
+        <Path d="M257 99 L262 104 L267 99" />
+      </G>
+    </Svg>
+  );
+}
+
 function PullupSetupDiagram({ width }: { width: number }) {
   const c = usePalette();
   return (
@@ -173,6 +208,7 @@ export function RepDiagram({ width = 320, exercise = 'pushup' }: { width?: numbe
   if (exercise === 'crunch') return <CrunchDiagram width={width} />;
   if (exercise === 'pullup') return <PullupDiagram width={width} />;
   if (exercise === 'backflip') return <BackflipDiagram width={width} />;
+  if (exercise === 'squat') return <SquatDiagram width={width} />;
   return (
     <Svg
       width={width}
@@ -232,6 +268,40 @@ function PullupDiagram({ width }: { width: number }) {
       </SvgText>
       <SvgText x="240" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
         TOP · CHIN OVER THE BAR
+      </SvgText>
+    </Svg>
+  );
+}
+
+/** A squat, side-on facing right: standing tall, then down until the thighs are near level. */
+function SquatDiagram({ width }: { width: number }) {
+  const c = usePalette();
+  return (
+    <Svg
+      width={width}
+      height={(width * 90) / 320}
+      viewBox="0 20 320 90"
+      accessibilityLabel="A squat counts from standing tall, down until your thighs are near level with the floor, about 90 degrees at the knee, and back up to standing"
+    >
+      <Line x1="6" y1="92" x2="150" y2="92" stroke={c.line} strokeWidth={2} />
+      <Line x1="170" y1="92" x2="314" y2="92" stroke={c.line} strokeWidth={2} />
+      <G stroke={c.chalk} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {/* top: standing tall */}
+        <Path d="M78 46 L78 68 L79 80 L78 91 L84 91" />
+        <Path d="M78 48 L80 60 L81 68" />
+        {/* bottom: hips back, thighs near level, arms forward */}
+        <Path d="M246 52 L234 72 L256 72 L254 91 L260 91" />
+        <Path d="M246 54 L268 57" />
+      </G>
+      <Circle cx="79" cy="38" r="6.5" fill={c.chalk} />
+      <Circle cx="250" cy="44" r="6.5" fill={c.chalk} />
+      <Circle cx="79" cy="80" r="3.5" fill={c.vial} />
+      <Circle cx="256" cy="72" r="3.5" fill={c.vial} />
+      <SvgText x="78" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
+        TOP · STANDING TALL
+      </SvgText>
+      <SvgText x="242" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
+        BOTTOM · THIGHS ~LEVEL
       </SvgText>
     </Svg>
   );
@@ -400,7 +470,21 @@ export function ExerciseGlyph({ exercise, active = true, size = 44 }: { exercise
   return (
     <Svg width={size} height={(size * 30) / 44} viewBox="0 0 44 30" accessibilityElementsHidden importantForAccessibility="no">
       <Line x1="1" y1="27.5" x2="43" y2="27.5" stroke={c.line} strokeWidth={1.5} />
-      {exercise === 'backflip' ? (
+      {exercise === 'squat' ? (
+        <>
+          {/* squat: down at depth, thighs near level, arms forward, with an up-down arrow */}
+          <G stroke={ink} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <Path d="M15 11 L11 19 L20 19 L19 26.5 L22 26.5" />
+            <Path d="M15 12 L23 13" />
+          </G>
+          <Circle cx="17" cy="7" r="3" fill={ink} />
+          <G stroke={accent} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <Path d="M33 7 L33 18" />
+            <Path d="M30.5 9.5 L33 7 L35.5 9.5" />
+            <Path d="M30.5 15.5 L33 18 L35.5 15.5" />
+          </G>
+        </>
+      ) : exercise === 'backflip' ? (
         <>
           {/* backflip: a tucked body upside down in the air, with a turning arrow round it */}
           <G stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none">
@@ -500,7 +584,7 @@ export function PlankGhost({
   facing: 'left' | 'right';
   /**
    * Push-ups start from a high plank; the plank shows a forearm plank; 'side' is a side plank;
-   * 'crunch' lies on the back; 'stand' stands side-on (backflips).
+   * 'crunch' lies on the back; 'stand' stands side-on (backflips and squats).
    */
   variant?: PlankVariant | 'side' | 'crunch' | 'front' | 'stand';
 }) {
@@ -564,7 +648,7 @@ export function PlankGhost({
     );
   }
   if (variant === 'stand') {
-    // Standing tall, side-on (backflips): drawn in its own upright box, centred, feet on the line.
+    // Standing tall, side-on (backflips and squats): drawn in its own upright box, centred, feet on the line.
     const s = height / 56;
     const cx = width / 2;
     const Q = (x: number, y: number) => `${cx + (flip ? -x : x) * s} ${y * s}`;

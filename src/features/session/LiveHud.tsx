@@ -30,6 +30,7 @@ export function CountColumn({
   compact,
   screenH = 1000,
   extra,
+  setOf,
 }: {
   snap: SessionSnapshot;
   repMarks: boolean[];
@@ -38,6 +39,8 @@ export function CountColumn({
   screenH?: number;
   /** A line under the count (the ghost race). */
   extra?: ReactNode;
+  /** Which set of a workout this is, e.g. "Set 2 of 3". */
+  setOf?: string | null;
 }) {
   const [{ voice }] = useSettings();
   // With a screen reader on and the voice coach off, each rep is read out once. Android: the count
@@ -58,10 +61,10 @@ export function CountColumn({
       style={styles.count}
       accessible
       // No running clock in the label: it would change every second and be read again and again.
-      accessibilityLabel={`${snap.reps} ${snap.reps === 1 ? 'rep' : 'reps'}${snap.targetReps ? ` of ${snap.targetReps}` : ''}, ${snap.cleanReps} clean`}
+      accessibilityLabel={`${setOf ? `${setOf}: ` : ''}${snap.reps} ${snap.reps === 1 ? 'rep' : 'reps'}${snap.targetReps ? ` of ${snap.targetReps}` : ''}, ${snap.cleanReps} clean`}
       accessibilityLiveRegion={!voice ? 'polite' : 'none'}
     >
-      <Label>{snap.targetReps ? `Reps · target ${snap.targetReps}` : 'Reps'}</Label>
+      <Label>{`${setOf ?? 'Reps'}${snap.targetReps ? ` · target ${snap.targetReps}` : ''}`}</Label>
       {/* Each rep squeezes the number and springs it wide again: the screen moves with you. */}
       <StretchNumber value={String(snap.reps)} size={size} color={snap.reps > 0 && !lastClean ? color.cue : color.chalk} bump={snap.reps} />
       <View style={styles.subRow}>
@@ -84,12 +87,15 @@ export function TimerColumn({
   compact,
   screenH = 1000,
   extra,
+  setOf,
 }: {
   snap: SessionSnapshot;
   compact: boolean;
   screenH?: number;
   /** A line under the clock (the ghost race). */
   extra?: ReactNode;
+  /** Which set of a workout this is, e.g. "Set 2 of 3". */
+  setOf?: string | null;
 }) {
   const h = snap.hold;
   const goodMs = h?.goodMs ?? 0;
@@ -99,7 +105,7 @@ export function TimerColumn({
   const breaks = h?.breaks ?? 0;
   const side = snap.exercise === 'sidePlank';
   const name = EXERCISES[snap.exercise].label;
-  const which = side && snap.activeSide ? ` · ${snap.activeSide}` : '';
+  const which = `${side && snap.activeSide ? ` · ${snap.activeSide}` : ''}${setOf ? ` · ${setOf.toLowerCase()}` : ''}`;
   const each = side ? ' each' : '';
   return (
     <View
@@ -196,6 +202,11 @@ export function DepthColumn({ snap }: { snap: SessionSnapshot }) {
       ) : snap.exercise === 'backflip' ? (
         // How far round the body has turned in this attempt.
         <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} label="Turn" rising />
+      ) : snap.exercise === 'squat' ? (
+        <>
+          <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} />
+          {snap.metrics?.kneeDeg != null && <Mono tone="muted">{`${Math.round(snap.metrics.kneeDeg)}°`}</Mono>}
+        </>
       ) : (
         <>
           <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} />

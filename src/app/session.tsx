@@ -28,7 +28,11 @@ import { setLastSummary } from '@/session/lastSummary';
 import { useSnapshot } from '@/session/snapshotStore';
 import { useControllerUi, useSessionController, type Controller } from '@/session/useSessionController';
 import { saveSession } from '@/storage/history';
-import { useSettings, type Settings } from '@/storage/settings';
+import { targetFor, useSettings, type Settings } from '@/storage/settings';
+import { factsOf } from '@/features/progress/nextStep';
+import { settleStage } from '@/features/workouts/programStore';
+import { syncReminders } from '@/features/reminders/reminders';
+import { isFinished, nextTarget, recordWorkoutSet, workoutFor } from '@/features/workouts/workout';
 import { PlankGhost } from '@/ui/Diagrams';
 import { Button, Label } from '@/ui/primitives';
 import { SkeletonOverlay } from '@/ui/SkeletonOverlay';
@@ -59,17 +63,26 @@ export default function SessionScreen() {
 function SessionBody() {
   // One set uses the settings it started with; changes apply to the next set.
   const [liveSettings] = useSettings();
-  const params = useLocalSearchParams<{ demo?: string; ex?: string; level?: string; view?: string }>();
+  const params = useLocalSearchParams<{ demo?: string; ex?: string; level?: string; view?: string; save?: string }>();
   // demo=<scenario> plays a scripted synthetic set (see useDemoFeed); a demo can
   // also pick the exercise, level and camera view (`ex=plank`, `level=hard`,
   // `view=front`) without changing Settings.
   const scenario = demoScenario(params.demo);
   const demo = scenario !== null;
+  // Development builds only: `save=1` keeps a demo set like a real one (history, workouts, programs),
+  // so flows that need saved sets can be tried on a simulator, which has no camera.
+  const keepDemo = __DEV__ && demo && params.save === '1';
   const [settings] = useState<Settings>(() => {
     // Pull-ups and backflips: the phone stands upright (portrait) to fit the bar, or the jump, and the body.
     const upright = (s: Settings): Settings =>
       s.exercise === 'pullup' || EXERCISES[s.exercise].portraitOnly ? { ...s, orientation: 'portrait' } : s;
-    if (!demo) return upright(liveSettings);
+    if (!demo || keepDemo) {
+      const base = keepDemo && isExercise(params.ex) ? { ...liveSettings, exercise: params.ex } : liveSettings;
+      // A workout's set runs to that set's own target.
+      const w = workoutFor(base.exercise);
+      const t = w ? nextTarget(w) : null;
+      return upright(t === null ? base : { ...base, targets: { ...base.targets, [base.exercise]: t } });
+    }
     const s: Settings = {
       ...liveSettings,
       ...(isExercise(params.ex) ? { exercise: params.ex } : {}),
@@ -119,6 +132,7 @@ function SessionBody() {
         usingFallbackCamera={false}
         withDepth={false}
         demo
+        keepDemo={keepDemo}
         scenario={scenario ?? 'basic'}
       />
     );
@@ -167,6 +181,7 @@ function LiveSession({
   usingFallbackCamera,
   withDepth,
   demo = false,
+  keepDemo = false,
   scenario = 'basic',
 }: {
   settings: Settings;
@@ -175,8 +190,17 @@ function LiveSession({
   /** The camera can deliver depth for the real-person check. */
   withDepth: boolean;
   demo?: boolean;
+  /** Development only: save this demo set as if it were real. */
+  keepDemo?: boolean;
   scenario?: DemoScenario;
 }) {
+  /** Synthetic and kept out of history: a demo, unless a development build asked to keep it. */
+  const unsaved = demo && !keepDemo;
+  // A set of a workout says which one it is, while it runs.
+  const [setOf] = useState(() => {
+    const w = unsaved ? null : workoutFor(settings.exercise);
+    return w ? `Set ${w.sets.length + 1} of ${w.plan.targets.length}` : null;
+  });
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
   const [stage, setStage] = useState({ w: winW, h: winH });
@@ -239,8 +263,27 @@ function LiveSession({
       // Whether the real-person check watched this set: a proof card only claims what ran.
       summary = { ...summary, realCheck: settings.realPersonCheck && !screenTest && !demo };
       const ex = summary.exercise ?? 'pushup';
+      // The target it ran with, so the summary can say what to aim for next.
+      const target = targetFor(settings, ex);
+      if (target > 0) summary = { ...summary, target };
+      // A set of a workout (or a program stage) says which, so its summary can lead on to the next.
+      const workout = unsaved ? null : workoutFor(ex);
+      if (workout)
+        summary = {
+          ...summary,
+          workout: { id: workout.id, set: workout.sets.length + 1, of: workout.plan.targets.length, restSec: workout.plan.restSec },
+          ...(workout.plan.program ? { program: workout.plan.program } : {}),
+        };
       // A demo set is synthetic: show its summary but keep it out of your history.
-      const id = demo ? null : saveSession(summary, wallStart);
+      const id = unsaved ? null : saveSession(summary, wallStart);
+      try {
+        if (workout) {
+          recordWorkoutSet(workout, { savedId: id, value: factsOf(summary).value });
+          if (isFinished(workout)) settleStage(workout);
+        }
+      } catch {
+        // A workout must never get in the way of saving a set.
+      }
       // Only a saved, real set earns screen time (and only once: the id is its key).
       let earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null = null;
       // Skills unlocked before this set make it earn a little more; the ones it unlocks count from
@@ -314,13 +357,15 @@ function LiveSession({
       }
       // The proof photo, if the setting is on: the best rep's, kept under the set's id (else dropped).
       c.keepProofPhoto(id && !screenTest ? id : null);
-      setLastSummary({ summary, wallStart, savedId: id, demo, earned, focus, skills, ghostNote: note, track, raced: ghost });
+      setLastSummary({ summary, wallStart, savedId: id, demo: unsaved, earned, focus, skills, ghostNote: note, track, raced: ghost });
       // Tuning recordings are of real people only.
       if (!demo) void c.saveTuningRecording(modelRef.current);
+      // A set today: today's reminder isn't needed any more.
+      if (id) void syncReminders();
       allowLeaveRef.current?.();
       router.replace({ pathname: '/summary/[id]', params: { id: id ?? 'last', fresh: '1' } });
     },
-    [demo, settings.backflip.screenTest, settings.ghostRace, settings.realPersonCheck, ghost],
+    [demo, unsaved, settings, ghost],
   );
 
   // A proof photo only of a real set of you: not a demo, a screen test (a video) or a backflip.
@@ -492,6 +537,7 @@ function LiveSession({
         onLeave={leave}
         requestEndRef={requestEndRef}
         ghost={ghost}
+        setOf={setOf}
       />
     </View>
   );
@@ -529,7 +575,7 @@ function StageDecor({
             height={width * 0.78 * 0.56}
             facing={snap.side === 'right' ? 'right' : 'left'}
             variant={
-              snap.exercise === 'backflip'
+              snap.exercise === 'backflip' || snap.exercise === 'squat'
                 ? 'stand'
                 : snap.view === 'front'
                   ? 'front'
@@ -572,6 +618,7 @@ function Hud({
   onLeave,
   requestEndRef,
   ghost,
+  setOf,
 }: {
   ctrl: Controller;
   landscape: boolean;
@@ -588,6 +635,8 @@ function Hud({
   onLeave: () => void;
   requestEndRef: React.RefObject<(() => void) | null>;
   ghost: GhostTrack | null;
+  /** Which set of a workout this is, e.g. "Set 2 of 3". */
+  setOf: string | null;
 }) {
   const insets = useSafeAreaInsets();
   const bottomPad = useBottomPad();
@@ -680,9 +729,9 @@ function Hud({
         <View style={[styles.side, landscape ? styles.sideLandscape : styles.sidePortrait]} pointerEvents="box-none">
           {(counting || worked) &&
             (plank ? (
-              <TimerColumn snap={snap} compact={!landscape} screenH={countH} extra={ghostLine} />
+              <TimerColumn snap={snap} compact={!landscape} screenH={countH} extra={ghostLine} setOf={setOf} />
             ) : (
-              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} screenH={countH} extra={ghostLine} />
+              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} screenH={countH} extra={ghostLine} setOf={setOf} />
             ))}
           <View style={{ flex: 1, minHeight: 0 }} />
           <Button

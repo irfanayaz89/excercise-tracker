@@ -77,6 +77,13 @@
       "expo-sqlite",
       "expo-sharing",
       [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "enableRemoteNotifications": false
+        }
+      ],
+      [
         "expo-screen-orientation",
         {
           "initialOrientation": "PORTRAIT_UP"

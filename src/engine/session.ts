@@ -17,6 +17,7 @@ import { RealityCheck, type DepthProbe, type RealityIssue } from './reality';
 import { MetricMedian } from './smoothing';
 import { HINT_FAULTS, RepCounter, type MissRecord, type RepFault, type RepPhase, type RepRecord } from './repCounter';
 import { CrunchCounter, type CrunchPhase } from './crunchCounter';
+import { checkSquatStart, readSquat, SquatCounter, type SquatReading } from './squat';
 import {
   checkHangStart,
   PullupCounter,
@@ -179,6 +180,12 @@ export interface SessionSummary {
   kneesAllowed?: boolean;
   /** The real-person check ran during the set (missing in sets saved before it was recorded). */
   realCheck?: boolean;
+  /** The set's target when it started: reps, or seconds of good form (0 or missing: an open set). */
+  target?: number;
+  /** One set of a multi-set workout: which one, of how many, and the rest between them. */
+  workout?: { id: string; set: number; of: number; restSec: number };
+  /** Done as a step of a program (see features/progress/programs.ts). */
+  program?: { id: string; stage: number };
 }
 
 export interface SessionOptions {
@@ -234,7 +241,9 @@ export class PushupSession {
   private checkSmoother = new MetricMedian();
   /** Same, for the form readings during reps (body line, hips, neck). */
   private formSmoother = new MetricMedian();
-  private counter: RepCounter | CrunchCounter | PullupCounter | FlipCounter | null = null;
+  private counter: RepCounter | CrunchCounter | PullupCounter | FlipCounter | SquatCounter | null = null;
+  /** Squats: this frame's reading (knee bend and lean). */
+  private squat: SquatReading | null = null;
   private pullupGate: PullupFramingGate;
   private flipGate: FlipFramingGate;
   /** Backflips: this frame's reading (the body's turn, the hips, the feet). */
@@ -345,6 +354,7 @@ export class PushupSession {
       this.flip = readFlip(pose, this.cfg);
       return { framing: this.flipGate.check(pose), metrics: this.flip ? flipMetrics(this.flip) : null, chain };
     }
+    if (this.exercise === 'squat') this.squat = readSquat(chain, pose.t, this.cfg);
     if (this.front) {
       const framing = this.frontGate.check(pose);
       return { framing, metrics: pose.detected ? frontMetrics(pose, this.cfg, this.exercise) : null, chain };
@@ -583,6 +593,11 @@ export class PushupSession {
     }
     if (this.exercise === 'pullup' || this.exercise === 'backflip')
       return this.phase === 'body-check' && this.plankIssues.length > 0 ? 1 : 0;
+    if (this.exercise === 'squat') {
+      if (this.phase === 'body-check') return this.plankIssues.length > 0 ? 1 : 0;
+      const lean = this.squat?.leanDeg ?? null;
+      return this.cfg.form.enabled && lean !== null && lean > this.cfg.squat.leanFaultDeg ? 1 : 0;
+    }
     // Count-only mode (Easy) never colours the body as a fault.
     if (this.exercise === 'crunch') {
       if (this.phase === 'body-check') return this.plankIssues.length > 0 ? 1 : 0;
@@ -703,7 +718,9 @@ export class PushupSession {
         ? checkHangStart(this.pull, this.cfg)
         : this.exercise === 'backflip'
           ? checkStandStart(this.flip, this.cfg)
-          : this.front
+          : this.exercise === 'squat'
+            ? checkSquatStart(this.squat, this.cfg)
+            : this.front
             ? checkFrontStart(pose, smoothed, this.cfg, this.exercise)
             : checkPlank(smoothed, this.cfg, this.exercise);
     this.plankIssues = plank.issues;
@@ -765,7 +782,9 @@ export class PushupSession {
             ? new PullupCounter(this.cfg, cal)
             : this.exercise === 'backflip'
               ? new FlipCounter(this.cfg)
-              : new RepCounter(this.cfg, cal);
+              : this.exercise === 'squat'
+                ? new SquatCounter(this.cfg, cal)
+                : new RepCounter(this.cfg, cal);
     if (this.startedAt === null) this.startedAt = t;
     this.lostSince = null;
     this.outOfPositionSince = null;
@@ -816,7 +835,9 @@ export class PushupSession {
           ? this.pull !== null && this.pull.mouthY !== null && this.pull.wrist !== null
           : this.exercise === 'backflip'
             ? this.flip !== null && this.flip.angle !== null
-            : metrics.elbowDeg !== null || metrics.shoulderHeight !== null);
+            : this.exercise === 'squat'
+              ? this.squat !== null && this.squat.kneeDeg !== null
+              : metrics.elbowDeg !== null || metrics.shoulderHeight !== null);
     this.noteCoverage(t, usable);
     // Say what is out of view, mid-set too (rate-limited like every cue). Mid-flip the body is
     // expected to leave the standing frame, so only between flips.
@@ -858,6 +879,12 @@ export class PushupSession {
     }
     if (this.exercise === 'pullup') {
       this.evaluatePullup(this.pull!, t);
+      return;
+    }
+    if (this.exercise === 'squat') {
+      const counter = this.counter as SquatCounter;
+      this.depth = counter.depthProgress(this.squat!);
+      this.handleRepEvent(counter.update(this.squat!), t);
       return;
     }
     if (this.exercise === 'backflip') {
@@ -1080,8 +1107,9 @@ export class PushupSession {
     if (this.front) {
       if (pose.detected) pts.push(...frontContacts(pose, this.cfg));
     } else if (chain) {
+      // Squats: only the feet stay planted (hands and hips move with every rep).
       const hand = this.exercise === 'crunch' ? { p: chain.hip, v: chain.vis.hip } : { p: chain.wrist, v: chain.vis.wrist };
-      if (hand.v >= min) pts.push({ x: hand.p.x / pose.width, y: hand.p.y / pose.height });
+      if (this.exercise !== 'squat' && hand.v >= min) pts.push({ x: hand.p.x / pose.width, y: hand.p.y / pose.height });
       if (chain.vis.ankle >= min) pts.push({ x: chain.ankle.x / pose.width, y: chain.ankle.y / pose.height });
     } else return;
     const a = this.phoneGate.attitude;
@@ -1173,8 +1201,8 @@ export class PushupSession {
     const m = this.metrics;
     if (!m) return false;
     if (this.exercise === 'crunch') return m.trunkLiftDeg !== null && m.trunkLiftDeg > this.cfg.crunch.outLiftDeg * 0.75;
-    // Standing is a backflip's start position, not getting up.
-    if (this.exercise === 'backflip') return false;
+    // Standing is a backflip's (and a squat's) start position, not getting up.
+    if (this.exercise === 'backflip' || this.exercise === 'squat') return false;
     return m.trunkTiltDeg !== null && m.trunkTiltDeg > this.cfg.plank.maxTrunkTiltDeg;
   }
 

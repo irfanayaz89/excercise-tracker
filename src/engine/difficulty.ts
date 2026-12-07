@@ -131,6 +131,17 @@ const CRUNCH_PRESETS: Record<Difficulty, DeepPartial<EngineConfig>> = {
 };
 
 /**
+ * Squats: standing, seen side-on, so the arms are not needed and distance isn't judged by span.
+ * Easy counts a half squat; Medium about level thighs; Hard a little deeper, with a stricter lean.
+ */
+const SQUAT_PRESETS: Record<Difficulty, DeepPartial<EngineConfig>> = {
+  // The knee angle needs the ankles, so the feet stay required even on Easy.
+  easy: { framing: { requireArms: false, requireFeet: true, standing: true }, squat: { downDeg: 115, partialDeg: 145 } },
+  medium: { framing: { requireArms: false, standing: true }, squat: { downDeg: 100, leanFaultDeg: 60 } },
+  hard: { framing: { requireArms: false, standing: true }, squat: { downDeg: 90, leanFaultDeg: 50 } },
+};
+
+/**
  * Front view (facing the phone: push-ups and the plank). The feet are not
  * needed (they sit behind the body head-on); the face and both hands are.
  * Push-ups: depth is read from the shoulders dropping towards the hands, whose
@@ -176,6 +187,7 @@ export function difficultyOverrides(d: Difficulty, opts: DifficultyOptions = {})
   if (opts.exercise === 'sidePlank') base = combine(base, SIDE_PLANK_PRESETS[d]);
   if (opts.exercise === 'crunch') base = combine(base, CRUNCH_PRESETS[d]);
   if (opts.exercise === 'pullup') base = combine(base, PULLUP_PRESETS[d]);
+  if (opts.exercise === 'squat') base = combine(base, SQUAT_PRESETS[d]);
   if (opts.exercise === 'backflip') base = combine(combine(base, BACKFLIP_COMMON), BACKFLIP_PRESETS[d]);
   if (opts.view === 'front' && opts.exercise && EXERCISES[opts.exercise].frontView) base = combine(base, frontPreset(d, opts.exercise));
   return { ...base, allowKneeling: d === 'easy' ? true : (opts.allowKneeling ?? false) };

@@ -16,6 +16,8 @@ import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
+import { hourText, REMINDER_HOURS, useReminderSettings } from '@/features/reminders/useReminders';
+import { scheduledReminders, sendTestReminder } from '@/features/reminders/reminders';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
 import { FLIP_PUSHUPS } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
@@ -60,7 +62,7 @@ export default function SettingsScreen() {
         />
         <ChoiceRow
           label="Daily target"
-          hint="Reps count push-ups, pull-ups and crunches; plank time counts both planks. Today shows how far you are."
+          hint="Reps count push-ups, squats, pull-ups and crunches; plank time counts both planks. Today shows how far you are."
           value={s.dailyGoal}
           options={[
             ['none', 'None'],
@@ -113,6 +115,8 @@ export default function SettingsScreen() {
           />
         </Section>
       ) : null}
+
+      <RemindersSection />
 
       <Section title="Look">
         <ChoiceRow
@@ -312,6 +316,27 @@ export default function SettingsScreen() {
             onChange={(v) => update({ model: v as Settings['model'] })}
           />
 
+          {__DEV__ && (
+            <LinkRow
+              label="Scheduled reminders"
+              hint="Lists the reminders the phone will show (development builds only)."
+              onPress={() =>
+                void scheduledReminders().then((list) =>
+                  Alert.alert(
+                    `${list.length} scheduled`,
+                    list.map((r) => `${r.at ? `about ${new Date(r.at).toLocaleString()}` : '?'}\n${r.title}: ${r.body}`).join('\n\n') || 'None',
+                  ),
+                )
+              }
+            />
+          )}
+          {__DEV__ && (
+            <LinkRow
+              label="Send a test reminder"
+              hint="Shows the next reminder in 5 seconds. Leave the app to see it as a banner."
+              onPress={() => void sendTestReminder()}
+            />
+          )}
           <ToggleRow
             label="Show tracking details"
             hint="Frame rate, model speed and live joint angles on the set screen."
@@ -475,3 +500,27 @@ const styles = StyleSheet.create({
   recs: { margin: space.md, borderRadius: 22, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass },
   recRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.md, paddingVertical: space.sm },
 });
+
+/** One reminder a day, only on days without a set, at a time from the list. */
+function RemindersSection() {
+  const { reminders, setOn, setHour } = useReminderSettings();
+  return (
+    <Section title="Reminders">
+      <ToggleRow
+        label="Remind me to train"
+        hint="One reminder a day at the time below, only on days without a set, and a word when your weekly streak needs a set. If you stop opening Trueline, they stop after three days."
+        value={reminders.on}
+        onChange={(v) => void setOn(v)}
+      />
+      {reminders.on && (
+        <ChoiceRow
+          label="Time"
+          hint="Pick a time you're usually free to do a set."
+          value={String(reminders.hour)}
+          options={REMINDER_HOURS.map((h) => [String(h), hourText(h)] as [string, string])}
+          onChange={(v) => setHour(Number(v))}
+        />
+      )}
+    </Section>
+  );
+}

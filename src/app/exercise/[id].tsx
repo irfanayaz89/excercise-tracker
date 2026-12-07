@@ -16,7 +16,9 @@ import { effectiveStrictness } from '@/screentime/rules';
 import { setFocusBlockAll, setFocusChoice, useScreenTime } from '@/screentime/store';
 import { difficultyCopy, formatDuration, rotationCopy } from '@/session/copy';
 import { bestFor, dailyTotals, listSessionsFor, listSessionsSince, type SessionRow } from '@/storage/history';
-import { HOLD_TARGETS, repTargets, targetFor, useSettings } from '@/storage/settings';
+import { HOLD_TARGETS, repTargets, REST_CHOICES, SET_CHOICES, targetFor, useSettings } from '@/storage/settings';
+import { ProgramCards } from '@/features/workouts/ProgramCard';
+import { beginWorkout, clearWorkout, type WorkoutPlan } from '@/features/workouts/workout';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
@@ -29,6 +31,12 @@ import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotatio
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { WeekBars } from '@/ui/WeekBars';
+
+/** The target chips, plus the current target when it's a number of its own (set by a next step or a program). */
+function targetChips(exercise: Exercise, current: number): number[] {
+  const chips = isTimed(exercise) ? HOLD_TARGETS : repTargets(exercise);
+  return chips.includes(current) ? chips : [...chips, current].sort((a, b) => a - b);
+}
 
 /** One exercise: how it went this week, setup, level, target, Start, and its own history. */
 export default function ExerciseScreen() {
@@ -86,16 +94,24 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
   const view = viewFor(exercise, settings.views);
   const notes = safetyNotes(settings.safety, exercise);
 
-  const go = (demo: boolean) => {
+  // More than one set (never for backflips) is a workout: each set at the target, with a rest between.
+  const sets = exercise === 'backflip' ? 1 : settings.sets;
+  const plan: WorkoutPlan | null =
+    sets > 1 ? { exercise, targets: Array.from({ length: sets }, () => targetFor(settings, exercise)), restSec: settings.restSec } : null;
+
+  const go = (demo: boolean, workout: WorkoutPlan | null) => {
     // The set runs with this exercise; the choice is remembered for next time.
     update({ exercise });
+    // A new start always replaces a workout left unfinished.
+    if (!demo && workout) beginWorkout(workout);
+    else clearWorkout();
     if (demo) router.push({ pathname: '/session', params: { demo: '1', ex: exercise } });
     // The step-by-step guide comes first in guided mode, and before anyone's first set of an exercise.
     else if (guided || rows.length === 0) router.push({ pathname: '/guide', params: { ex: exercise } });
     else router.push('/session');
   };
 
-  const start = (demo = false) =>
+  const start = (demo = false, workout: WorkoutPlan | null = plan) =>
     guard(() => {
       // Landscape only tracks well when the picture turns with the phone: ask first.
       // Pull-ups always run in portrait (the phone stands facing the bar).
@@ -107,7 +123,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
         !settings.rotationReminder ||
         rotationRecentlyConfirmed()
       ) {
-        go(demo);
+        go(demo, workout);
         return;
       }
       const c = rotationCopy(Platform.OS);
@@ -116,7 +132,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
           text: "Don't remind me",
           onPress: () => {
             update({ rotationReminder: false });
-            go(false);
+            go(false, workout);
           },
         },
         {
@@ -125,7 +141,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
           isPreferred: true,
           onPress: () => {
             confirmRotationOff();
-            go(false);
+            go(false, workout);
           },
         },
       ]);
@@ -203,25 +219,39 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
           <View style={{ gap: space.md }}>
             <Label>{info.perSide ? 'Target · each side' : 'Target'}</Label>
             <View style={styles.chips}>
-              {timed
-                ? HOLD_TARGETS.map((t) => (
-                    <Chip
-                      key={t}
-                      label={t === 0 ? 'Open' : formatDuration(t * 1000)}
-                      selected={targetFor(settings, exercise) === t}
-                      onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
-                    />
-                  ))
-                : repTargets(exercise).map((t) => (
-                    <Chip
-                      key={t}
-                      label={t === 0 ? 'Open' : String(t)}
-                      selected={targetFor(settings, exercise) === t}
-                      onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
-                    />
-                  ))}
+              {targetChips(exercise, targetFor(settings, exercise)).map((t) => (
+                <Chip
+                  key={t}
+                  label={t === 0 ? 'Open' : timed ? formatDuration(t * 1000) : String(t)}
+                  selected={targetFor(settings, exercise) === t}
+                  onPress={() => update({ targets: { ...settings.targets, [exercise]: t } })}
+                />
+              ))}
             </View>
           </View>
+
+          {exercise !== 'backflip' && (
+            <View style={{ gap: space.md }}>
+              <Label>Sets</Label>
+              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Sets">
+                {SET_CHOICES.map((n) => (
+                  <Chip key={n} label={String(n)} selected={settings.sets === n} onPress={() => update({ sets: n })} />
+                ))}
+              </View>
+              {settings.sets > 1 && (
+                <>
+                  <Label>Rest between sets</Label>
+                  <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Rest between sets">
+                    {REST_CHOICES.map((r) => (
+                      <Chip key={r} label={formatDuration(r * 1000)} selected={settings.restSec === r} onPress={() => update({ restSec: r })} />
+                    ))}
+                  </View>
+                </>
+              )}
+            </View>
+          )}
+
+          <ProgramCards exercise={exercise} onStart={(p) => start(false, p)} />
 
           {/* Camera view, phone, difficulty and focus: set once, rarely changed, so one row says what they are. */}
           <SetOptions exercise={exercise} view={view} />
@@ -245,7 +275,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
       </FixedHeader>
       {/* Start is always in reach, not after the whole page (like the guide's footer). */}
       <View style={[styles.footer, { backgroundColor: pal.ground, paddingBottom: bottomPad }]}>
-        <Button label={`Start ${info.label.toLowerCase()}`} size="lg" onPress={start()} />
+        <Button label={plan ? `Start ${plan.targets.length} sets` : `Start ${info.label.toLowerCase()}`} size="lg" onPress={start()} />
       </View>
     </View>
   );

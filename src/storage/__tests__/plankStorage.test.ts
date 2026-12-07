@@ -18,7 +18,7 @@ describe('plank settings', () => {
       targetHoldSec: 60,
       plankTestMode: true,
     });
-    expect(normalizeSettings({ exercise: 'squat', targetHoldSec: 37, plankTestMode: 'yes' })).toMatchObject({
+    expect(normalizeSettings({ exercise: 'lunge', targetHoldSec: 37, plankTestMode: 'yes' })).toMatchObject({
       exercise: DEFAULT_SETTINGS.exercise,
       targetHoldSec: DEFAULT_SETTINGS.targetHoldSec,
       plankTestMode: false,
@@ -267,7 +267,7 @@ describe('side plank storage', () => {
       1,
       now,
     );
-    expect(today.byExercise).toEqual({ pushup: 10, pullup: 0, crunch: 15, plank: 40000, sidePlank: 50000, backflip: 0 });
+    expect(today.byExercise).toEqual({ pushup: 10, squat: 0, pullup: 0, crunch: 15, plank: 40000, sidePlank: 50000, backflip: 0 });
     expect(today.reps).toBe(10);
     expect(today.holdMs).toBe(90000);
   });

@@ -54,6 +54,8 @@ export const FLIP_PUSHUPS = 10;
 
 export const DEFAULT_RATES: Record<Exercise, Rate> = {
   pushup: { perCleanRep: 1, perFlaggedRep: 0.5 },
+  // A bodyweight squat is easier for most people than a push-up (the legs are strong): 0.6 of one.
+  squat: { perCleanRep: 0.6, perFlaggedRep: 0.3 },
   pullup: { perCleanRep: 2.5, perFlaggedRep: 1.25 },
   crunch: { perCleanRep: 0.4, perFlaggedRep: 0.2 },
   plank: { per10s: 10 / 6 },

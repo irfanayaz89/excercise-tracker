@@ -69,11 +69,11 @@ const NOT_QUESTIONS: StepId[] = ['hook', 'access', 'rotation'];
 
 /** The exercises shown first on Home for each aim. */
 const FOCUS: Record<Aim, Exercise[]> = {
-  'lose-fat': ['pushup', 'plank', 'crunch', 'pullup', 'sidePlank'],
-  'get-stronger': ['pushup', 'pullup', 'plank'],
+  'lose-fat': ['pushup', 'squat', 'plank', 'crunch', 'pullup', 'sidePlank'],
+  'get-stronger': ['pushup', 'pullup', 'squat', 'plank'],
   // Opt-in exercises (backflips) are never offered here: they're turned on later, in Settings.
   'stay-active': offeredExercises(undefined),
-  'less-screen': ['pushup', 'plank', 'crunch', 'pullup', 'sidePlank'],
+  'less-screen': ['pushup', 'squat', 'plank', 'crunch', 'pullup', 'sidePlank'],
 };
 
 /**
@@ -252,8 +252,8 @@ function HookStep({ next, skip, canBlock }: StepProps) {
         <Display size={type.pageHero}>{canBlock ? 'Scroll less.\nEarn it back.' : 'Every rep, counted.'}</Display>
         <Body tone="muted">
           {canBlock
-            ? 'The apps that eat your day stay locked until you earn the time with push-ups, crunches and planks, counted by your camera.'
-            : 'Push-ups, crunches and planks, counted by your camera, with honest calories for each set.'}
+            ? 'The apps that eat your day stay locked until you earn the time with push-ups, squats and planks, counted by your camera.'
+            : 'Push-ups, squats and planks, counted by your camera, with honest calories for each set.'}
         </Body>
       </View>
       {canBlock ? (
@@ -275,7 +275,7 @@ function HookStep({ next, skip, canBlock }: StepProps) {
         <Button label="Make my plan" size="lg" onPress={next} />
         <Button label="Skip, just count reps" variant="ghost" onPress={skip} />
         <Body tone="muted" size={type.note} style={{ textAlign: 'center' }}>
-          Video never leaves your phone.
+          The camera only counts your reps. No video is saved or sent anywhere.
         </Body>
       </Actions>
     </Stagger>
@@ -906,7 +906,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
         <Strong size={type.callout}>a week, compared with {p.phoneHours} h a day now</Strong>
       </>
     );
-    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, crunches and planks'], burn];
+    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, squats, crunches and planks'], burn];
   } else if (p.aim === 'less-screen') {
     head = (
       <>
@@ -916,7 +916,7 @@ function PlanStep({ p, next, safety, canBlock }: StepProps) {
         >{`An hour for ${workText(st.earning.rates.pushup, st.earning.firstStepPe, 'push-ups')}, then twice the work for each hour after`}</Strong>
       </>
     );
-    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, crunches and planks'], burn];
+    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, squats, crunches and planks'], burn];
   } else {
     head = (
       <>

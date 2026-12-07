@@ -62,6 +62,8 @@ export interface EngineConfig {
      * does not (hip sag, push-up depth and crunch lift all invert).
      */
     uprightBy: 'shoulders' | 'knees';
+    /** The exercise is done standing (squats): legs upright in the picture are not "get down". */
+    standing: boolean;
     /** Upside down for this long before it is reported (single misreads pass). */
     upsideDownMs: number;
   };
@@ -224,6 +226,33 @@ export interface EngineConfig {
     outLiftDeg: number;
     minRepMs: number;
     /** Faster than this is counted but flagged as rushed (momentum). Measured off the floor, not the whole crunch. */
+    rushedRepMs: number;
+    maxRepMs: number;
+  };
+
+  /**
+   * Squats, seen side-on with the phone in portrait 2–3 m away. Depth is the knee angle
+   * (hip–knee–ankle): about 175° standing, about 90° with the thighs near level.
+   */
+  squat: {
+    /** Start: standing with the knees at least this straight (degrees). */
+    standKneeDeg: number;
+    /** Start: the hip→shoulder line at most this far from vertical (degrees). */
+    standLeanDeg: number;
+    /** Back up: the knee at least this straight, or a few degrees short of the standing angle. */
+    topDeg: number;
+    /** How far short of the standing angle still counts as back up (degrees). */
+    topMarginDeg: number;
+    /** Knee bend from the top that starts an attempt (degrees). */
+    leaveDeg: number;
+    /** Depth: the knee bent to this angle or less. */
+    downDeg: number;
+    /** Went at least this low but stood up before depth: a half squat (miss). */
+    partialDeg: number;
+    /** Hip→shoulder lean past this near the bottom is a fault (degrees from vertical). */
+    leanFaultDeg: number;
+    minRepMs: number;
+    /** Faster than this is counted but flagged as rushed (bouncing). */
     rushedRepMs: number;
     maxRepMs: number;
   };
@@ -412,6 +441,7 @@ export const DEFAULT_CONFIG: EngineConfig = {
     requireArms: true,
     spanAlongBody: false,
     uprightBy: 'shoulders',
+    standing: false,
     upsideDownMs: 1000,
   },
   plank: {
@@ -501,6 +531,21 @@ export const DEFAULT_CONFIG: EngineConfig = {
     // whole crunch: 800 ms here is a crunch of roughly 1.1 s (test pace is 3 s).
     minRepMs: 350,
     rushedRepMs: 800,
+    maxRepMs: 10000,
+  },
+  // Squat numbers: a parallel squat bends the knee to roughly 80–100° seen side-on, and the trunk
+  // leans 30–45° forward in a normal bodyweight squat (more than ~55° is folding over).
+  squat: {
+    standKneeDeg: 155,
+    standLeanDeg: 30,
+    topDeg: 160,
+    topMarginDeg: 8,
+    leaveDeg: 15,
+    downDeg: 95,
+    partialDeg: 135,
+    leanFaultDeg: 55,
+    minRepMs: 500,
+    rushedRepMs: 1000,
     maxRepMs: 10000,
   },
   pullup: {

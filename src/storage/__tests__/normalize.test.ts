@@ -40,14 +40,20 @@ describe('targets per exercise', () => {
   });
 
   test('each exercise keeps its own target, and bad values are dropped', () => {
-    const s = normalizeSettings({ targetReps: 20, targets: { crunch: 50, pullup: 7, plank: 90, sidePlank: 'x' } });
+    const s = normalizeSettings({ targetReps: 20, targets: { crunch: 50, pullup: 7.5, plank: 90, sidePlank: 'x' } });
     expect(targetFor(s, 'crunch')).toBe(50);
-    // 7 isn't a pull-up chip (dropped), and the shared 20 isn't one either: pull-ups fall back to Open.
+    // 7.5 isn't a whole number (dropped), and the shared 20 isn't a pull-up chip: pull-ups fall back to Open.
     expect(targetFor(s, 'pullup')).toBe(0);
     expect(targetFor(normalizeSettings({ targetReps: 10 }), 'pullup')).toBe(10);
     expect(targetFor(normalizeSettings({ targets: { pullup: 8 } }), 'pullup')).toBe(8);
     expect(targetFor(s, 'plank')).toBe(90);
     expect(s.targets).toEqual({ crunch: 50, plank: 90 });
+  });
+
+  test('a target can be any whole number up to the limit (a next step or a program sets them), holds in 5 s steps', () => {
+    const s = normalizeSettings({ targets: { pushup: 12, pullup: 7, crunch: 999, plank: 50, sidePlank: 37, backflip: 11 } });
+    expect(s.targets).toEqual({ pushup: 12, pullup: 7, plank: 50 });
+    expect(normalizeSettings({ targets: { pushup: -3, plank: 5 } }).targets).toEqual({});
   });
 });
 

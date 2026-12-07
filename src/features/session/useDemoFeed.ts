@@ -14,7 +14,7 @@ import {
   type Segment,
 } from '@/engine/testing/synth';
 import { pullupFrames, pullupRep, type PullupKey } from '@/engine/testing/pullupSynth';
-import { flipFrames, shifted, standFrames, type FlipOptions } from '@/engine/testing/flipSynth';
+import { flipFrames, shifted, squatFrames, standFrames, type FlipOptions, type SquatOptions } from '@/engine/testing/flipSynth';
 import { LM } from '@/engine/types';
 import { timelineFront } from '@/engine/testing/synth3d';
 import type { CameraView, Exercise, PhoneAttitude, PoseSample } from '@/engine/types';
@@ -451,6 +451,89 @@ function flipDemoFrames(scenario: DemoScenario): { frames: DemoFrame[]; length: 
   return { frames, length: t };
 }
 
+/** Squats: stretches of standing and squatting, with what else happens meanwhile. */
+interface SquatPart extends Omit<FlipPart, 'flips'> {
+  /** Each rep's shape; empty means just standing for `standMs`. */
+  reps: SquatOptions[];
+}
+
+function squatScript(s: DemoScenario): SquatPart[] {
+  const set = (n: number, first = 3500): SquatPart => ({ reps: Array.from({ length: n }, () => ({})), standMs: first });
+  const stand = (ms: number, o: Partial<SquatPart> = {}): SquatPart => ({ reps: [], standMs: ms, ...o });
+  switch (s) {
+    case 'basic':
+      // Clean squats, one folding far forward (flagged), a half squat (not counted), two more.
+      return [{ reps: [{}, {}, {}, { lean: 75 }, { thigh: 40, shin: 20 }, {}, {}], standMs: 3500 }];
+    case 'nofeet':
+      return [{ ...set(4), hideLegs: true }];
+    case 'standup':
+      // Standing is the squat's own start, so a long rest on your feet just waits.
+      return [set(3), stand(6000), set(3, 1000)];
+    case 'lost':
+      return [set(3), stand(4000, { nobody: true }), set(3, 2500)];
+    case 'swap':
+      return [set(3), { reps: [{}, {}], standMs: 1500, dx: 260 }, set(3, 2500)];
+    case 'knocked':
+      return [set(3), stand(3000, { roll: 50 }), set(3, 2500)];
+    case 'shake':
+      return [set(3), stand(5000, { shake: true }), set(3, 3000)];
+    case 'tv':
+      return [
+        { ...set(3), depth: 'real' },
+        { ...set(3, 1500), depth: 'flat' },
+        { ...set(3, 3500), depth: 'real' },
+      ];
+    case 'faults':
+      return [
+        {
+          reps: [
+            {},
+            { thigh: 40, shin: 20 }, // half squat: not counted
+            { lean: 75 }, // chest folded forward: flagged
+            { downMs: 450, upMs: 400, bottomMs: 0 }, // bounced: flagged
+            { bottomMs: 11_000 }, // stayed down: too slow
+            {},
+          ],
+          standMs: 3500,
+        },
+      ];
+  }
+}
+
+function squatDemoFrames(scenario: DemoScenario): { frames: DemoFrame[]; length: number } {
+  const frames: DemoFrame[] = [];
+  let t = 0;
+  for (const part of squatScript(scenario)) {
+    let samples: PoseSample[] = [];
+    if (part.reps.length === 0) samples = squatFrames({ startT: t, standMs: part.standMs ?? 3000, reps: 0 });
+    part.reps.forEach((o, i) => {
+      samples.push(
+        ...squatFrames({
+          ...o,
+          reps: 1,
+          startT: samples.length ? samples[samples.length - 1].t + 33 : t,
+          standMs: i === 0 ? (part.standMs ?? 3500) : 400,
+        }),
+      );
+    });
+    if (part.dx) samples = shifted(samples, part.dx);
+    samples = samples.map((s) => ({
+      ...s,
+      landmarks: s.landmarks.map((l, i) => {
+        const j = 0.0015 * Math.sin(s.t / 37 + i * 1.7);
+        const sx = part.shake ? 0.012 * Math.sin((2 * Math.PI * 3 * s.t) / 1000) : 0;
+        const sy = part.shake ? 0.008 * Math.cos((2 * Math.PI * 2.3 * s.t) / 1000) : 0;
+        const hidden = part.hideLegs && LEGS.includes(i as (typeof LEGS)[number]);
+        return { ...l, x: l.x + j + sx, y: l.y + j + sy, ...(hidden ? { visibility: 0.05, presence: 0.05 } : {}) };
+      }),
+    }));
+    for (const s of samples)
+      frames.push({ sample: part.nobody ? emptySample(s.t, s.width, s.height) : s, roll: part.roll ?? 0, depth: part.depth });
+    t = samples[samples.length - 1].t + 33;
+  }
+  return { frames, length: t };
+}
+
 /** A real person 2 m away with a wall behind, or a flat screen. */
 function probe(t: number, kind: 'real' | 'flat'): DepthProbe {
   const j = (a: number) => (Math.random() - 0.5) * 2 * a;
@@ -474,6 +557,7 @@ export function demoFrames(
 ): { frames: DemoFrame[]; length: number } {
   if (exercise === 'pullup') return pullupDemoFrames(scenario);
   if (exercise === 'backflip') return flipDemoFrames(scenario);
+  if (exercise === 'squat') return squatDemoFrames(scenario);
   // Head-on demos (push-ups, plank) are photographed from the front.
   const front = view === 'front' && EXERCISES[exercise].frontView;
   // Portrait frames are tall and narrow, like a real upright camera.

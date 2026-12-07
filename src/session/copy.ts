@@ -57,6 +57,12 @@ export function phoneCopy(issue: PhoneIssue, o: PhoneOrientation, exercise?: Exe
       detail: 'Stand it upright at hip height (a tripod, or propped on a chair), 3–5 m away and side-on to you, then tap "Phone is set".',
     };
   }
+  if (exercise === 'squat' && issue === 'no-sensor') {
+    return {
+      short: 'Place your phone',
+      detail: 'Stand it upright on the floor or a low shelf, 2–3 m away and side-on to you, then tap "Phone is set".',
+    };
+  }
   if (exercise === 'pullup' && issue === 'no-sensor') {
     return {
       short: 'Place your phone',
@@ -101,6 +107,20 @@ export function framingCopy(issue: FramingIssue, o: PhoneOrientation, exercise?:
         return { ...FRAMING_COPY[issue], detail: 'Step further from the phone: you need room above your head for the jump.' };
       case 'turn-sideways':
         return { ...FRAMING_COPY[issue], detail: 'Stand side-on to the phone, so it sees you turn.' };
+      default:
+        break;
+    }
+  }
+  if (exercise === 'squat') {
+    switch (issue) {
+      case 'show-feet':
+        return { ...FRAMING_COPY[issue], detail: 'Your feet are out of the picture. Move the phone a little further away (2–3 m).' };
+      case 'show-head':
+        return { ...FRAMING_COPY[issue], detail: 'Your head is out of the picture. Move the phone further away, or tilt it up a little.' };
+      case 'move-closer':
+        return { ...FRAMING_COPY[issue], detail: 'You look small. Stand about 2 to 3 metres from the phone.' };
+      case 'turn-sideways':
+        return { ...FRAMING_COPY[issue], detail: 'Stand side-on to the phone, so it sees your knees bend.' };
       default:
         break;
     }
@@ -212,6 +232,25 @@ export const CRUNCH_DIFFICULTY_COPY: Record<Difficulty, { label: string; short: 
   },
 };
 
+/** Squat levels. */
+export const SQUAT_DIFFICULTY_COPY: Record<Difficulty, { label: string; short: string; detail: string }> = {
+  easy: {
+    label: 'Easy',
+    short: 'Just count my squats',
+    detail: 'A half squat counts (knees bent to about 115°). No form checks.',
+  },
+  medium: {
+    label: 'Medium',
+    short: 'Count and check main form',
+    detail: 'Squat to about level thighs. Flags folding forward and bouncing, with some slack.',
+  },
+  hard: {
+    label: 'Hard',
+    short: 'Strict form',
+    detail: 'Thighs at least level every rep, chest up, a steady pace.',
+  },
+};
+
 /** Backflip levels. */
 export const BACKFLIP_DIFFICULTY_COPY: Record<Difficulty, { label: string; short: string; detail: string }> = {
   easy: {
@@ -234,6 +273,7 @@ export const BACKFLIP_DIFFICULTY_COPY: Record<Difficulty, { label: string; short
 export function difficultyCopy(d: Difficulty, exercise: Exercise) {
   if (exercise === 'backflip') return BACKFLIP_DIFFICULTY_COPY[d];
   if (exercise === 'crunch') return CRUNCH_DIFFICULTY_COPY[d];
+  if (exercise === 'squat') return SQUAT_DIFFICULTY_COPY[d];
   if (exercise === 'pullup') return PULLUP_DIFFICULTY_COPY[d];
   return isTimed(exercise) ? PLANK_DIFFICULTY_COPY[d] : DIFFICULTY_COPY[d];
 }
@@ -389,6 +429,11 @@ export function plankIssueCopy(issue: PlankIssue, exercise: Exercise, view: Came
     if (issue === 'hold-still') return { short: 'Stand still', detail: 'Stand still for a second, side-on, so the count can start.' };
     return PLANK_COPY[issue === 'get-down' ? 'stand-up' : issue];
   }
+  if (exercise === 'squat') {
+    if (issue === 'hold-still')
+      return { short: 'Stand still', detail: 'Stand tall and still for a second, side-on, so the count can start.' };
+    return PLANK_COPY[issue === 'get-down' ? 'stand-up' : issue];
+  }
   if (exercise === 'pullup') {
     if (issue === 'straighten-arms') {
       return {
@@ -466,6 +511,11 @@ export const FAULT_COPY: Record<RepFault, Copy> = {
   },
   'hips-sagging': { short: 'Hips sagging', detail: 'Brace your core and squeeze your glutes.', say: 'Hips up' },
   'hips-piking': { short: 'Hips too high', detail: 'Keep a straight line from shoulders to heels.', say: 'Hips down' },
+  'leaning-forward': {
+    short: 'Chest up',
+    detail: 'Your chest folded far forward. Sit back and down between your heels, and keep your chest up.',
+    say: 'Chest up',
+  },
   rushed: { short: 'Slow down', detail: 'Control the way down. Aim for about two seconds a rep.', say: 'Slow it down' },
   'head-dropping': { short: 'Head up', detail: 'Keep your neck in line, look at the floor just ahead of your hands.' },
   'sat-up': {
@@ -518,6 +568,13 @@ export const FAULT_COPY: Record<RepFault, Copy> = {
 export function faultCopy(f: RepFault, exercise: Exercise): Copy {
   if (exercise === 'pullup' && f === 'uneven') {
     return { short: 'Pull evenly', detail: 'One shoulder rose higher than the other. Pull with both arms equally.', say: 'Pull evenly' };
+  }
+  if (exercise === 'squat' && f === 'rushed') {
+    return {
+      short: 'Slow down',
+      detail: 'Lower over about two seconds and stand up with control. No bouncing at the bottom.',
+      say: 'Slow it down',
+    };
   }
   if (exercise === 'crunch' && f === 'rushed') {
     return { short: 'Slow down', detail: 'Curl up over about a second and lower with control. No bouncing.', say: 'Slow it down' };
@@ -599,6 +656,11 @@ export function missCopy(m: MissReason, exercise: Exercise): Copy {
       default:
         break;
     }
+  }
+  if (exercise === 'squat') {
+    if (m === 'not-deep-enough')
+      return { short: 'Go lower', detail: 'Sit down until your thighs are about level with the floor.', say: 'Go lower' };
+    if (m === 'too-slow') return { short: 'Reset', detail: 'That one took too long to count. Stand up tall to start again.' };
   }
   if (exercise === 'crunch' && m === 'too-slow') {
     return { short: 'Reset', detail: 'That one took too long to count. Lower your shoulders to the floor to start again.' };
@@ -713,6 +775,20 @@ export function pauseCopy(reason: PauseReason, exercise: Exercise): Copy {
         return c;
     }
   }
+  if (exercise === 'squat') {
+    switch (reason) {
+      case 'lost-tracking':
+        return { ...c, detail: 'Get back into view, side-on, and stand tall to carry on.' };
+      case 'left-position':
+        return { ...c, detail: 'Stand tall, side-on to the phone, when you are ready. Your count is saved.' };
+      case 'phone-moved':
+        return { ...c, detail: 'The phone was knocked. Set it up again, then stand tall side-on.' };
+      case 'interrupted':
+        return { ...c, detail: 'Welcome back. Stand tall, side-on, to continue.' };
+      default:
+        return c;
+    }
+  }
   if (exercise === 'crunch') {
     switch (reason) {
       case 'lost-tracking':
@@ -780,6 +856,9 @@ export function cueSpeech(cue: Cue, o: SpeechOptions): { text: string; priority:
       if (isTimed(exercise)) return { text: guided ? 'Go. The clock runs while your body stays in one line.' : 'Go', priority: 'high' };
       if (exercise === 'crunch') {
         return { text: guided ? 'Go. Curl up until your shoulder blades leave the floor, then lower back down.' : 'Go', priority: 'high' };
+      }
+      if (exercise === 'squat') {
+        return { text: guided ? 'Go. Sit down until your thighs are about level, then stand all the way up.' : 'Go', priority: 'high' };
       }
       if (exercise === 'pullup') {
         return {
@@ -855,11 +934,13 @@ export function cueBanner(cue: Cue, exercise: Exercise = 'pushup'): (Copy & { to
         ? { short: 'Go', detail: 'Timing. The clock runs while your body stays in one line.', tone: 'good' }
         : exercise === 'crunch'
           ? { short: 'Go', detail: 'Counting. A crunch counts when you curl up and lower back down.', tone: 'good' }
-          : exercise === 'pullup'
-            ? { short: 'Go', detail: 'Counting. A pull-up counts when your chin clears the bar, from a dead hang.', tone: 'good' }
-            : exercise === 'backflip'
-              ? { short: 'Go', detail: 'Counting. A backflip counts when you land on your feet and stand.', tone: 'good' }
-              : { short: 'Go', detail: 'Counting. Push-ups count when you lock out at the top.', tone: 'good' };
+          : exercise === 'squat'
+            ? { short: 'Go', detail: 'Counting. A squat counts when you stand back up from deep enough.', tone: 'good' }
+            : exercise === 'pullup'
+              ? { short: 'Go', detail: 'Counting. A pull-up counts when your chin clears the bar, from a dead hang.', tone: 'good' }
+              : exercise === 'backflip'
+                ? { short: 'Go', detail: 'Counting. A backflip counts when you land on your feet and stand.', tone: 'good' }
+                : { short: 'Go', detail: 'Counting. Push-ups count when you lock out at the top.', tone: 'good' };
     case 'resume':
       return { short: 'Carry on', detail: isTimed(exercise) ? 'Timing again.' : 'Counting again.', tone: 'good' };
     default:

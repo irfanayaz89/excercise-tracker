@@ -30,6 +30,7 @@ export const FLOOR_Y = 142;
 /** One loop of the animation, in ms: a rep, a few breaths, or both sides of a side plank. */
 export const MOTION_MS: Record<Exercise, number> = {
   pushup: 2600,
+  squat: 3000,
   pullup: 3200,
   crunch: 3000,
   plank: 4000,
@@ -234,6 +235,38 @@ function rel(deg: number, len: number): P {
 }
 
 /**
+ * Squat, side-on, facing right: from standing, hips back and down until the thighs are about level,
+ * chest up with the arms reaching forward for balance, then back up tall.
+ */
+function squat(p: number): Figure {
+  'worklet';
+  const c = repWave(p);
+  const X = 118;
+  const ankle = { x: X, y: FLOOR_Y };
+  // Shins tip forward, thighs fold back to about level, the trunk leans in a little.
+  const shinD = rel(-32 * c, 14);
+  const thighD = rel(86 * c, 16);
+  const knee = { x: ankle.x - shinD.x, y: ankle.y - shinD.y };
+  const hip = { x: knee.x - thighD.x, y: knee.y - thighD.y };
+  const lean = 36 * c;
+  const up = rel(180 - lean, 24);
+  const shoulder = { x: hip.x + up.x, y: hip.y + up.y };
+  const headD = rel(180 - lean - 6, 33);
+  const armDeg = 6 + 84 * c;
+  const e = rel(armDeg, 12);
+  const elbow = { x: shoulder.x + e.x, y: shoulder.y + e.y };
+  const w = rel(armDeg + 6, 11);
+  const wrist = { x: elbow.x + w.x, y: elbow.y + w.y };
+  return {
+    pts: { shoulder, elbow, wrist, hip, knee, ankle },
+    body: line([shoulder, hip, knee, ankle]),
+    arm: line([shoulder, elbow, wrist]),
+    extra: '',
+    head: { x: hip.x + headD.x, y: hip.y + headD.y },
+  };
+}
+
+/**
  * Backflip, side-on, facing right: stand, swing the arms back and dip, drive up, tuck and turn
  * backwards through a whole circle, land soft and stand. The camera view leaves room above the head.
  */
@@ -321,6 +354,8 @@ export function figureAt(exercise: Exercise, p: number): Figure {
   switch (exercise) {
     case 'pushup':
       return pushup(p);
+    case 'squat':
+      return squat(p);
     case 'crunch':
       return crunch(p);
     case 'plank':
@@ -335,7 +370,7 @@ export function figureAt(exercise: Exercise, p: number): Figure {
 }
 
 /** A still frame for reduced motion: the exercise's working position. */
-export const STILL_P: Record<Exercise, number> = { pushup: 0.5, pullup: 0.5, crunch: 0.5, plank: 0.25, sidePlank: 0.3, backflip: 0.53 };
+export const STILL_P: Record<Exercise, number> = { squat: 0.5, pushup: 0.5, pullup: 0.5, crunch: 0.5, plank: 0.25, sidePlank: 0.3, backflip: 0.53 };
 
 /**
  * Head-on figures (front view: push-ups and the plank), as the phone sees you
