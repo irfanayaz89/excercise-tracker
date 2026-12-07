@@ -8,11 +8,13 @@ import type { Exercise } from '@/engine/types';
  * apps that reward risky moves, see docs/BACKFLIP_STORE_REVIEW.md).
  */
 
-export type PathId = 'push' | 'pull' | 'core' | 'flip';
+export type PathId = 'push' | 'pull' | 'legs' | 'core' | 'flip';
 
 export interface Skill {
   id: string;
   path: PathId;
+  /** The exercise a set must be of to unlock it (where "Go for it" leads). */
+  exercise: Exercise;
   title: string;
   /** What it takes, in a line. */
   detail: string;
@@ -62,6 +64,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'push-first',
         path: 'push',
+        exercise: 'pushup',
         title: 'First push-up',
         detail: 'One clean push-up.',
         met: (s) => is('pushup')(s) && seen(s).clean >= 1,
@@ -69,6 +72,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'push-10-row',
         path: 'push',
+        exercise: 'pushup',
         title: '10 in a row',
         detail: '10 clean push-ups without a flagged one.',
         met: (s) => is('pushup')(s) && seen(s).streak >= 10,
@@ -76,6 +80,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'push-25-set',
         path: 'push',
+        exercise: 'pushup',
         title: '25 in one set',
         detail: '25 clean push-ups in one set.',
         met: (s) => is('pushup')(s) && seen(s).clean >= 25,
@@ -83,6 +88,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'push-hard-20',
         path: 'push',
+        exercise: 'pushup',
         title: 'Hard 20',
         detail: '20 clean in a row on Hard: full depth, every rep.',
         met: (s) => is('pushup')(s) && hard(s) && seen(s).streak >= 20,
@@ -90,6 +96,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'push-50-set',
         path: 'push',
+        exercise: 'pushup',
         title: '50 in one set',
         detail: '50 clean push-ups in one set.',
         met: (s) => is('pushup')(s) && seen(s).clean >= 50,
@@ -105,6 +112,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'pull-first',
         path: 'pull',
+        exercise: 'pullup',
         title: 'First pull-up',
         detail: 'One clean pull-up, chin over the bar.',
         met: (s) => is('pullup')(s) && seen(s).clean >= 1,
@@ -112,6 +120,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'pull-5-set',
         path: 'pull',
+        exercise: 'pullup',
         title: '5 in one set',
         detail: '5 clean pull-ups in one set.',
         met: (s) => is('pullup')(s) && seen(s).clean >= 5,
@@ -119,6 +128,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'pull-10-row',
         path: 'pull',
+        exercise: 'pullup',
         title: '10 in a row',
         detail: '10 clean pull-ups without a flagged one.',
         met: (s) => is('pullup')(s) && seen(s).streak >= 10,
@@ -126,9 +136,50 @@ export const PATHS: SkillPath[] = [
       {
         id: 'pull-hard-10',
         path: 'pull',
+        exercise: 'pullup',
         title: 'Hard 10',
         detail: '10 clean in a row on Hard: dead hang to chin over, every rep.',
         met: (s) => is('pullup')(s) && hard(s) && seen(s).streak >= 10,
+      },
+    ],
+  },
+  {
+    id: 'legs',
+    title: 'Legs',
+    exercises: ['squat'],
+    boostPerSkill: BOOST_PER_SKILL,
+    skills: [
+      {
+        id: 'legs-first',
+        path: 'legs',
+        exercise: 'squat',
+        title: 'First 10',
+        detail: '10 clean squats in one set, thighs near level each time.',
+        met: (s) => is('squat')(s) && seen(s).clean >= 10,
+      },
+      {
+        id: 'legs-streak-20',
+        path: 'legs',
+        exercise: 'squat',
+        title: '20 in a row',
+        detail: '20 clean squats in a row, no misses in between.',
+        met: (s) => is('squat')(s) && seen(s).streak >= 20,
+      },
+      {
+        id: 'legs-50',
+        path: 'legs',
+        exercise: 'squat',
+        title: '50 in one set',
+        detail: '50 clean squats in a single set.',
+        met: (s) => is('squat')(s) && seen(s).clean >= 50,
+      },
+      {
+        id: 'legs-hard-25',
+        path: 'legs',
+        exercise: 'squat',
+        title: 'Hard 25',
+        detail: '25 clean in a row on Hard: below level, chest up.',
+        met: (s) => is('squat')(s) && hard(s) && seen(s).streak >= 25,
       },
     ],
   },
@@ -141,6 +192,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'core-plank-60',
         path: 'core',
+        exercise: 'plank',
         title: '1-minute plank',
         detail: 'A minute in good form without a break, filmed side-on.',
         met: (s) => is('plank')(s) && unbroken(s) >= 60_000,
@@ -148,6 +200,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'core-crunch-30',
         path: 'core',
+        exercise: 'crunch',
         title: '30 crunches',
         detail: '30 clean crunches in one set.',
         met: (s) => is('crunch')(s) && seen(s).clean >= 30,
@@ -155,6 +208,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'core-side-45',
         path: 'core',
+        exercise: 'sidePlank',
         title: 'Side plank, both sides',
         detail: '45 seconds each side in good form, without a break.',
         met: (s) => is('sidePlank')(s) && eachSide(s) >= 45_000,
@@ -162,6 +216,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'core-plank-hard-120',
         path: 'core',
+        exercise: 'plank',
         title: 'Hard 2-minute plank',
         detail: 'Two minutes unbroken on Hard, filmed side-on.',
         met: (s) => is('plank')(s) && hard(s) && unbroken(s) >= 120_000,
@@ -179,6 +234,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'flip-first',
         path: 'flip',
+        exercise: 'backflip',
         title: 'First landing',
         detail: 'A landed backflip.',
         met: (s) => is('backflip')(s) && seen(s).total >= 1,
@@ -186,6 +242,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'flip-clean',
         path: 'flip',
+        exercise: 'backflip',
         title: 'Clean landing',
         detail: 'Upright, feet together, nothing else touching down.',
         met: (s) => is('backflip')(s) && seen(s).clean >= 1,
@@ -193,6 +250,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'flip-3-set',
         path: 'flip',
+        exercise: 'backflip',
         title: 'Three clean',
         detail: '3 clean landings in one set.',
         met: (s) => is('backflip')(s) && seen(s).clean >= 3,
@@ -200,6 +258,7 @@ export const PATHS: SkillPath[] = [
       {
         id: 'flip-hard',
         path: 'flip',
+        exercise: 'backflip',
         title: 'Hard landing',
         detail: 'A clean landing on Hard: fully round and upright.',
         met: (s) => is('backflip')(s) && hard(s) && seen(s).clean >= 1,

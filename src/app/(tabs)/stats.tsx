@@ -8,7 +8,8 @@ import { Card, Pill } from '@/ui/kit';
 import { change, dayRange, periodRange, periodStats, type DayStat, type Period, type PeriodStats } from '@/features/stats/stats';
 import { FixedHeader, Glass, Glow, MenuButton, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { formatDuration } from '@/session/copy';
-import { useScreenTimeTick } from '@/screentime/store';
+import { useScreenTimeTick, withToday } from '@/screentime/store';
+import { hoursBack, localKey } from '@/features/progress/weekly';
 import { formatMin } from '@/screentime/summary';
 import { listSessionsSince, sameRows, type SessionRow } from '@/storage/history';
 import { useProfile } from '@/storage/profile';
@@ -72,6 +73,14 @@ export default function StatsScreen() {
   const [now, setNow] = useState(() => Date.now());
 
   const range = useMemo(() => periodRange(period, offset, now), [period, offset, now]);
+  const back =
+    st.meta.setUp && st.availability !== 'unsupported' && profile?.phoneHours != null
+      ? hoursBack(
+          withToday(st.days, st.today),
+          profile.phoneHours,
+          range.days.map((d) => localKey(d)),
+        )
+      : null;
   const before = useMemo(() => periodRange(period, offset + 1, now), [period, offset, now]);
   useFocusEffect(
     useCallback(() => {
@@ -228,7 +237,16 @@ export default function StatsScreen() {
               <>
                 <View style={styles.tiles}>
                   <Tile label="Active days" value={`${stats.activeDays}/${stats.daysSoFar}`} note="with a set" />
-                  <Tile label="Best run" value={String(stats.bestRun)} note={stats.bestRun === 1 ? 'day in a row' : 'days in a row'} />
+                  {back && back.days > 0 ? (
+                    // The promise from setup, measured: phone time someone started with, less time in blocked apps.
+                    <Tile
+                      label="Hours back"
+                      value={back.backMin >= 120 ? `${Math.round(back.backMin / 60)} h` : formatMin(Math.round(back.backMin))}
+                      note={`vs ${profile?.phoneHours} h a day before`}
+                    />
+                  ) : (
+                    <Tile label="Best run" value={String(stats.bestRun)} note={stats.bestRun === 1 ? 'day in a row' : 'days in a row'} />
+                  )}
                   <Tile
                     label="Sets"
                     value={String(stats.sets)}

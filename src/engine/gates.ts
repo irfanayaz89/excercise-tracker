@@ -206,7 +206,7 @@ export class FramingGate {
     // ("get down") rather than "show your head" or "more light".
     const v0 = chain.vis;
     const min0 = this.cfg.minVisibility;
-    if (v0.hip >= min0 && v0.knee >= min0 && v0.ankle >= min0) {
+    if (!this.cfg.framing.standing && v0.hip >= min0 && v0.knee >= min0 && v0.ankle >= min0) {
       const dy = chain.ankle.y - chain.hip.y;
       const dx = Math.abs(chain.ankle.x - chain.hip.x);
       const torso = Math.hypot(chain.shoulder.x - chain.hip.x, chain.shoulder.y - chain.hip.y);
@@ -404,6 +404,7 @@ export class PlankHold {
   private lifts: number[] = [];
   private feet: number[] = [];
   private necks: number[] = [];
+  private knees: number[] = [];
   private lastT: number | null = null;
   /** Start of a run of failing frames inside an otherwise good hold. */
   private badSince: number | null = null;
@@ -428,6 +429,7 @@ export class PlankHold {
     this.lifts = [];
     this.feet = [];
     this.necks = [];
+    this.knees = [];
   }
 
   /** @returns progress 0..1, and calibration once complete. */
@@ -470,6 +472,7 @@ export class PlankHold {
       this.lifts = [];
       this.feet = [];
       this.necks = [];
+      this.knees = [];
       this.lastProgress = 0;
       return { progress: 0, wobbly: true, calibration: null, riding: false };
     }
@@ -481,6 +484,7 @@ export class PlankHold {
     if (m.trunkLiftDeg !== null) this.lifts.push(m.trunkLiftDeg);
     if (m.footRise !== null) this.feet.push(m.footRise);
     if (m.neckDeg !== null) this.necks.push(m.neckDeg);
+    if (m.kneeDeg !== null) this.knees.push(m.kneeDeg);
     const progress = Math.min(1, (m.t - this.since) / holdMs);
     this.lastProgress = progress;
     if (progress < 1) return { progress, wobbly: false, calibration: null, riding: false };
@@ -493,6 +497,7 @@ export class PlankHold {
       trunkLiftDeg: this.lifts.length ? avg(this.lifts) : null,
       footRise: this.feet.length ? avg(this.feet) : null,
       neckDeg: this.necks.length ? avg(this.necks) : null,
+      kneeDeg: this.knees.length ? avg(this.knees) : null,
       side: m.side,
     };
     return { progress: 1, wobbly: false, calibration: cal, riding: false };
@@ -512,6 +517,8 @@ export interface Calibration {
   trunkLiftDeg?: number | null;
   footRise?: number | null;
   neckDeg?: number | null;
+  /** Squats: the knee angle standing tall, the top each rep returns to. */
+  kneeDeg?: number | null;
   side: BodyMetrics['side'];
 }
 

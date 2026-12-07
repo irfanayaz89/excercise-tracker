@@ -7,12 +7,13 @@ import { useCallback, useRef } from 'react';
 export function useTapGuard(windowMs = 1000) {
   const last = useRef(0);
   return useCallback(
-    (fn: () => void) => () => {
-      const now = Date.now();
-      if (now - last.current < windowMs) return;
-      last.current = now;
-      fn();
-    },
+    <A extends unknown[]>(fn: (...args: A) => void) =>
+      (...args: A) => {
+        const now = Date.now();
+        if (now - last.current < windowMs) return;
+        last.current = now;
+        fn(...args);
+      },
     [windowMs],
   );
 }

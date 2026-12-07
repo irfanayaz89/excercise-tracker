@@ -29,7 +29,7 @@ export function ScreenTimeHero({ guard }: { guard: Guard }) {
         <Text style={[styles.headline, { color: c.chalk }]} maxFontSizeMultiplier={1.3}>
           Earn your scroll
         </Text>
-        <Body tone="muted">Lock the apps that eat your day; push-ups, crunches and planks open them again.</Body>
+        <Body tone="muted">Lock the apps that eat your day; push-ups, squats, crunches and planks open them again.</Body>
         <Button label="Set up screen time" variant="ghost" onPress={guard(() => router.push('/screen-time/setup'))} />
       </View>
     );

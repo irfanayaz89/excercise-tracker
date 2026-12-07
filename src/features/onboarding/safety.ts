@@ -27,6 +27,8 @@ const NOTES: Record<SafetyFlag, Partial<Record<Exercise, string>>> = {
       'Check with your doctor before you start, begin on Easy, and stop at once if you feel chest pain, dizziness or very short of breath.',
     pullup:
       'Check with your doctor before you start, begin on Easy, and stop at once if you feel chest pain, dizziness or very short of breath.',
+    squat:
+      'Check with your doctor before you start, begin on Easy, and stop at once if you feel chest pain, dizziness or very short of breath.',
     backflip: 'Check with your doctor first. A backflip is a hard, all-out effort with a risk of a bad fall.',
   },
   back: {
@@ -35,6 +37,7 @@ const NOTES: Record<SafetyFlag, Partial<Record<Exercise, string>>> = {
     plank: 'Start with short holds and stop if your back hurts.',
     sidePlank: 'Start on your knees (Easy) and stop if your back hurts.',
     pullup: 'Pull without swinging or kicking, and stop if your back hurts.',
+    squat: 'Keep your chest up and your back straight, go only as low as feels fine, and stop if your back hurts.',
     backflip: 'Not with back pain: a backflip arches and lands hard on the spine. Pick another exercise.',
   },
   neck: {
@@ -59,6 +62,7 @@ const NOTES: Record<SafetyFlag, Partial<Record<Exercise, string>>> = {
     pushup: 'Check with your midwife or doctor first; incline or knee push-ups are often easier.',
     sidePlank: 'Check with your midwife or doctor first.',
     pullup: 'Check with your midwife or doctor first; hanging and hard pulling may not suit pregnancy or the months after birth.',
+    squat: 'Check with your midwife or doctor first. Go only as low as feels comfortable, with your feet a little wider.',
     backflip: 'Not during pregnancy or the months after birth: the fall risk is too high.',
   },
   injury: {
@@ -67,6 +71,7 @@ const NOTES: Record<SafetyFlag, Partial<Record<Exercise, string>>> = {
     plank: 'Check with your clinician that this exercise is fine for you now.',
     sidePlank: 'Check with your clinician that this exercise is fine for you now.',
     pullup: 'Check with your clinician that this exercise is fine for you now.',
+    squat: 'Check with your clinician that this exercise is fine for you now, especially after a knee, hip or ankle injury.',
     backflip: 'Check with your clinician that this exercise is fine for you now.',
   },
 };

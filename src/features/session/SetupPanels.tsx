@@ -217,6 +217,7 @@ const START_HOLD: Record<SessionSnapshot['exercise'], string> = {
   pushup: 'Hold a straight-arm plank to start',
   plank: 'Hold your plank to start',
   sidePlank: 'Hold your side plank to start',
+  squat: 'Stand tall, side-on, to start',
   crunch: 'Lie still, knees bent, to start',
   pullup: 'Hang still to start',
   backflip: 'Stand still, side-on, to start',

@@ -65,7 +65,17 @@ export function ExerciseAnimation({
 
   const counter = useLoopCounter(exercise, period, reduce);
   const portrait = orientation === 'portrait';
-  const distance = pull ? '2–2.5 m' : exercise === 'backflip' ? '3–5 m' : front ? '1.2–2 m' : portrait ? '2.5–3 m' : '1.5–2 m';
+  const distance = pull
+    ? '2–2.5 m'
+    : exercise === 'backflip'
+      ? '3–5 m'
+      : exercise === 'squat'
+        ? '2–3 m'
+        : front
+          ? '1.2–2 m'
+          : portrait
+            ? '2.5–3 m'
+            : '1.5–2 m';
   const facing = exercise === 'sidePlank' || front || pull;
 
   return (
@@ -126,7 +136,7 @@ export function ExerciseAnimation({
       ) : front ? (
         <FrontMap distance={distance} portrait={portrait} />
       ) : (
-        <SideMap distance={distance} portrait={portrait} standing={exercise === 'backflip'} />
+        <SideMap distance={distance} portrait={portrait} standing={exercise === 'backflip' || exercise === 'squat'} />
       )}
     </Svg>
   );
@@ -225,6 +235,7 @@ function BarMap({ distance }: { distance: string }) {
 
 function label(e: Exercise): string {
   if (e === 'backflip') return 'a backflip: dip, jump, tuck and turn backwards, land and stand';
+  if (e === 'squat') return 'a squat: stand tall, bend the knees until the thighs are near level, stand back up';
   return e === 'pullup'
     ? 'a pull-up'
     : e === 'pushup'

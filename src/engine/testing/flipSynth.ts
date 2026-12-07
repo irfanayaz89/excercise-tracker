@@ -272,3 +272,54 @@ export function shifted(frames: PoseSample[], dx: number): PoseSample[] {
 }
 
 export const FLIP_FRAME = { W, H, FLOOR, bodyLen: TORSO + HIP_UP };
+
+export interface SquatOptions {
+  fps?: number;
+  startT?: number;
+  facing?: 1 | -1;
+  /** Standing still before the first rep (ms). */
+  standMs?: number;
+  reps?: number;
+  /** Thigh direction at the bottom, from straight down (90 = level). Default 70 (knee about 75°). */
+  thigh?: number;
+  /** Shin lean at the bottom, backwards from straight down. Default 30. */
+  shin?: number;
+  /** Trunk lean forward at the bottom (degrees). Default 30. */
+  lean?: number;
+  downMs?: number;
+  upMs?: number;
+  /** A pause at the bottom (ms). */
+  bottomMs?: number;
+  /** Standing between reps and after the last (ms). */
+  betweenMs?: number;
+  vis?: number;
+}
+
+/**
+ * Bodyweight squats, side-on in a portrait picture: standing, hips back and down to the depth
+ * asked for, the trunk leaning in, arms reaching forward, and back up to standing.
+ */
+export function squatFrames(o: SquatOptions = {}): PoseSample[] {
+  const fps = o.fps ?? 30;
+  const f = o.facing ?? 1;
+  const dt = 1000 / fps;
+  const vis = o.vis ?? 0.95;
+  const thigh = o.thigh ?? 70;
+  const shin = o.shin ?? 30;
+  const lean = o.lean ?? 30;
+  const pose = (c: number) => legsDown(360, f, thigh * c, -shin * c, lean * c, 8 + 75 * c);
+  const out: PoseSample[] = [];
+  let t = o.startT ?? 1000;
+  const span = (ms: number, c: (k: number) => number) => {
+    for (let s = 0; s < ms; s += dt) out.push(render(t + s, pose(c(s / ms)), f, vis));
+    t += ms;
+  };
+  span(o.standMs ?? 3500, () => 0);
+  for (let i = 0; i < (o.reps ?? 1); i++) {
+    span(o.downMs ?? 1200, (k) => ease(k));
+    span(o.bottomMs ?? 150, () => 1);
+    span(o.upMs ?? 1000, (k) => 1 - ease(k));
+    span(o.betweenMs ?? 500, () => 0);
+  }
+  return out;
+}

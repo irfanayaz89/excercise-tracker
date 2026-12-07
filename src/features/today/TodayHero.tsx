@@ -31,7 +31,7 @@ export function TodayHero({ guard }: { guard: Guard }) {
             Earn your scroll
           </Text>
         </View>
-        <Body tone="muted">Lock the apps that eat your day; push-ups, crunches and planks open them again.</Body>
+        <Body tone="muted">Lock the apps that eat your day; push-ups, squats, crunches and planks open them again.</Body>
         <ActionButton label="Set up screen time" icon="lock" onPress={guard(() => router.push('/screen-time/setup'))} />
       </Card>
     );

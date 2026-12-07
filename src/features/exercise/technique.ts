@@ -21,6 +21,26 @@ export interface Technique {
 }
 
 export const TECHNIQUE: Record<Exercise, Technique> = {
+  squat: {
+    steps: [
+      {
+        title: 'Stand tall, side-on',
+        body: 'Feet about shoulder-width apart, toes turned out a little, side-on to the phone with your whole body in the picture.',
+      },
+      { title: 'Sit back and down', body: 'Push your hips back and bend your knees, as if sitting on a low chair. Keep your heels down.' },
+      { title: 'Thighs about level', body: 'Go down until your thighs are about level with the floor, chest up, knees following your toes.' },
+      { title: 'Stand all the way up', body: 'Drive through your whole foot back to standing, legs straight. That is one rep.' },
+    ],
+    avoid: [
+      'Folding your chest down towards your knees',
+      'Heels lifting off the floor',
+      'Knees caving in towards each other',
+      'Bouncing out of the bottom',
+    ],
+    breathe: 'Breathe in on the way down, out as you stand up.',
+    dose: 'Start with 3 sets of 10–15, resting about a minute. Add a few reps each week.',
+    safety: 'Stop if your knees, hips or back hurt. Squat only as deep as you can with your heels down and your back straight.',
+  },
   backflip: {
     steps: [
       {

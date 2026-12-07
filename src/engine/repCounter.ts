@@ -22,6 +22,8 @@ export type RepFault =
   | 'uneven'
   /** Push-ups: knees bent (dropped towards the floor) mid-set, when kneeling isn't allowed. */
   | 'knees-bent'
+  /** Squats: the chest folded far forward at the bottom (the hips doing the work, not the legs). */
+  | 'leaning-forward'
   /** Pull-ups: the body swung (hips travelling sideways or back and forth) during the pull. */
   | 'swinging'
   /** Pull-ups: dropped from the bar instead of lowering under control. */
@@ -82,6 +84,8 @@ export interface RepRecord {
   clean: boolean;
   /** Crunch: highest shoulder lift above rest, in degrees. */
   peakLiftDeg?: number | null;
+  /** Squats: the deepest knee angle of the rep (degrees). */
+  minKneeDeg?: number | null;
   /** Pull-ups: how far the mouth rose above the bar at the top, in shoulder widths (negative: below it). */
   topClearance?: number | null;
   /** Backflips: how far the body turned, take-off to the settled stand (degrees). */

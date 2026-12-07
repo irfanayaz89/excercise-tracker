@@ -32,7 +32,7 @@ const framingCues = (h: ReturnType<typeof harness>, issue: string) =>
 
 // Pull-ups hang from a bar head-on, and backflips stand and jump, each with their own synthetic
 // body: see pullup.test.ts and backflip.test.ts.
-const SIDE_BODIES = EXERCISE_IDS.filter((e) => e !== 'pullup' && e !== 'backflip');
+const SIDE_BODIES = EXERCISE_IDS.filter((e) => e !== 'pullup' && e !== 'backflip' && e !== 'squat');
 
 describe.each(SIDE_BODIES)('%s', (exercise) => {
   describe.each(DIFFICULTIES)('%s', (level) => {

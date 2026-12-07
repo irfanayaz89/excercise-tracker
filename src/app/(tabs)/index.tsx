@@ -12,11 +12,14 @@ import { AreaChart, RingChart, ringColors } from '@/features/today/Charts';
 import { CARD_RADIUS, FeatureCard, FixedHeader, Glass, Glow, useHeaderSpace } from '@/features/today/Surfaces';
 import { focusMinutes, greeting, setShares, weekReps, weekUsage } from '@/features/today/todayStats';
 import { TodayHero } from '@/features/today/TodayHero';
+import { WeekReviewCard, WeekStrip } from '@/features/progress/WeekCards';
+import { ReminderOffer } from '@/features/reminders/ReminderOffer';
+import { hoursBack, lastDays, weekReview, weekStanding } from '@/features/progress/weekly';
 import { DayFlow } from '@/features/today/TodayCards';
 import { ZERO_KCAL } from '@/fitness/energy';
 import { daysSinceLastSet, setsKcal, weekStreak } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
-import { useScreenTimeTick, currentLadder } from '@/screentime/store';
+import { useScreenTimeTick, currentLadder, withToday } from '@/screentime/store';
 import { dayBudget, formatClock, formatMin, nextLock, windowsToday, workText } from '@/screentime/summary';
 import { deviceZone } from '@/screentime/time';
 import {
@@ -81,6 +84,8 @@ export default function Today() {
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [weekRows, setWeekRows] = useState<SessionRow[]>([]);
   const [days, setDays] = useState<number[]>([]);
+  // Three weeks of sets: this one, and the two Monday's review compares.
+  const [reviewRows, setReviewRows] = useState<SessionRow[]>([]);
   const [totalSets, setTotalSets] = useState(0);
   const [chart, setChart] = useState<'screen' | 'reps'>('screen');
   // Charts below the fold wait until they're scrolled into view to draw themselves in.
@@ -94,6 +99,7 @@ export default function Today() {
     setTotalSets(countSessions());
     setWeekRows((p) => sameRows(p, listSessionsSince(startOfDay(6))));
     setDays((p) => sameNumbers(p, activeDays()));
+    setReviewRows((p) => sameRows(p, listSessionsSince(weekStart() - 14 * 86_400_000)));
   }, []);
   useFocusEffect(reload);
   // Coming back to the app the next morning doesn't refocus the screen: "Today" must still move on.
@@ -124,7 +130,7 @@ export default function Today() {
   const today = week[6]?.byExercise;
   const yesterday = week[5]?.byExercise;
   const todayRows = useMemo(() => weekRows.filter((r) => r.startedAt >= startOfDay(0)), [weekRows]);
-  const repsOf = (b?: typeof today) => (b ? b.pushup + b.crunch + b.pullup : 0);
+  const repsOf = (b?: typeof today) => (b ? b.pushup + b.squat + b.crunch + b.pullup : 0);
   const holdOf = (b?: typeof today) => (b ? b.plank + b.sidePlank : 0);
   const body = profile ? { weightKg: profile.weightKg, heightCm: profile.heightCm, sex: profile.sex } : null;
   const burned = body ? setsKcal(todayRows, body) : ZERO_KCAL;
@@ -137,12 +143,29 @@ export default function Today() {
       ),
     [days, streakTarget],
   );
+  // Worked out again each new day, even when the sets haven't changed.
+  const dayStart = startOfDay(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const standing = useMemo(() => weekStanding(days, streakTarget), [days, streakTarget, dayStart]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const review = useMemo(() => weekReview(reviewRows, streakTarget), [reviewRows, streakTarget, dayStart]);
   const daysThisWeek = new Set(weekRows.filter((r) => r.startedAt >= weekStart()).map((r) => new Date(r.startedAt).toDateString())).size;
   const shares = useMemo(() => setShares(weekRows), [weekRows]);
   const away = daysSinceLastSet(rows);
   const daily = settings.dailyGoal === 'none' ? null : GOAL_TARGETS[settings.dailyGoal];
 
   const screenOn = st.meta.setUp && st.availability !== 'unsupported';
+  // Time given back, against the phone time someone started with (asked in onboarding).
+  const phoneHours = profile?.phoneHours ?? null;
+  const back = screenOn && phoneHours !== null ? hoursBack(withToday(st.days, st.today), phoneHours, lastDays(7, st.now)) : null;
+  const lastWeekBack =
+    screenOn && phoneHours !== null && review
+      ? hoursBack(
+          st.days,
+          phoneHours,
+          lastDays(7, review.week + 6 * 86_400_000 + 43_200_000),
+        )
+      : null;
   const budget = screenOn ? dayBudget(st.rules, st.today) : null;
   const showScreen = chart === 'screen' && screenOn;
   const points = useMemo(() => (showScreen ? weekUsage(st.days, st.now) : weekReps(week)), [showScreen, st.days, st.now, week]);
@@ -219,6 +242,10 @@ export default function Today() {
               )}
 
               <TodayHero guard={guard} />
+
+              {review && <WeekReviewCard review={review} back={lastWeekBack} />}
+              <WeekStrip standing={standing} back={back} phoneHours={phoneHours} />
+              {!settings.reminders.on && !settings.reminderOffered && totalSets >= 3 && <ReminderOffer />}
 
               {/* Two big actions, side by side. */}
               <View style={styles.pair}>

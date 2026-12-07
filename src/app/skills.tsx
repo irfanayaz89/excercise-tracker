@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EXERCISES } from '@/engine/exercises';
+import type { Exercise } from '@/engine/types';
 import { earnBoost, MAX_BOOST, nextSkill, visiblePaths, type Skill, type SkillPath } from '@/features/skills/skills';
 import { unlockedSet, useSkills, type Unlock } from '@/features/skills/store';
 import { Glass, GlowScroll } from '@/features/today/Surfaces';
@@ -54,7 +55,7 @@ export default function SkillsScreen() {
           path={p}
           unlocked={state.unlocked}
           have={unlocked}
-          onTrain={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: p.exercises[0] } }))}
+          onTrain={guard((exercise: Exercise) => router.push({ pathname: '/exercise/[id]', params: { id: exercise } }))}
         />
       ))}
     </GlowScroll>
@@ -70,7 +71,7 @@ function PathCard({
   path: SkillPath;
   unlocked: Record<string, Unlock>;
   have: Set<string>;
-  onTrain: () => void;
+  onTrain: (exercise: Exercise) => void;
 }) {
   const c = usePalette();
   const next = nextSkill(path, have);
@@ -125,7 +126,7 @@ function SkillRow({
   unlock: Unlock | undefined;
   next: boolean;
   last: boolean;
-  onTrain: () => void;
+  onTrain: (exercise: Exercise) => void;
 }) {
   const c = usePalette();
   const done = !!unlock;
@@ -160,7 +161,7 @@ function SkillRow({
         {done ? (
           <Label tone="muted">{state}</Label>
         ) : next ? (
-          <Pressable accessibilityRole="button" onPress={onTrain} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+          <Pressable accessibilityRole="button" onPress={() => onTrain(skill.exercise)} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
             <Text style={[styles.go, { color: c.vialText }]} maxFontSizeMultiplier={1.4}>
               Go for it
             </Text>

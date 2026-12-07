@@ -28,6 +28,10 @@ import { EXERCISES, isTimed } from '@/engine/exercises';
 import { formatMin } from '@/screentime/summary';
 import { proofBlock } from '@/features/proof/proof';
 import { deletePhoto } from '@/features/proof/photoStore';
+import { NextStepCard } from '@/features/progress/NextStepCard';
+import { WorkoutCard } from '@/features/workouts/WorkoutCard';
+import { rejudgeStage } from '@/features/workouts/programStore';
+import { activeWorkout, clearWorkout, fixWorkoutSet, isFinished, nextTarget } from '@/features/workouts/workout';
 
 /**
  * What the set turned into: "+30 min" large in the accent with a dot per minute, the bonuses and
@@ -99,13 +103,11 @@ function sentence(names: string[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Skills this set unlocked: what they are, what they give, and the way to the tree. */
-function NewSkills({ ids }: { ids: string[] }) {
-  const skills = ids.map(skillById).filter((k): k is Skill => !!k);
-  if (!skills.length) return null;
+/** What new skills give: more screen time for a path's sets, or a badge. */
+function skillGives(skills: Skill[]): string {
   const have = unlockedSet();
   const paths = [...new Set(skills.map((k) => k.path))].map((id) => PATHS.find((p) => p.id === id)!);
-  const gives = paths
+  return paths
     .map((p) => {
       const boost = earnBoost(p.exercises[0], have) - 1;
       return p.boostPerSkill > 0 && boost > 0
@@ -116,23 +118,72 @@ function NewSkills({ ids }: { ids: string[] }) {
     })
     .filter(Boolean)
     .join(' ');
-  const title = skills.length === 1 ? 'New skill' : `${skills.length} new skills`;
+}
+
+/** A new best set, or the first set of an exercise; null when it's neither. Read once. */
+function useBest(best: { exercise: Exercise; id: string; value: number } | null): { label: string; text: string } | null {
+  const [prev] = useState(() => (best ? bestBefore(best.exercise, best.id) : null));
+  if (!best || best.value <= 0 || (prev !== null && best.value <= prev)) return null;
+  if (prev === null)
+    return {
+      label: 'First set',
+      text: `Your first ${EXERCISES[best.exercise].label.toLowerCase()} set is saved. This is the number to beat.`,
+    };
+  return { label: 'New personal best', text: `Up from ${isTimed(best.exercise) ? formatDuration(prev) : prev}. That's a new best.` };
+}
+
+/**
+ * The set's wins in one card, not a block each: new skills lead, then a new best, then the ghost
+ * race. Nothing to celebrate: no card.
+ */
+function Highlights({
+  skillIds,
+  best,
+  ghost,
+}: {
+  skillIds: string[];
+  best: { exercise: Exercise; id: string; value: number } | null;
+  ghost: string | null;
+}) {
+  const skills = skillIds.map(skillById).filter((k): k is Skill => !!k);
+  const pb = useBest(best);
+  if (!skills.length && !pb && !ghost) return null;
+  const gives = skills.length ? skillGives(skills) : '';
+  const lines: { label: string; text: string }[] = [];
+  if (pb) lines.push(pb);
+  if (ghost) lines.push({ label: 'Ghost race', text: ghost });
   return (
-    <Glass style={{ gap: space.sm }}>
-      <Label>{title}</Label>
-      {skills.map((k) => (
-        <Strong key={k.id} size={type.emphasis}>
-          {k.title}
-        </Strong>
-      ))}
-      {!!gives && (
-        <Body tone="muted" size={type.note}>
-          {gives}
-        </Body>
+    <Glass style={{ gap: space.md }}>
+      {skills.length > 0 && (
+        <View style={{ gap: space.xs }}>
+          <Label tone="vial">{skills.length === 1 ? 'New skill' : `${skills.length} new skills`}</Label>
+          {skills.map((k) => (
+            <Strong key={k.id} size={type.emphasis}>
+              {k.title}
+            </Strong>
+          ))}
+          {!!gives && (
+            <Body tone="muted" size={type.note}>
+              {gives}
+            </Body>
+          )}
+          <Pressable accessibilityRole="link" onPress={() => router.push('/skills')} hitSlop={8} style={styles.link}>
+            <LinkText>See your skills</LinkText>
+          </Pressable>
+        </View>
       )}
-      <Pressable accessibilityRole="link" onPress={() => router.push('/skills')} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
-        <LinkText>See your skills</LinkText>
-      </Pressable>
+      {lines.map((l, i) => {
+        // The first win leads when there's no new skill; the rest are a line each.
+        const lead = !skills.length && i === 0;
+        return (
+          <View key={l.label} style={styles.best} accessible accessibilityLabel={`${l.label}. ${l.text}`}>
+            <Label tone={lead ? 'vial' : 'muted'}>{l.label}</Label>
+            <Body size={lead ? type.detail : type.note} tone={lead ? 'chalk' : 'muted'}>
+              {l.text}
+            </Body>
+          </View>
+        );
+      })}
     </Glass>
   );
 }
@@ -148,6 +199,11 @@ const END_NOTE: Record<SessionSummary['endReason'], string | null> = {
 /** A stored set that cannot be shown must not take the app down. */
 export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
 
+/**
+ * After a set, in this order: the result, the screen time it earned, its wins in one card, the next
+ * step, then the quieter actions (replay, proof card, fix the count), the details behind a tap, and
+ * the way on.
+ */
 export default function SummaryScreen() {
   const bottomPad = useBottomPad();
   const topPad = useTopPad();
@@ -196,6 +252,7 @@ export default function SummaryScreen() {
   }, [id, freshParam]);
   // A count fixed by hand on this screen (history and calories follow it).
   const [fixed, setFixed] = useState<number | null>(null);
+  const [fixOpen, setFixOpen] = useState(false);
 
   if (!data) {
     return (
@@ -208,9 +265,18 @@ export default function SummaryScreen() {
   }
 
   const { wallStart, saved, demo, earned, focus, savedId, fresh, skills, ghostNote, replay } = data;
+  // The workout this set is part of, right after it (opened later from history, it's long over).
+  const live = fresh && data.summary.workout ? activeWorkout() : null;
+  const workout = live && live.id === data.summary.workout?.id ? live : null;
+  // Sets still to go: the next one is the way on.
+  const more = workout !== null && !isFinished(workout);
+  // The last set of a workout: no rest countdown, the workout is over.
+  const workoutDone = workout !== null && isFinished(workout);
   /** Another set of this exercise (not whatever was picked last), and a demo stays a demo. */
   const another = () => {
     const exercise = data.summary.exercise ?? 'pushup';
+    // Outside a workout's sets, another set is a single one.
+    if (!more) clearWorkout();
     updateSettings({ exercise });
     router.replace(demo ? { pathname: '/session', params: { demo: '1', ex: exercise } } : '/session');
   };
@@ -225,54 +291,23 @@ export default function SummaryScreen() {
   const misses = (Object.entries(s.missCounts) as [MissReason, number][]).sort((a, b) => b[1] - a[1]);
   const missTotal = misses.reduce((n, [, c]) => n + c, 0);
   const ex: Exercise = s.exercise ?? 'pushup';
-  const crunch = ex === 'crunch';
+  const timed = isTimed(ex);
   // Reps added by hand were never seen, so they're neither clean nor flagged.
   const added = Math.max(0, s.totalReps - (cameraCount ?? s.totalReps));
   const flagged = s.totalReps - s.cleanReps - added;
-  const note = END_NOTE[s.endReason];
   const level = s.difficulty === 'easy' || s.difficulty === 'medium' || s.difficulty === 'hard' ? s.difficulty : null;
   const levelLabel = level ? `${DIFFICULTY_COPY[level].label} mode` : null;
   const header = `${new Date(wallStart).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · ${formatDuration(s.activeMs)}${levelLabel ? ` · ${levelLabel}` : ''}`;
 
-  if (isTimed(s.exercise ?? 'pushup')) {
-    return (
-      <GlowScroll
-        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
-        header={
-          <View style={styles.headRow}>
-            <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
-            <Label style={{ flexShrink: 1 }}>{header}</Label>
-          </View>
-        }
-      >
-        <PlankResult
-          hold={s.hold}
-          sides={s.exercise === 'sidePlank' ? (s.holdSides ?? {}) : null}
-          note={s.endReason === 'idle' ? 'Ended on its own after a long stretch out of position.' : note}
-          saved={saved}
-          demo={demo}
-          guided={guided}
-          easy={level === 'easy'}
-          exercise={s.exercise ?? 'plank'}
-          view={s.view ?? 'side'}
-          best={
-            saved && savedId && !demo ? <PersonalBest exercise={s.exercise ?? 'plank'} id={savedId} value={s.hold?.goodMs ?? 0} /> : null
-          }
-        />
-        <GhostNote text={ghostNote} />
-        {replay && <ReplayLink raced={ghostNote !== null} />}
-        <ProofLink summary={s} id={savedId} saved={saved} demo={demo} />
-        <EarnedNote earned={earned} focus={focus} />
-        <NewSkills ids={skills} />
-        <View style={{ gap: space.md }}>
-          {fresh && <RestTimer />}
-          <Button label={`Another ${EXERCISES[s.exercise ?? 'plank'].label.toLowerCase()}`} size="lg" onPress={guard(another)} />
-          <Button label="Done" variant="ghost" onPress={() => router.dismissTo('/')} />
-          {saved && savedId && !demo && <DeleteSet id={savedId} />}
-        </View>
-      </GlowScroll>
-    );
-  }
+  const hold = timed && s.hold && s.hold.goodMs >= 1000 ? s.hold : null;
+  // The set did some work worth talking about.
+  const worked = timed ? hold !== null : s.totalReps > 0;
+  const keep = saved && !!savedId && !demo;
+  const note = timed && s.endReason === 'idle' ? 'Ended on its own after a long stretch out of position.' : END_NOTE[s.endReason];
+  const tip =
+    !guided || !worked ? null : hold ? holdTip(hold, level === 'easy') : repTip(level, faults, misses, s.cleanReps / s.totalReps, ex);
+  const proof = !!savedId && proofBlock(s, { saved, demo }).ok;
+  const canFix = keep && !timed;
 
   return (
     <GlowScroll
@@ -284,71 +319,120 @@ export default function SummaryScreen() {
         </View>
       }
     >
-      {s.totalReps === 0 ? (
-        <View style={{ gap: space.md }}>
-          <Display size={type.headline}>{`No ${EXERCISES[ex].unit} counted`}</Display>
-          <Body tone="muted">{noRepsTip(ex, s.view ?? 'side', missTotal > 0)}</Body>
-        </View>
-      ) : (
-        <View style={{ gap: space.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
-            <Display size={type.hero * 1.8} fit style={{ fontFamily: font.displayBlack }}>
-              {s.totalReps}
-            </Display>
-            <Body tone="muted" style={{ marginBottom: 18 }}>
-              {EXERCISES[ex].unit}
-            </Body>
+      <View style={{ gap: space.sm }}>
+        {timed ? (
+          <PlankResult hold={hold} side={ex === 'sidePlank'} view={s.view ?? 'side'} exercise={ex} />
+        ) : s.totalReps === 0 ? (
+          <View style={{ gap: space.md }}>
+            <Display size={type.headline}>{`No ${EXERCISES[ex].unit} counted`}</Display>
+            <Body tone="muted">{noRepsTip(ex, s.view ?? 'side', missTotal > 0)}</Body>
+            {misses.length > 0 && (
+              <Mono tone="muted">{`${missTotal} ${missTotal === 1 ? 'rep was' : 'reps were'} seen but not counted.`}</Mono>
+            )}
           </View>
-          {!counted && <Tally reps={s.reps.map((r) => r.clean)} height={30} maxGroups={20} />}
-          <Mono tone="muted">{`${s.cleanReps} clean${flagged ? ` · ${flagged} flagged` : ''}${added ? ` · ${added} added by hand` : ''}`}</Mono>
-          {counted && (
-            <Mono tone="muted">{`Count fixed by hand${cameraCount !== null ? ` (the camera counted ${cameraCount})` : ''}.`}</Mono>
-          )}
-          {/* Same inputs as the history list (active time over reps), so a set shows one calorie figure everywhere. */}
-          <SetCalories exercise={ex} activeMs={s.activeMs} holdMs={0} reps={s.totalReps} />
-        </View>
-      )}
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+              <Display size={type.hero * 1.8} fit style={{ fontFamily: font.displayBlack }}>
+                {s.totalReps}
+              </Display>
+              <Body tone="muted" style={{ marginBottom: 18 }}>
+                {EXERCISES[ex].unit}
+              </Body>
+            </View>
+            {!counted && <Tally reps={s.reps.map((r) => r.clean)} height={30} maxGroups={20} />}
+            <Mono tone="muted">{`${s.cleanReps} clean${flagged ? ` · ${flagged} flagged` : ''}${added ? ` · ${added} added by hand` : ''}`}</Mono>
+            {counted && (
+              <Mono tone="muted">{`Count fixed by hand${cameraCount !== null ? ` (the camera counted ${cameraCount})` : ''}.`}</Mono>
+            )}
+            {/* Same inputs as the history list (active time over reps), so a set shows one calorie figure everywhere. */}
+            <SetCalories exercise={ex} activeMs={s.activeMs} holdMs={0} reps={s.totalReps} />
+          </>
+        )}
+        {note && <Mono tone="vial">{note}</Mono>}
+        {demo ? (
+          <Mono tone="muted">Demo set · not added to your history.</Mono>
+        ) : (
+          !saved && worked && <Mono tone="cue">{`This ${timed ? 'plank' : 'set'} could not be saved to history.`}</Mono>
+        )}
+      </View>
+
       <EarnedNote earned={earned} focus={focus} />
-      <NewSkills ids={skills} />
-      {saved && savedId && !demo && s.totalReps > 0 && <PersonalBest exercise={ex} id={savedId} value={s.totalReps} />}
-      {/* A count fixed by hand drops the ghost it made, so the race note no longer holds. */}
-      {fixed === null && <GhostNote text={ghostNote} />}
-      {replay && <ReplayLink raced={ghostNote !== null} />}
-      <ProofLink summary={s} id={savedId} saved={saved} demo={demo} />
-      {saved && savedId && !demo && (
-        <FixCount
-          total={s.totalReps}
-          onFix={(n) => {
-            const res = correctReps(savedId, n);
-            if (res === 'deleted') {
-              deletePhoto(savedId);
-              router.dismissTo('/');
-            } else if (res === 'saved') setFixed(n);
-          }}
+      <Highlights
+        skillIds={skills}
+        best={keep && worked ? { exercise: ex, id: savedId!, value: timed ? hold!.goodMs : s.totalReps } : null}
+        // A count fixed by hand drops the ghost it made, so the race note no longer holds.
+        ghost={fixed === null ? ghostNote : null}
+      />
+      {hold && ex === 'sidePlank' && <SideBalance sides={s.holdSides ?? {}} />}
+      {workout && <WorkoutCard workout={workout} />}
+      {!demo && !workout && worked && (
+        <NextStepCard
+          // A fixed count changes what the set says: start the card over.
+          key={fixed ?? 'camera'}
+          summary={s}
+          id={savedId}
+          wallStart={wallStart}
+          fixed={counted}
+          tip={tip?.text ?? null}
+          tipIsGeneric={tip?.generic ?? false}
         />
       )}
-
-      {note && <Mono tone="vial">{note}</Mono>}
-      {demo ? (
-        <Mono tone="muted">Demo set · not added to your history.</Mono>
-      ) : (
-        !saved && s.totalReps > 0 && <Mono tone="cue">This set could not be saved to history.</Mono>
-      )}
-
-      {guided && s.totalReps > 0 && level === 'easy' && (
+      {(demo || workout) && tip && (
         <View style={styles.tip}>
           <Label tone="vial">Next time</Label>
-          <Body>
-            {`Counted in Easy mode, without form checks. When setup feels easy, try Medium to get feedback on your ${crunch ? 'lift, feet and pace' : 'hips and depth'}.`}
-          </Body>
+          <Body>{tip.text}</Body>
         </View>
       )}
-      {guided && s.totalReps > 0 && level !== 'easy' && (
-        <NextTime faults={faults} misses={misses} cleanShare={s.cleanReps / s.totalReps} exercise={ex} />
+
+      {(replay || proof || canFix) && (
+        <View style={{ gap: space.md }}>
+          <View style={styles.actions}>
+            {replay && (
+              <ActionLink
+                label={ghostNote !== null ? 'Watch the race' : 'Watch replay'}
+                hint="Plays this set back as a stick figure"
+                onPress={() => router.push('/replay')}
+              />
+            )}
+            {proof && (
+              <ActionLink
+                label="Share proof card"
+                hint="Opens an image of this set you can share"
+                onPress={() => router.push({ pathname: '/proof/[id]', params: { id: savedId! } })}
+              />
+            )}
+            {canFix && !fixOpen && (
+              <ActionLink
+                label="Fix the count"
+                hint="Change the number of reps if the camera got it wrong"
+                onPress={() => setFixOpen(true)}
+              />
+            )}
+          </View>
+          {canFix && fixOpen && (
+            <FixCount
+              total={s.totalReps}
+              onClose={() => setFixOpen(false)}
+              onFix={(n) => {
+                const res = correctReps(savedId!, n);
+                if (res === 'deleted') {
+                  deletePhoto(savedId!);
+                  router.dismissTo('/');
+                } else if (res === 'saved') {
+                  // A workout's set: the workout (and a program stage) goes by the fixed count too.
+                  if (workout && fixWorkoutSet(workout, savedId!, n) && isFinished(workout)) rejudgeStage(workout);
+                  setFixed(n);
+                }
+              }}
+            />
+          )}
+        </View>
       )}
 
       {/* The camera's detail for anyone who wants it: one tap, not the first thing after a set. */}
-      {s.totalReps > 0 && (
+      {hold && <HoldDetails hold={hold} guided={guided} />}
+      {!timed && s.totalReps > 0 && (
         <Details label="Rep details">
           <View style={styles.stats}>
             <Stat size="lg" style={styles.stat} label="Clean" value={String(s.cleanReps)} tone="good" />
@@ -413,16 +497,29 @@ export default function SummaryScreen() {
           )}
         </Details>
       )}
-      {/* No reps: why, on its own (there is nothing to detail). */}
-      {s.totalReps === 0 && misses.length > 0 && (
-        <Mono tone="muted">{`${missTotal} ${missTotal === 1 ? 'rep was' : 'reps were'} seen but not counted.`}</Mono>
-      )}
 
       <View style={{ gap: space.md }}>
-        {fresh && <RestTimer />}
-        <Button label="Another set" size="lg" onPress={guard(another)} />
-        <Button label="Done" variant="ghost" onPress={() => router.dismissTo('/')} />
-        {saved && savedId && !demo && <DeleteSet id={savedId} />}
+        {fresh && !workoutDone && <RestTimer seconds={more ? workout.plan.restSec : undefined} />}
+        <Button
+          label={
+            more
+              ? `Start set ${workout.sets.length + 1} of ${workout.plan.targets.length}${nextTarget(workout) ? ` · ${timed ? formatDuration(nextTarget(workout)! * 1000) : nextTarget(workout)}` : ''}`
+              : timed
+                ? `Another ${EXERCISES[ex].label.toLowerCase()}`
+                : 'Another set'
+          }
+          size="lg"
+          onPress={guard(another)}
+        />
+        <Button
+          label={more ? 'End workout' : 'Done'}
+          variant="ghost"
+          onPress={() => {
+            clearWorkout();
+            router.dismissTo('/');
+          }}
+        />
+        {keep && <DeleteSet id={savedId!} />}
       </View>
     </GlowScroll>
   );
@@ -438,6 +535,10 @@ function noRepsTip(ex: Exercise, view: 'side' | 'front', seen: boolean): string 
     return seen
       ? 'Flips were seen but not counted: land on both feet and stand up tall, without hands or knees touching down.'
       : 'Stand the phone 3–5 m away in portrait, side-on to you, with your whole body and room above your head in view, and start standing still.';
+  if (ex === 'squat')
+    return seen
+      ? 'Squats were seen but not deep enough. Sit your hips back and down until your thighs are about level, then stand all the way up.'
+      : 'Stand the phone upright 2–3 m away, side-on to you, with your whole body from head to feet in view, and start standing tall and still.';
   if (ex === 'pullup')
     return seen
       ? 'Pulls were seen but not counted: get your chin over the bar from a still hang, without kicking the knees up.'
@@ -449,275 +550,190 @@ function noRepsTip(ex: Exercise, view: 'side' | 'front', seen: boolean): string 
     : 'Make sure your whole body is in view, side-on to the phone, and that you start from a straight-arm plank.';
 }
 
-/** Plank results: time in good form first, then where the rest of the time went. */
+/** Plank results: time in good form, how much of the hold that was, and the calories. */
 function PlankResult({
   hold,
-  sides,
-  note,
-  saved,
-  demo,
-  guided,
-  easy,
-  exercise,
+  side,
   view,
-  best,
+  exercise,
 }: {
-  exercise: Exercise;
+  /** The hold, or null when under a second was timed. */
+  hold: HoldSummary | null;
+  side: boolean;
   view: 'side' | 'front';
-  /** The personal-best card, right under the result as on rep sets. */
-  best?: ReactNode;
-  hold: HoldSummary | undefined;
-  /** Side plank: each side's hold; null for a regular plank. */
-  sides: SessionSummary['holdSides'] | null;
-  note: string | null;
-  saved: boolean;
-  demo: boolean;
-  guided: boolean;
-  easy: boolean;
+  exercise: Exercise;
 }) {
-  if (!hold || hold.goodMs < 1000) {
+  if (!hold) {
     return (
       <View style={{ gap: space.md }}>
-        <Display size={type.headline}>{sides ? 'No side plank timed' : 'No plank timed'}</Display>
+        <Display size={type.headline}>{side ? 'No side plank timed' : 'No plank timed'}</Display>
         <Body tone="muted">
-          {sides
+          {side
             ? 'Hold a side plank facing the phone, with your whole body in view. The clock starts once you are steady.'
             : `Hold a plank on straight arms or forearms, ${view === 'front' ? 'facing' : 'side-on to'} the phone, with your body in view. The clock starts once you are steady.`}
         </Body>
-        {demo && <Mono tone="muted">Demo set · not added to your history.</Mono>}
       </View>
     );
   }
-  const faults = (Object.entries(hold.faultMs) as [HoldFault, number][]).filter(([, ms]) => ms >= 500).sort((a, b) => b[1] - a[1]);
   const pct = Math.round(hold.formPct * 100);
-  const top = faults.find(([f]) => f !== 'dropped');
-  const tip = top
-    ? `Most of the lost time was "${HOLD_COPY[top[0]].short.toLowerCase()}". ${HOLD_COPY[top[0]].detail}`
-    : hold.breaks === 0
-      ? easy
-        ? 'No breaks. When this feels easy, try Medium so the clock also checks your hips more closely.'
-        : 'No breaks. Next time, pick a longer target.'
-      : 'Rest a little longer between holds, then keep one straight line from shoulders to heels.';
   return (
-    // Its own column: the screen staggers its children, and a fragment would arrive as one piece with no gaps.
-    <View style={{ gap: space.xxl }}>
-      <View style={{ gap: space.sm }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
-          <Display size={type.hero * 1.5} fit style={{ fontFamily: font.displayBlack }}>
-            {formatDuration(hold.goodMs)}
-          </Display>
-          <Body tone="muted" style={{ marginBottom: 16 }}>
-            in good form
-          </Body>
-        </View>
-        <View style={styles.formBar} accessible accessibilityLabel={`${pct} percent of the hold in good form`}>
-          <View style={{ width: `${pct}%`, height: '100%', backgroundColor: color.good }} />
-        </View>
-        <SetCalories exercise={exercise} activeMs={hold.totalMs} holdMs={hold.goodMs} reps={0} />
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+        <Display size={type.hero * 1.5} fit style={{ fontFamily: font.displayBlack }}>
+          {formatDuration(hold.goodMs)}
+        </Display>
+        <Body tone="muted" style={{ marginBottom: 16 }}>
+          in good form
+        </Body>
       </View>
-
-      {best}
-      {sides && <SideBalance sides={sides} />}
-
-      {note && <Mono tone="vial">{note}</Mono>}
-      {demo ? (
-        <Mono tone="muted">Demo set · not added to your history.</Mono>
-      ) : (
-        !saved && <Mono tone="cue">This plank could not be saved to history.</Mono>
-      )}
-
-      {guided && (
-        <View style={styles.tip}>
-          <Label tone="vial">Next time</Label>
-          <Body>{tip}</Body>
-        </View>
-      )}
-
-      <Details label="Hold details">
-        <View style={styles.stats}>
-          <Stat size="lg" style={styles.stat} label="Good form" value={`${pct}%`} tone={pct >= 90 ? 'good' : pct >= 70 ? 'chalk' : 'cue'} />
-          <Stat size="lg" style={styles.stat} label="Longest hold" value={formatDuration(hold.longestMs)} />
-          <Stat size="lg" style={styles.stat} label="Breaks" value={String(hold.breaks)} tone={hold.breaks ? 'cue' : 'chalk'} />
-          <Stat size="lg" style={styles.stat} label="Plank" value={hold.variant === 'forearm' ? 'Forearm' : 'High'} />
-        </View>
-        {(faults.length > 0 || hold.headDownMs >= 3000) && (
-          <View style={{ gap: space.md }}>
-            <Label>Time out of form</Label>
-            <View style={styles.list}>
-              {faults.map(([f, ms], i) => (
-                <View key={f}>
-                  {i > 0 && <Rule />}
-                  <View style={styles.item}>
-                    <Display size={type.displayM} tone="cue" style={{ minWidth: 64 }}>
-                      {formatDuration(ms)}
-                    </Display>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Strong>{HOLD_COPY[f].short}</Strong>
-                      {guided && (
-                        <Body tone="muted" size={type.note}>
-                          {HOLD_COPY[f].detail}
-                        </Body>
-                      )}
-                    </View>
-                  </View>
-                </View>
-              ))}
-              {hold.headDownMs >= 3000 && (
-                <View>
-                  {faults.length > 0 && <Rule />}
-                  <View style={styles.item}>
-                    <Display size={type.displayM} tone="muted" style={{ minWidth: 64 }}>
-                      {formatDuration(hold.headDownMs)}
-                    </Display>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Strong>{FAULT_COPY['head-dropping'].short}</Strong>
-                      {guided && (
-                        <Body tone="muted" size={type.note}>
-                          {FAULT_COPY['head-dropping'].detail} This is a tip; it does not stop the clock.
-                        </Body>
-                      )}
-                    </View>
-                  </View>
-                </View>
-              )}
-            </View>
-          </View>
-        )}
-      </Details>
+      <View style={styles.formBar} accessible accessibilityLabel={`${pct} percent of the hold in good form`}>
+        <View style={{ width: `${pct}%`, height: '100%', backgroundColor: color.good }} />
+      </View>
+      <SetCalories exercise={exercise} activeMs={hold.totalMs} holdMs={hold.goodMs} reps={0} />
     </View>
   );
 }
 
-/** Closed by default: the numbers and charts behind the result, for anyone who wants them. */
-function Details({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={{ gap: space.lg }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((o) => !o)}
-        hitSlop={8}
-        style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
-      >
-        <LinkText>{open ? `Hide ${label.toLowerCase()}` : `${label} ›`}</LinkText>
-      </Pressable>
-      {open && children}
-    </View>
-  );
+/** Where a hold lost time, most first (half a second or more). */
+function holdFaults(hold: HoldSummary): [HoldFault, number][] {
+  return (Object.entries(hold.faultMs) as [HoldFault, number][]).filter(([, ms]) => ms >= 500).sort((a, b) => b[1] - a[1]);
+}
+
+/** A tip for the next set. `generic` when it only says "more next time", which the next step says better. */
+interface Tip {
+  text: string;
+  generic: boolean;
+}
+
+/** Guided mode: one plain-language thing to change in the next hold. */
+function holdTip(hold: HoldSummary, easy: boolean): Tip {
+  const top = holdFaults(hold).find(([f]) => f !== 'dropped');
+  if (top)
+    return { text: `Most of the lost time was "${HOLD_COPY[top[0]].short.toLowerCase()}". ${HOLD_COPY[top[0]].detail}`, generic: false };
+  if (hold.breaks === 0)
+    return easy
+      ? { text: 'No breaks. When this feels easy, try Medium so the clock also checks your hips more closely.', generic: false }
+      : { text: 'No breaks. Next time, pick a longer target.', generic: true };
+  return { text: 'Rest a little longer between holds, then keep one straight line from shoulders to heels.', generic: false };
 }
 
 /** Guided mode: one plain-language thing to focus on next set. */
-function NextTime({
-  faults,
-  misses,
-  cleanShare,
-  exercise,
-}: {
-  faults: [RepFault, number][];
-  misses: [MissReason, number][];
-  cleanShare: number;
-  exercise: Exercise;
-}) {
-  const topFault = faults.find(([f]) => !HINT_FAULTS.includes(f));
+function repTip(
+  level: 'easy' | 'medium' | 'hard' | null,
+  faults: [RepFault, number][],
+  misses: [MissReason, number][],
+  cleanShare: number,
+  exercise: Exercise,
+): Tip {
   const crunch = exercise === 'crunch';
   const flip = exercise === 'backflip';
-  const tip = topFault
-    ? `Most flagged reps were "${faultCopy(topFault[0], exercise).short.toLowerCase()}". ${faultCopy(topFault[0], exercise).detail}`
-    : misses[0]
-      ? `${missCopy(misses[0][0], exercise).detail} Those reps were not counted.`
-      : cleanShare === 1
-        ? flip
-          ? 'Every landing was clean. Rest fully between flips, and stop while your landings are still this good.'
-          : crunch
-            ? 'Every crunch was clean. Next time, try a few more, or pause a moment at the top of each one.'
-            : 'Every rep was clean. Next time, try a few more or slow the way down to about two seconds.'
-        : flip
-          ? 'Solid set. Jump up before you turn, tuck tight, and land with your knees soft.'
-          : crunch
-            ? 'Solid set. Curl up with your stomach, keep your feet down, and lower slowly.'
-            : 'Solid set. Keep your body in one straight line from shoulders to heels.';
+  const squat = exercise === 'squat';
+  if (level === 'easy')
+    return {
+      text: `Counted in Easy mode, without form checks. When setup feels easy, try Medium to get feedback on your ${crunch ? 'lift, feet and pace' : squat ? 'depth and lean' : 'hips and depth'}.`,
+      generic: false,
+    };
+  const topFault = faults.find(([f]) => !HINT_FAULTS.includes(f));
+  if (topFault)
+    return {
+      text: `Most flagged reps were "${faultCopy(topFault[0], exercise).short.toLowerCase()}". ${faultCopy(topFault[0], exercise).detail}`,
+      generic: false,
+    };
+  if (misses[0]) return { text: `${missCopy(misses[0][0], exercise).detail} Those reps were not counted.`, generic: false };
+  if (cleanShare === 1)
+    return flip
+      ? { text: 'Every landing was clean. Rest fully between flips, and stop while your landings are still this good.', generic: false }
+      : crunch
+        ? { text: 'Every crunch was clean. Next time, try a few more, or pause a moment at the top of each one.', generic: true }
+        : squat
+          ? { text: 'Every squat was clean. Next time, try a few more, or take three seconds on the way down.', generic: true }
+          : { text: 'Every rep was clean. Next time, try a few more or slow the way down to about two seconds.', generic: true };
+  return {
+    text: flip
+      ? 'Solid set. Jump up before you turn, tuck tight, and land with your knees soft.'
+      : crunch
+        ? 'Solid set. Curl up with your stomach, keep your feet down, and lower slowly.'
+        : squat
+          ? 'Solid set. Keep your heels down and your chest up, and push the floor away to stand.'
+          : 'Solid set. Keep your body in one straight line from shoulders to heels.',
+    generic: false,
+  };
+}
+
+/** The numbers behind a hold, behind a tap. */
+function HoldDetails({ hold, guided }: { hold: HoldSummary; guided: boolean }) {
+  const faults = holdFaults(hold);
+  const pct = Math.round(hold.formPct * 100);
   return (
-    <View style={styles.tip}>
-      <Label tone="vial">Next time</Label>
-      <Body>{tip}</Body>
-    </View>
+    <Details label="Hold details">
+      <View style={styles.stats}>
+        <Stat size="lg" style={styles.stat} label="Good form" value={`${pct}%`} tone={pct >= 90 ? 'good' : pct >= 70 ? 'chalk' : 'cue'} />
+        <Stat size="lg" style={styles.stat} label="Longest hold" value={formatDuration(hold.longestMs)} />
+        <Stat size="lg" style={styles.stat} label="Breaks" value={String(hold.breaks)} tone={hold.breaks ? 'cue' : 'chalk'} />
+        <Stat size="lg" style={styles.stat} label="Plank" value={hold.variant === 'forearm' ? 'Forearm' : 'High'} />
+      </View>
+      {(faults.length > 0 || hold.headDownMs >= 3000) && (
+        <View style={{ gap: space.md }}>
+          <Label>Time out of form</Label>
+          <View style={styles.list}>
+            {faults.map(([f, ms], i) => (
+              <View key={f}>
+                {i > 0 && <Rule />}
+                <View style={styles.item}>
+                  <Display size={type.displayM} tone="cue" style={{ minWidth: 64 }}>
+                    {formatDuration(ms)}
+                  </Display>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Strong>{HOLD_COPY[f].short}</Strong>
+                    {guided && (
+                      <Body tone="muted" size={type.note}>
+                        {HOLD_COPY[f].detail}
+                      </Body>
+                    )}
+                  </View>
+                </View>
+              </View>
+            ))}
+            {hold.headDownMs >= 3000 && (
+              <View>
+                {faults.length > 0 && <Rule />}
+                <View style={styles.item}>
+                  <Display size={type.displayM} tone="muted" style={{ minWidth: 64 }}>
+                    {formatDuration(hold.headDownMs)}
+                  </Display>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Strong>{FAULT_COPY['head-dropping'].short}</Strong>
+                    {guided && (
+                      <Body tone="muted" size={type.note}>
+                        {FAULT_COPY['head-dropping'].detail} This is a tip; it does not stop the clock.
+                      </Body>
+                    )}
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
+    </Details>
   );
 }
 
-/** A new best set, or the first set of an exercise: worth a moment. */
-function PersonalBest({ exercise, id, value }: { exercise: Exercise; id: string; value: number }) {
-  const [prev] = useState(() => bestBefore(exercise, id));
-  if (value <= 0 || (prev !== null && value <= prev)) return null;
-  const timed = isTimed(exercise);
-  const text =
-    prev === null
-      ? `Your first ${EXERCISES[exercise].label.toLowerCase()} set is saved. This is the number to beat.`
-      : `Up from ${timed ? formatDuration(prev) : prev}. That's a new best.`;
+/** One of the quieter things to do with a set, in the row under the next step. */
+function ActionLink({ label, hint, onPress }: { label: string; hint: string; onPress: () => void }) {
   return (
-    <View style={styles.best} accessible accessibilityLabel={`${prev === null ? 'First set' : 'New personal best'}. ${text}`}>
-      <Label tone="vial">{prev === null ? 'First set' : 'New personal best'}</Label>
-      <Body size={type.detail}>{text}</Body>
-    </View>
-  );
-}
-
-/** How the set went against your ghost (the best set at its level). */
-function GhostNote({ text }: { text: string | null }) {
-  if (!text) return null;
-  return (
-    <View style={styles.best} accessible accessibilityLabel={`Ghost race. ${text}`}>
-      <Label tone="vial">Ghost race</Label>
-      <Body size={type.detail}>{text}</Body>
-    </View>
-  );
-}
-
-/** The just-finished set, replayed as stick figures (against the ghost it raced, if any). */
-function ReplayLink({ raced }: { raced: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint="Plays this set back as a stick figure"
-      hitSlop={8}
-      onPress={() => router.push('/replay')}
-      style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
-    >
-      <LinkText>{raced ? 'Watch the race ›' : 'Watch replay ›'}</LinkText>
-    </Pressable>
-  );
-}
-
-/** The way to the set's proof card, only for a set that can be one. */
-function ProofLink({ summary, id, saved, demo }: { summary: SessionSummary; id: string | null; saved: boolean; demo: boolean }) {
-  if (!id || !proofBlock(summary, { saved, demo }).ok) return null;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint="Opens an image of this set you can share"
-      hitSlop={8}
-      onPress={() => router.push({ pathname: '/proof/[id]', params: { id } })}
-      style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
-    >
-      <LinkText>Share proof card ›</LinkText>
+    <Pressable accessibilityRole="button" accessibilityHint={hint} hitSlop={8} onPress={onPress} style={styles.link}>
+      <LinkText>{`${label} ›`}</LinkText>
     </Pressable>
   );
 }
 
 /**
- * "Count wrong? Fix it": the camera can miss or add a rep. The fix goes into
- * history and calories, never into screen time already earned.
+ * The count, fixed by hand: the camera can miss or add a rep. The fix goes into history and
+ * calories, never into screen time already earned.
  */
-function FixCount({ total, onFix }: { total: number; onFix: (n: number) => void }) {
-  const [open, setOpen] = useState(false);
+function FixCount({ total, onFix, onClose }: { total: number; onFix: (n: number) => void; onClose: () => void }) {
   const [n, setN] = useState(total);
-  if (!open) {
-    return (
-      <Pressable accessibilityRole="button" hitSlop={8} onPress={() => (setN(total), setOpen(true))} style={{ alignSelf: 'flex-start' }}>
-        <LinkText>Count wrong? Fix it ›</LinkText>
-      </Pressable>
-    );
-  }
   return (
     <View style={styles.fix}>
       <Label>Reps you did</Label>
@@ -741,7 +757,7 @@ function FixCount({ total, onFix }: { total: number; onFix: (n: number) => void 
           onPress={() => {
             const save = () => {
               onFix(n);
-              setOpen(false);
+              onClose();
             };
             // 0 deletes the set: ask, the same as Delete this set does.
             if (n > 0) save();
@@ -752,8 +768,27 @@ function FixCount({ total, onFix }: { total: number; onFix: (n: number) => void 
               ]);
           }}
         />
-        <Button label="Cancel" variant="ghost" style={{ flex: 1 }} onPress={() => setOpen(false)} />
+        <Button label="Cancel" variant="ghost" style={{ flex: 1 }} onPress={onClose} />
       </View>
+    </View>
+  );
+}
+
+/** Closed by default: the numbers and charts behind the result, for anyone who wants them. */
+function Details({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: space.lg }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((o) => !o)}
+        hitSlop={8}
+        style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+      >
+        <LinkText>{open ? `Hide ${label.toLowerCase()}` : `${label} ›`}</LinkText>
+      </Pressable>
+      {open && children}
     </View>
   );
 }
@@ -874,6 +909,8 @@ const styles = StyleSheet.create({
   },
   chart: { flexDirection: 'row', alignItems: 'flex-end', height: 96, gap: 3 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl, rowGap: space.xs },
+  link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   formBar: { height: 8, borderRadius: 4, backgroundColor: color.raised, overflow: 'hidden' },
   barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
   bar: { width: '100%', borderRadius: 2 },

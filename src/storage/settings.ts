@@ -29,6 +29,7 @@ export const GOAL_TARGETS: Record<Exclude<DailyGoal, 'none'>, { reps: number; ho
 export const DEFAULT_VIEWS: Record<Exercise, CameraView> = {
   pullup: 'front',
   pushup: 'side',
+  squat: 'side',
   crunch: 'side',
   plank: 'side',
   sidePlank: 'side',
@@ -66,6 +67,14 @@ export interface Settings {
    * An exercise not in here uses targetReps / targetHoldSec (what older builds saved).
    */
   targets: Partial<Record<Exercise, number>>;
+  /** Sets in a row from the exercise screen: 1 is a single set, more is a workout with rests between. */
+  sets: number;
+  /** Rest between a workout's sets, in seconds. */
+  restSec: number;
+  /** One reminder a day at this time (local), only on days without a set. Off until turned on. */
+  reminders: { on: boolean; hour: number; minute: number };
+  /** The reminder offer on Today has been answered (either way). */
+  reminderOffered: boolean;
   /** Plank test: the hold ends at the first real form break instead of pausing the clock. */
   plankTestMode: boolean;
   /** Pause when the camera seems to be watching a video on a screen instead of a person. */
@@ -104,6 +113,10 @@ export const DEFAULT_SETTINGS: Settings = {
   targetReps: 0,
   targetHoldSec: 0,
   targets: {},
+  sets: 1,
+  restSec: 90,
+  reminders: { on: false, hour: 18, minute: 0 },
+  reminderOffered: false,
   plankTestMode: false,
   realPersonCheck: true,
   ghostRace: true,
@@ -152,6 +165,12 @@ export const BACKFLIP_TARGETS = [0, 1, 3, 5, 10];
 export const repTargets = (e: Exercise): number[] => (e === 'pullup' ? PULLUP_TARGETS : e === 'backflip' ? BACKFLIP_TARGETS : TARGETS);
 
 /** Plank target chips, in seconds. */
+/** How many sets a workout can have, from the exercise screen. */
+export const SET_CHOICES = [1, 2, 3, 4, 5];
+
+/** Rest between a workout's sets, in seconds. */
+export const REST_CHOICES = [45, 60, 90, 120, 180];
+
 export const HOLD_TARGETS = [0, 30, 45, 60, 90, 120];
 
 /**
@@ -174,6 +193,10 @@ export function normalizeSettings(raw: unknown): Settings {
     targetReps: oneOf(o.targetReps, TARGETS, d.targetReps),
     targetHoldSec: oneOf(o.targetHoldSec, HOLD_TARGETS, d.targetHoldSec),
     targets: normalizeTargets(o.targets),
+    sets: oneOf(o.sets, SET_CHOICES, d.sets),
+    restSec: oneOf(o.restSec, REST_CHOICES, d.restSec),
+    reminders: normalizeReminders(o.reminders),
+    reminderOffered: bool(o.reminderOffered, d.reminderOffered),
     plankTestMode: bool(o.plankTestMode, d.plankTestMode),
     realPersonCheck: bool(o.realPersonCheck, d.realPersonCheck),
     ghostRace: bool(o.ghostRace, d.ghostRace),
@@ -197,6 +220,13 @@ export function normalizeSettings(raw: unknown): Settings {
   };
 }
 
+function normalizeReminders(v: unknown): Settings['reminders'] {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  const d = DEFAULT_SETTINGS.reminders;
+  const whole = (x: unknown, max: number, fallback: number) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= max ? x : fallback);
+  return { on: o.on === true, hour: whole(o.hour, 23, d.hour), minute: whole(o.minute, 59, d.minute) };
+}
+
 function normalizeBackflip(v: unknown, safety: SafetyFlag[]): BackflipSettings {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   const at = typeof o.safetyAcceptedAt === 'number' && Number.isFinite(o.safetyAcceptedAt) ? o.safetyAcceptedAt : null;
@@ -217,11 +247,24 @@ function normalizeBackflip(v: unknown, safety: SafetyFlag[]): BackflipSettings {
 function normalizeTargets(v: unknown): Partial<Record<Exercise, number>> {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   const out: Partial<Record<Exercise, number>> = {};
-  for (const e of EXERCISE_IDS) {
-    const options = EXERCISES[e].kind === 'hold' ? HOLD_TARGETS : repTargets(e);
-    if (options.includes(o[e] as number)) out[e] = o[e] as number;
-  }
+  for (const e of EXERCISE_IDS) if (isTarget(e, o[e])) out[e] = o[e];
   return out;
+}
+
+/** The largest target for an exercise: reps, or seconds for a hold (backflips stay small). */
+export function maxTarget(e: Exercise): number {
+  return EXERCISES[e].kind === 'hold' ? 600 : e === 'backflip' ? 10 : 200;
+}
+
+/**
+ * A valid target: one of the chips, or any whole number up to the exercise's maximum (a next step or
+ * a program sets numbers like 12 or 0:50). Holds go in 5-second steps.
+ */
+export function isTarget(e: Exercise, v: unknown): v is number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > maxTarget(e)) return false;
+  const chips = EXERCISES[e].kind === 'hold' ? HOLD_TARGETS : repTargets(e);
+  if (chips.includes(v)) return true;
+  return EXERCISES[e].kind === 'hold' ? v >= 10 && v % 5 === 0 : v >= 1;
 }
 
 /** This exercise's target: reps, or seconds of good form for planks. 0 = open. */

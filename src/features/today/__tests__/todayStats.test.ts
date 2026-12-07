@@ -19,7 +19,7 @@ describe('today stats', () => {
 
   test('reps per day count only counted exercises', () => {
     const day = new Date(2026, 10, 30);
-    const byExercise = { pushup: 20, crunch: 10, pullup: 5, plank: 60_000, sidePlank: 30_000, backflip: 0 };
+    const byExercise = { pushup: 20, squat: 0, crunch: 10, pullup: 5, plank: 60_000, sidePlank: 30_000, backflip: 0 };
     expect(weekReps([{ day, byExercise }])[0]).toMatchObject({ value: 35, today: true });
   });
 

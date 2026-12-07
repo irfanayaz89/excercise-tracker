@@ -140,6 +140,9 @@ export function normalizeSummary(
     ...(o.kneesAllowed === true ? { kneesAllowed: true } : {}),
     // Sets saved before this was kept have neither: a proof card then says nothing about it.
     ...(typeof o.realCheck === 'boolean' ? { realCheck: o.realCheck } : {}),
+    ...(typeof o.target === 'number' && Number.isFinite(o.target) && o.target > 0 ? { target: Math.round(o.target) } : {}),
+    ...normalizeWorkout(o.workout),
+    ...normalizeProgram(o.program),
     startedAt: num(o.startedAt, row.startedAt),
     endedAt: num(o.endedAt, row.endedAt),
     activeMs: num(o.activeMs, row.activeMs),
@@ -186,4 +189,28 @@ function normalizeSides(raw: unknown): SessionSummary['holdSides'] {
   const out: NonNullable<SessionSummary['holdSides']> = {};
   for (const side of ['left', 'right'] as const) if (o[side] && typeof o[side] === 'object') out[side] = normalizeHold(o[side], 0);
   return Object.keys(out).length ? out : undefined;
+}
+
+const str = (v: unknown, max = 80): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+const int = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
+
+/** A set of a multi-set workout: kept only when every part is there and makes sense. */
+function normalizeWorkout(raw: unknown): Pick<SessionSummary, 'workout'> {
+  if (!raw || typeof raw !== 'object') return {};
+  const o = raw as Record<string, unknown>;
+  const id = str(o.id);
+  const of = int(o.of, 2, 20);
+  const set = int(o.set, 1, 20);
+  const restSec = int(o.restSec, 0, 600);
+  return id && of !== null && set !== null && set <= of && restSec !== null ? { workout: { id, set, of, restSec } } : {};
+}
+
+/** A program step: its id and stage. */
+function normalizeProgram(raw: unknown): Pick<SessionSummary, 'program'> {
+  if (!raw || typeof raw !== 'object') return {};
+  const o = raw as Record<string, unknown>;
+  const id = str(o.id, 40);
+  const stage = int(o.stage, 0, 100);
+  return id && stage !== null ? { program: { id, stage } } : {};
 }

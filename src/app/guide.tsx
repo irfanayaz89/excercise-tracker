@@ -167,6 +167,11 @@ function placementText(exercise: Exercise, s: Settings): string {
   if (exercise === 'backflip') {
     return 'Portrait, on a tripod or propped up at hip height, 3–5 m away, side-on to you. Keep your whole body in view with room above your head for the jump.';
   }
+  if (exercise === 'squat') {
+    return `Portrait, upright on the floor or a low shelf, 2–3 m away, side-on to you. ${
+      easy ? 'Hips, knees and feet in view is enough.' : 'Keep head to feet in view.'
+    }`;
+  }
   if (exercise === 'pullup') {
     return 'Portrait, 2–2.5 m from the bar, about waist high (or on the floor, leaning back). Keep the bar, your hands, face and hips in view.';
   }
@@ -201,6 +206,13 @@ function countsText(exercise: Exercise, s: Settings): string {
         (easy
           ? 'Get into position and counting starts. Easy mode just counts.'
           : 'Hold a plank to start. Down to about 90°, then all the way up. Half reps don’t count; form slips are flagged.') + rest
+      );
+    case 'squat':
+      return (
+        (easy
+          ? 'Stand still, side-on, to start. Bend your knees and stand back up. Easy mode just counts.'
+          : 'Stand still, side-on, to start. Down until your thighs are about level, then all the way up. Half squats don’t count; folding forward or bouncing is flagged.') +
+        rest
       );
     case 'pullup':
       return (

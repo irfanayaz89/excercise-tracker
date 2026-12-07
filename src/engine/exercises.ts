@@ -43,6 +43,17 @@ export interface ExerciseInfo {
 
 export const EXERCISES: Record<Exercise, ExerciseInfo> = {
   pushup: { id: 'pushup', label: 'Push-ups', unit: 'push-ups', kind: 'reps', perSide: false, tagline: 'Counted reps', frontView: true },
+  squat: {
+    id: 'squat',
+    label: 'Squats',
+    unit: 'squats',
+    kind: 'reps',
+    perSide: false,
+    tagline: 'Counted reps, standing',
+    frontView: false,
+    // Standing: the body is tall in the picture.
+    portraitOnly: true,
+  },
   pullup: {
     id: 'pullup',
     label: 'Pull-ups',
@@ -81,7 +92,7 @@ export const EXERCISES: Record<Exercise, ExerciseInfo> = {
 };
 
 /** Display order. */
-export const EXERCISE_IDS: Exercise[] = ['pushup', 'pullup', 'crunch', 'plank', 'sidePlank', 'backflip'];
+export const EXERCISE_IDS: Exercise[] = ['pushup', 'squat', 'pullup', 'crunch', 'plank', 'sidePlank', 'backflip'];
 
 /**
  * The exercises to offer: everything, except opt-in ones (backflips) the user hasn't turned on.
