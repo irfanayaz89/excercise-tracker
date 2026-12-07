@@ -33,6 +33,12 @@ interface ScreenTimeNative {
   requestAuthorization(): Promise<AuthStatus>;
   /** iOS: Apple's picker, starting from the current list. Null if cancelled. Applies nothing. */
   pickApps?(title: string, current: { apps: string[]; categories: string[]; domains: string[] }): Promise<PickedSelection | null>;
+  /**
+   * iOS 26.5+: swap expired app, category and site codes for current ones (Apple's
+   * ManagedSettingsStore.refresh). Returns old code → new code for each that changed. Throws on
+   * older iOS or when Apple refuses.
+   */
+  refreshTokens?(current: { apps: string[]; categories: string[]; domains: string[] }): Record<string, string>;
   /** Android: launchable apps, for Trueline's own picker. */
   installedApps?(): Promise<InstalledApp[]>;
   /** Store the plan (rules, app lists and today's counts), apply blocks now, (re)start schedules. Returns problems, if any. */

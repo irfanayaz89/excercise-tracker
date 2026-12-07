@@ -21,6 +21,7 @@ import { parseAnchor, trustedTime, type ClockAnchor } from './clock';
 import { mergeGaps, mergeReport, nativePrice, parseReport, toNativePlan, type NativePrice } from './plan';
 import { applyPending, clearOldSkips, normalizeRules, DEFAULT_RULES } from './rules';
 import { dayKey, deviceZone } from './time';
+import { refreshRules } from './tokens';
 import type { DayLog, Decision, Focus, Rate, ScreenTimeRules, Selection, Unlock } from './types';
 
 /**
@@ -401,6 +402,15 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
       if (openEarn) today = { ...today, asks: [...(today.asks ?? []), now] };
       openScan = report?.openScan === true;
       if (report?.tokensExpired && !freshPick) meta.tokensExpired = true;
+      // iOS 26.5+ can swap expired app codes for current ones: try that before asking the user to pick
+      // their apps again. Swapping codes for the same apps isn't an edit, so it skips the easing checks.
+      if (meta.tokensExpired) {
+        const refreshed = refreshRules(rules, ScreenTime.refreshTokens?.bind(ScreenTime));
+        if (refreshed) {
+          rules = refreshed;
+          meta.tokensExpired = false;
+        }
+      }
       // The phone's report was taken above: save it before sending the plan, so a failed send can't lose it.
       publish(build(normalizeRules(rules), withToday(pastDays, today), meta, s.problems, focus, now));
       try {

@@ -20,6 +20,8 @@ const mockPhone = {
   report: null as NativeReport | null,
   unlocks: [] as { kind: string; minutes: number }[],
   stopped: 0,
+  /** iOS 26.5+ token refresh: old code -> new code. Null acts like older iOS (it throws). */
+  refresh: null as Record<string, string> | null,
   /** What the phone does when asked for an unlock: record it, stamped with its own clock. */
   takeUnlock: (kind: string, minutes: number): void => {
     mockPhone.unlocks.push({ kind, minutes });
@@ -50,6 +52,10 @@ jest.mock('../../../modules/screen-time/src', () => ({
     },
     takeUnlock: (kind: string, minutes: number) => mockPhone.takeUnlock(kind, minutes),
     stopAll: () => void mockPhone.stopped++,
+    refreshTokens: () => {
+      if (!mockPhone.refresh) throw new Error('Not available');
+      return mockPhone.refresh;
+    },
   },
 }));
 
@@ -93,7 +99,7 @@ const BLOCKED = { apps: ['tok-insta'], categories: ['tok-social'], domains: [] }
 
 beforeEach(() => {
   mockDisk.clear();
-  Object.assign(mockPhone, { supported: true, auth: 'approved', plans: [], report: null, unlocks: [], stopped: 0 });
+  Object.assign(mockPhone, { supported: true, auth: 'approved', plans: [], report: null, unlocks: [], stopped: 0, refresh: null });
 });
 
 /** Set up with a 60-minute limit (no lock times, so the test is the same at any time of day). */
@@ -379,6 +385,34 @@ describe('workout focus and protection gaps', () => {
     expect(st.getScreenTime().meta.tokensExpired).toBe(false);
     // Only while the lists are expired: otherwise it's an ordinary change.
     expect(st.repairBlocked({ apps: [], categories: [], domains: [] })).toBe(false);
+  });
+
+  it('expired codes are swapped for current ones when the phone can, everywhere and even in Strict, with no prompt', () => {
+    const st = setUp();
+    const now = Date.now();
+    const chat = { id: 'cat-1', name: 'Chat', apps: { apps: ['tok-insta', 'tok-wa'], categories: [], domains: [] } };
+    st.saveRules(startStrict({ ...st.getScreenTime().rules, categories: [chat], allowed: { apps: ['tok-wa'], categories: [], domains: [] } }, now, 7));
+    mockPhone.refresh = { 'tok-insta': 'tok-insta2', 'tok-social': 'tok-social2', 'tok-wa': 'tok-wa2' };
+    mockPhone.report = { ...emptyReport(now), tokensExpired: true };
+    st.syncScreenTime(now);
+    const r = st.getScreenTime().rules;
+    expect(st.getScreenTime().meta.tokensExpired).toBe(false);
+    expect(r.blocked).toEqual({ apps: ['tok-insta2'], categories: ['tok-social2'], domains: [] });
+    expect(r.categories[0].apps.apps).toEqual(['tok-insta2', 'tok-wa2']);
+    expect(r.allowed.apps).toEqual(['tok-wa2']);
+    expect(r.strictness).toBe('strict');
+    // The phone gets the new codes straight away, and they survive a restart.
+    expect(mockPhone.plans.at(-1)!.blocked.apps).toEqual(['tok-insta2']);
+    expect(load().getScreenTime().rules.blocked.apps).toEqual(['tok-insta2']);
+  });
+
+  it('a refresh that changes nothing still asks to pick again', () => {
+    const st = setUp();
+    mockPhone.refresh = {};
+    mockPhone.report = { ...emptyReport(Date.now()), tokensExpired: true };
+    st.syncScreenTime(Date.now());
+    expect(st.getScreenTime().meta.tokensExpired).toBe(true);
+    expect(st.getScreenTime().rules.blocked).toEqual(BLOCKED);
   });
 
   it('setting up again clears an expired list only when the blocked apps were picked again', () => {

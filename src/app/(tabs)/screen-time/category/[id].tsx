@@ -9,6 +9,7 @@ import {
   linkCategories,
   MAX_CATEGORIES,
   newCategoryId,
+  overlapNotes,
   overlapsOf,
   usesOf,
 } from '@/screentime/categories';
@@ -48,6 +49,7 @@ function CategoryEditorBody() {
   };
   const preview = next();
   const overlaps = overlapsOf(preview, cat);
+  const sharing = overlapNotes(Platform.OS, overlaps, preview.categories.length - 1);
   const uses = usesOf(preview, cat.id);
   const empty = countLabel(cat.apps) === 'None picked';
   const taken = new Set(base.categories.filter((c) => c.id !== cat.id).map((c) => c.name.toLowerCase()));
@@ -138,7 +140,7 @@ function CategoryEditorBody() {
         />
       </Section>
 
-      {(uses.length > 0 || overlaps.length > 0) && (
+      {(uses.length > 0 || sharing.lines.length > 0 || sharing.rule) && (
         <View style={styles.note}>
           {uses.length > 0 && (
             <Body size={type.note}>
@@ -146,14 +148,14 @@ function CategoryEditorBody() {
               {uses.join(', ')}
             </Body>
           )}
-          {overlaps.map((o) => (
-            <Body key={o.id} size={type.note}>
-              {`Shares ${o.count} ${o.count === 1 ? 'item' : 'items'} with ${o.name}.`}
+          {sharing.lines.map((line, i) => (
+            <Body key={overlaps[i].id} size={type.note}>
+              {line}
             </Body>
           ))}
-          {overlaps.length > 0 && (
+          {sharing.rule && (
             <Body tone="muted" size={type.caption}>
-              An app is blocked if any category or rule blocks it, even if another category doesn’t. Only Always allowed opens it.
+              {sharing.rule}
             </Body>
           )}
         </View>

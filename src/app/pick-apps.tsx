@@ -77,6 +77,12 @@ function AppPickerBody() {
             ))}
           </View>
         )}
+        <Body tone="muted" size={type.caption}>
+          {categories.length > 0
+            ? 'A category covers the apps that list themselves in it, including ones you install later. Apps with no category need picking one by one. '
+            : ''}
+          Cloned apps (Dual apps), work profile and Private Space apps can’t be blocked.
+        </Body>
         <TextInput
           value={q}
           onChangeText={setQ}

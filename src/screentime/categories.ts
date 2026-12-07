@@ -75,14 +75,56 @@ export function usesOf(c: RulesCore, id: string): string[] {
 }
 
 /**
- * Other categories that share items with this one, and how many. iPhone tokens are opaque, but the
- * same app picked twice gives the same token, so shared items can still be counted.
+ * Other categories that share items with this one, and how many. On iPhone this is a floor, not a
+ * count: tokens are opaque, the same app picked twice can come back as a different token (seen on
+ * iOS 27.2), and an app inside a whole category (Social) never matches a single-app pick. A match
+ * is real; a miss proves nothing.
  */
 export function overlapsOf(c: RulesCore, cat: AppCategory): { id: string; name: string; count: number }[] {
   return c.categories
     .filter((x) => x.id !== cat.id)
     .map((x) => ({ id: x.id, name: x.name, count: size(shared(cat.apps, x.apps)) }))
     .filter((x) => x.count > 0);
+}
+
+/**
+ * What the category editor says about sharing: one line per category with shared items, then the
+ * overlap rule. On iPhone the counts are "at least", and the rule shows whenever there are other
+ * categories, since sharing there can't always be seen.
+ */
+export function overlapNotes(
+  os: string,
+  overlaps: { name: string; count: number }[],
+  otherCategories: number,
+): { lines: string[]; rule: string | null } {
+  const ios = os === 'ios';
+  const lines = overlaps.map(
+    (o) => `Shares ${ios ? 'at least ' : ''}${o.count} ${o.count === 1 ? 'item' : 'items'} with ${o.name}.`,
+  );
+  const show = overlaps.length > 0 || (ios && otherCategories > 0);
+  if (!show) return { lines, rule: null };
+  const rule = 'An app is blocked if any category or rule blocks it, even if another category doesn’t. Only Always allowed opens it.';
+  return {
+    lines,
+    rule: ios
+      ? `${rule} iPhone doesn’t always recognise the same app picked twice, or an app inside a whole category like Social, so your categories may share more than shown.`
+      : rule,
+  };
+}
+
+/**
+ * iPhone only: an always-allowed app inside a whole category (Social) stays open but still uses up a
+ * time limit that counts that category. iOS doesn't say which apps a category holds, so the phone
+ * can take allowed single apps out of a limit's count, not apps reached through a category. Says so
+ * when it can matter: something is allowed and a time limit counts a whole category.
+ */
+export function allowedStillCountsNote(c: RulesCore, os: string): string | null {
+  if (os !== 'ios' || size(c.allowed) === 0) return null;
+  const main = c.dailyLimitMin !== null && mainList(c).categories.length > 0;
+  const limits = c.appLimits.some((l) => l.enabled && l.dailyMin !== null && l.apps.categories.length > 0);
+  return main || limits
+    ? 'On iPhone, an always-allowed app inside a whole category (like Social) stays open but still uses up that category’s time limit: iPhone doesn’t say which apps a category holds.'
+    : null;
 }
 
 /** The single apps every active rule shields, once each (iPhone's cap counts these). */
@@ -94,17 +136,37 @@ export function shieldedApps(c: RulesCore): string[] {
   ).apps.filter((a) => !c.allowed.apps.includes(a));
 }
 
+/** The websites every active rule shields, once each: iPhone caps these like single apps. */
+export function shieldedSites(c: RulesCore): string[] {
+  return union(
+    mainList(c),
+    ...c.appLimits.filter((l) => l.enabled).map((l) => l.apps),
+    ...c.lockTimes.filter((l) => l.enabled && l.apps !== 'main' && l.apps !== 'all').map((l) => l.apps as Selection),
+  ).domains.filter((d) => !c.allowed.domains.includes(d));
+}
+
 /**
  * iPhone reportedly shields nothing past about 50 single apps, and the cap may be shared by every
- * list. Whole categories (Social, Games) don't count towards it.
+ * list. Whole categories (Social, Games) don't count towards it. Websites have the same cap.
  */
 export function appCapProblem(c: RulesCore, cap: number, os: string): string | null {
   if (os !== 'ios') return null;
   const n = shieldedApps(c).length;
-  return n > cap
-    ? `Your rules pick ${n} single apps; iPhone may block none of them past ${cap}. Pick whole categories, like Social or Games, instead of single apps.`
+  if (n > cap)
+    return `Your rules pick ${n} single apps; iPhone may block none of them past ${cap}. Pick whole categories, like Social or Games, instead of single apps.`;
+  const sites = shieldedSites(c).length;
+  return sites > cap
+    ? `Your rules pick ${sites} websites; iPhone may block none of them past ${cap}. Pick fewer, or block the browser app instead.`
     : null;
 }
+
+/**
+ * iPhone only: the same app picked in Always allowed and in a category or limit can come back as two
+ * different codes, and then the direct pick wins and the app stays blocked. Taking it out of the
+ * other lists is the only sure way.
+ */
+export const ALLOWED_DRIFT_NOTE =
+  'If an app here is also picked one by one in a category, limit or the blocked list, take it out there too: iPhone can’t always tell it’s the same app.';
 
 /** A new category's id: unique and stable. */
 export function newCategoryId(c: RulesCore): string {

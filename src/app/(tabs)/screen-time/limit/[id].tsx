@@ -151,6 +151,11 @@ function AppLimitEditorBody() {
               ? 'iPhone counts this itself and can be a few minutes off either way, so treat it as approximate.'
               : 'Counted to the second while the apps are on screen.'}
           </Body>
+          {Platform.OS === 'ios' && limit.apps.categories.length > 0 && getScreenTime().rules.allowed.apps.length > 0 && (
+            <Body tone="muted" size={type.caption}>
+              Always-allowed apps inside these categories stay open, but iPhone still counts their time here.
+            </Body>
+          )}
         </View>
       </Section>
 

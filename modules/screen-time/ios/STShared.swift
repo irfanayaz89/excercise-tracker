@@ -768,6 +768,32 @@ enum STShared {
     defaults?.set(c, forKey: "st.shieldCounts")
   }
 
+  /// Apple's `refresh` swaps expired tokens in place, in order. The app stores tokens as base64
+  /// JSON strings (see `Sel`): decode each kind, refresh it, and report old string -> new string for
+  /// every token that came back different. If Apple hands back a different number of tokens they
+  /// can't be paired up, so that kind is left alone.
+  @available(iOS 26.5, *)
+  static func refreshTokens(_ current: [String: [String]]) throws -> [String: String] {
+    var out: [String: String] = [:]
+    func run<T: Codable & Hashable>(_ strings: [String], _ type: T.Type, _ refresh: (inout [T]) throws -> Void) throws {
+      let pairs: [(String, T)] = strings.compactMap { s in
+        Data(base64Encoded: s).flatMap { try? JSONDecoder().decode(T.self, from: $0) }.map { (s, $0) }
+      }
+      guard !pairs.isEmpty else { return }
+      var tokens = pairs.map { $0.1 }
+      try refresh(&tokens)
+      guard tokens.count == pairs.count else { return }
+      for (i, pair) in pairs.enumerated() {
+        guard let new = try? JSONEncoder().encode(tokens[i]).base64EncodedString(), new != pair.0 else { continue }
+        out[pair.0] = new
+      }
+    }
+    try run(current["apps"] ?? [], ApplicationToken.self) { try ManagedSettingsStore.refresh(&$0) }
+    try run(current["categories"] ?? [], ActivityCategoryToken.self) { try ManagedSettingsStore.refresh(&$0) }
+    try run(current["domains"] ?? [], WebDomainToken.self) { try ManagedSettingsStore.refresh(&$0) }
+    return out
+  }
+
   /// iOS 26.5+ can expire stored app tokens while Trueline is closed, and its notice only reaches a
   /// running app. A store now holding fewer apps than it was given means some were dropped: record
   /// it, so the app asks for the lists again. Call before anything re-applies the blocks.
@@ -791,7 +817,12 @@ enum STShared {
       }
       let s = status(at: now)
       let allowed = selection("allowed")
-      if s.blocked && s.blockAll {
+      // "Block everything" is one .all(except: allowed) policy, and it must be the only category
+      // policy in force: another store's .specific(categories) alongside it has been seen to shield
+      // the allowed exceptions too (Forums 724419). It already covers every limit's and lock's
+      // apps, so those stores stand down while it runs.
+      let everything = s.blocked && s.blockAll
+      if everything {
         blockEverything("st.main", allowed: allowed)
       } else if s.blocked, let main = selection("main") {
         block("st.main", main, allowed: allowed)
@@ -802,7 +833,7 @@ enum STShared {
       // A deleted limit's store is cleared here once, then its id is dropped.
       let lims = (p.appLimits ?? []).map { $0.id }
       for id in Set(limIds + lims) {
-        if s.limitBlocked.contains(id), let l = p.appLimits?.first(where: { $0.id == id }), !l.apps.isEmpty {
+        if !everything, s.limitBlocked.contains(id), let l = p.appLimits?.first(where: { $0.id == id }), !l.apps.isEmpty {
           block("st.lim.\(id)", l.apps.family, allowed: allowed)
         } else {
           unblock("st.lim.\(id)")
@@ -812,7 +843,7 @@ enum STShared {
       applyPause(p, s, allowed: allowed, now: now)
       let own = p.locks.filter { $0.ownApps }.map { $0.id }
       for id in Set(ownIds + own) {
-        if s.ownBlocked.contains(id), let sel = selection("lock.\(id)") {
+        if !everything, s.ownBlocked.contains(id), let sel = selection("lock.\(id)") {
           block("st.own.\(id)", sel, allowed: allowed)
         } else {
           unblock("st.own.\(id)")
@@ -1152,11 +1183,28 @@ enum STShared {
     let limit: Int?
     let main: Sel
     let apps: [AppLimSig]
+    /// Always-allowed apps aren't counted (see `counted`), so a change to them re-arms the limits.
+    let allowed: [String]
   }
 
   /// What the limit monitoring depends on: when this changes, it has to be armed again.
   static func limitSig(_ p: Plan) -> String {
-    signature(LimitSig(limit: p.dailyLimitMin, main: p.blocked, apps: (p.appLimits ?? []).map { AppLimSig(id: $0.id, dailyMin: $0.dailyMin, apps: $0.apps) }))
+    signature(LimitSig(
+      limit: p.dailyLimitMin, main: p.blocked, apps: (p.appLimits ?? []).map { AppLimSig(id: $0.id, dailyMin: $0.dailyMin, apps: $0.apps) },
+      allowed: p.allowed.apps + p.allowed.domains))
+  }
+
+  /// What a limit counts: its apps and sites minus the always-allowed ones, which are never blocked
+  /// and so don't use up a limit (Android counts the same way). An allowed app inside a whole
+  /// category (Social) can't be taken out: iOS doesn't say which apps a category holds, so its use
+  /// still counts there. Nil when nothing is left to count.
+  static func counted(_ sel: FamilyActivitySelection, allowed: FamilyActivitySelection?) -> FamilyActivitySelection? {
+    var out = sel
+    if let allowed {
+      out.applicationTokens.subtract(allowed.applicationTokens)
+      out.webDomainTokens.subtract(allowed.webDomainTokens)
+    }
+    return out.applicationTokens.isEmpty && out.categoryTokens.isEmpty && out.webDomainTokens.isEmpty ? nil : out
   }
 
   /// The running limit monitoring is today's and watches what this plan asks for, so it can keep
@@ -1177,7 +1225,8 @@ enum STShared {
     guard #available(iOS 17.4, *) else { return nil }
     return locked(busy: "limit: \(busyError)") { () -> String? in
       guard let p = plan else { return nil }
-      let main = selection("main")
+      let allowed = selection("allowed")
+      let main = selection("main").flatMap { counted($0, allowed: allowed) }
       markRestart("st.limit")
       guard stopActivities([DeviceActivityName("st.limit")]) else { return "limit: \(unansweredError)" }
       let now = STShared.now()
@@ -1205,8 +1254,8 @@ enum STShared {
         let u = limitUsed(p, st, l, today: today)
         groupUsed[l.id] = u
         groupLeft[l.id] = max(0, daily - u)
-        if daily - u > 0 {
-          evs.merge(events(for: l.apps.family, prefix: "g.\(l.id).", upTo: daily - u - 1, step: 15, final: daily - u)) { a, _ in a }
+        if daily - u > 0, let watched = counted(l.apps.family, allowed: allowed) {
+          evs.merge(events(for: watched, prefix: "g.\(l.id).", upTo: daily - u - 1, step: 15, final: daily - u)) { a, _ in a }
         }
       }
       limitArm = LimitArm(

@@ -343,7 +343,9 @@ class BlockService : Service() {
     val visitOnly = { n: STCore.Status -> n.copy(limitBlocked = n.limitBlocked.filter { it.second != "opens" || (deniedVisit && pkg == lastApp) }) }
     s = visitOnly(s)
     val blockedNow = STCore.blocks(p, s, pkg, cat, packageName, ::everyday)
-    if (dt > 0 && !blockedNow && limits.isNotEmpty()) {
+    // Always-allowed apps are never blocked, so they don't use up a per-app limit either (the daily
+    // limit already skips them: see STCore.counts).
+    if (dt > 0 && !blockedNow && limits.isNotEmpty() && !p.allowed.contains(pkg, cat)) {
       for (l in limits) {
         st.appUsedSec[l.id] = (st.appUsedSec[l.id] ?: 0L) + dt
         pendingApp[l.id] = (pendingApp[l.id] ?: 0L) + dt

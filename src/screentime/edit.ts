@@ -85,6 +85,9 @@ export function finishPick(s: Selection | null) {
 export function selectionProblem(s: Selection, os: string = Platform.OS): string | null {
   if (os === 'ios' && s.apps.length > MAX_APPS)
     return `iPhone can block at most ${MAX_APPS} single apps in one list (you picked ${s.apps.length}). Pick whole categories, like Social or Games, for the rest.`;
+  // Websites have the same cap: past it iPhone blocks none of them, without saying so.
+  if (os === 'ios' && s.domains.length > MAX_APPS)
+    return `iPhone can block at most ${MAX_APPS} websites in one list (you picked ${s.domains.length}). Pick fewer, or block the browser app instead.`;
   return null;
 }
 
