@@ -205,7 +205,7 @@ class BlockActivity : Activity() {
 
     val strictUntil = p?.strictUntil?.toLong()
     val footer = when (s.mode) {
-      "strict" -> "Strict mode${strictUntil?.let { " until ${whenText(it, now)}" } ?: ""}: no unlocks. You chose this to stay on track."
+      "strict" -> "Strict mode${strictUntil?.let { " until ${whenText(it, now)}" } ?: ""}: no unlocks. You chose this to stay on track. To end it early, open Trueline."
       "nudge" -> "Nudge mode: a gentle reminder. Change your rules in Trueline."
       else -> "Standard mode. Change your rules in Trueline."
     }

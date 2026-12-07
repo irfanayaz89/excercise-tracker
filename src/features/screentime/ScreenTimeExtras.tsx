@@ -107,7 +107,7 @@ export function NotificationsSection({ st, change }: { st: ScreenTimeState; chan
     <Section title="Notifications">
       <ToggleRow
         label="Hide their notifications"
-        hint="While an app is blocked, its notifications are hidden. Nothing is read or kept."
+        hint="While an app is blocked, its notifications are hidden until it opens again. Calls and alarms always come through. Nothing is read or kept."
         value={on}
         onChange={(v) => {
           change({ silenceNotifications: v });

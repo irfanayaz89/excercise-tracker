@@ -30,7 +30,7 @@ import { FocusArt } from '@/features/onboarding/FocusArt';
 import { FeatureCard, Glass, Glow, onFeaturePalette } from '@/features/today/Surfaces';
 import { planWorkoutKcalPerDay } from '@/fitness/goal';
 import { rotationCopy } from '@/session/copy';
-import { DEFAULT_RULES } from '@/screentime/rules';
+import { DEFAULT_RULES, phoneOffSwitch, STRICT_EARLY_TEXT } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
 import { formatMin, ladderText, workText } from '@/screentime/summary';
 import { applyTier, FEELS, hoursBackPerWeek, TIER_PLANS, TIERS, wakingDaysPerYear, type Feel } from '@/screentime/tiers';
@@ -472,7 +472,7 @@ function TierStep({ p, set, next }: StepProps) {
         ))}
       </Glass>
       {p.tier === 'committed' && (
-        <Note>Strict lasts 7 days: no unlocks, and apps can’t come off the list. 100 verified push-ups end it early.</Note>
+        <Note>{`Strict lasts 7 days: no unlocks, and apps can’t come off the list. ${STRICT_EARLY_TEXT} ${phoneOffSwitch(Platform.OS)}`}</Note>
       )}
       <Actions>
         <Button label="Continue" size="lg" onPress={next} />

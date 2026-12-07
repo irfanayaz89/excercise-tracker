@@ -1,0 +1,10 @@
+{
+  "name": "local-data",
+  "version": "0.1.0",
+  "description": "Trueline local data: keeps the app's own files out of iCloud and computer backups",
+  "main": "src/index.ts",
+  "license": "UNLICENSED",
+  "author": "Trueline",
+  "homepage": "https://github.com/irfanayaz89/excercise-tracker",
+  "private": true
+}

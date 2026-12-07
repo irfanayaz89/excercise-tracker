@@ -38,6 +38,8 @@ import {
   startStrict,
   STRICT_OFF_PUSHUPS,
   STRICT_WAIT_MS,
+  phoneOffSwitch,
+  STRICT_EARLY_TEXT,
   strictActive,
 } from '@/screentime/rules';
 import {
@@ -88,7 +90,7 @@ const STRICTNESS: Record<Strictness, { label: string; hint: string }> = {
   },
   strict: {
     label: 'Strict',
-    hint: "For a set number of days: apps can't be taken off the list, a running lock time can't be shortened, and other easing waits 24 hours. No unlocks.",
+    hint: `For a set number of days: apps can't be taken off the list, a running lock time can't be shortened, and other easing waits 24 hours. No unlocks. ${STRICT_EARLY_TEXT}`,
   },
 };
 
@@ -760,9 +762,8 @@ function StrictnessSection({
     Alert.alert(
       `Turn on Strict for ${days}?`,
       `Until then you can't take apps off the list, shorten a running lock time, use unlocks or turn screen time off. Ending it early takes ${STRICT_OFF_PUSHUPS} verified push-ups or a 24-hour wait.` +
-        (Platform.OS === 'ios'
-          ? '\n\nTo make it harder to switch off in Settings, ask a friend to set a Screen Time passcode on this iPhone.'
-          : ''),
+        `\n\n${phoneOffSwitch(Platform.OS)}` +
+        (Platform.OS === 'ios' ? ' To make that harder, ask a friend to set a Screen Time passcode on this iPhone.' : ''),
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Turn on Strict', onPress: () => saveRules(startStrict(getScreenTime().rules, screenTimeNow(), strictDays)) },
