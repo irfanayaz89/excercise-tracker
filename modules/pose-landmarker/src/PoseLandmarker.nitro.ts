@@ -47,6 +47,14 @@ export interface PoseLandmarker extends HybridObject<{ ios: 'swift'; android: 'k
    * unusable. Never throws for a bad frame.
    */
   detect(frame: Frame): PoseResult | undefined;
+  /**
+   * Saves the frame as a JPEG at `path` (a plain file path, not a URL): turned upright exactly as
+   * `detect` turns it for the model, and mirrored when the frame is (front camera), so the
+   * landmarks `detect` returned for this frame (mirrored as JS mirrors them) land on the same
+   * spots of the photo. The longer side is scaled down to `maxSide`. Runs on the calling (camera)
+   * thread. Returns false if the frame can't be saved; never throws for a bad frame.
+   */
+  snapshot(frame: Frame, path: string, maxSide: number, quality: number): boolean;
   /** Releases the model. Safe to call more than once. */
   close(): void;
 }

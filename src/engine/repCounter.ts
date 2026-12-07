@@ -25,7 +25,11 @@ export type RepFault =
   /** Pull-ups: the body swung (hips travelling sideways or back and forth) during the pull. */
   | 'swinging'
   /** Pull-ups: dropped from the bar instead of lowering under control. */
-  | 'dropping';
+  | 'dropping'
+  /** Backflips: landed in a deep squat (hips below the knees) instead of absorbing and standing. */
+  | 'deep-landing'
+  /** Backflips: stepped or hopped after touching down instead of sticking the landing. */
+  | 'step-out';
 
 /** Small hints: they cost a few points but never make a rep unclean. */
 export const HINT_FAULTS: RepFault[] = ['head-dropping', 'neck-pulling'];
@@ -41,7 +45,23 @@ export type MissReason =
   | 'not-high-enough'
   | 'not-back-down'
   /** Pull-ups: the knees were driven up to swing the body over the bar (a kip), not a strict pull. */
-  | 'kipped';
+  | 'kipped'
+  /** Backflips: didn't turn far enough to land on the feet and stand. */
+  | 'under-rotated'
+  /** Backflips: hands went down to the floor on landing. */
+  | 'hands-down'
+  /** Backflips: landed on the knees. */
+  | 'knees-down'
+  /** Backflips: sat or fell down after landing (over- or under-rotated). */
+  | 'fell'
+  /** Backflips: turned forwards (a front flip), not backwards. */
+  | 'front-flip'
+  /** Backflips: hands touched the floor mid-flip (a back handspring or walkover). */
+  | 'handspring'
+  /** Backflips: turned sideways (a side flip, aerial or twist), not a straight back flip. */
+  | 'side-flip'
+  /** Backflips: far more time in the air than a standing flip: a raised take-off or a trampoline. */
+  | 'too-high';
 
 export interface RepRecord {
   index: number;
@@ -64,12 +84,20 @@ export interface RepRecord {
   peakLiftDeg?: number | null;
   /** Pull-ups: how far the mouth rose above the bar at the top, in shoulder widths (negative: below it). */
   topClearance?: number | null;
+  /** Backflips: how far the body turned, take-off to the settled stand (degrees). */
+  rotationDeg?: number | null;
+  /** Backflips: take-off to touch-down (ms). */
+  flightMs?: number | null;
+  /** Backflips: highest hip rise above standing, in body lengths. */
+  jumpHeight?: number | null;
 }
 
 export interface MissRecord {
   t: number;
   reason: MissReason;
   minElbowDeg: number | null;
+  /** Backflips: how far the body turned (degrees). */
+  rotationDeg?: number | null;
   /** Crunch: highest shoulder lift reached, in degrees. */
   peakLiftDeg?: number | null;
 }

@@ -1,7 +1,14 @@
 import { useKeepAwake } from 'expo-keep-awake';
+import { useBottomPad } from '@/ui/StepChrome';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
+import { creditFlipBadge, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
+import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
+import { boostedRate, creditSkills, currentBoost } from '@/features/skills/store';
+import { canRace, ghostNote, type GhostTrack } from '@/features/ghost/ghost';
+import { getGhost, offerGhost } from '@/features/ghost/store';
+import { GhostCountLine, GhostRace } from '@/features/ghost/GhostRace';
+import { canPhoto } from '@/features/proof/photoPick';
 import { workText } from '@/screentime/summary';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -59,8 +66,9 @@ function SessionBody() {
   const scenario = demoScenario(params.demo);
   const demo = scenario !== null;
   const [settings] = useState<Settings>(() => {
-    // Pull-ups: the phone stands upright (portrait) to fit the bar and the body, whatever the usual pick.
-    const upright = (s: Settings): Settings => (s.exercise === 'pullup' ? { ...s, orientation: 'portrait' } : s);
+    // Pull-ups and backflips: the phone stands upright (portrait) to fit the bar, or the jump, and the body.
+    const upright = (s: Settings): Settings =>
+      s.exercise === 'pullup' || EXERCISES[s.exercise].portraitOnly ? { ...s, orientation: 'portrait' } : s;
     if (!demo) return upright(liveSettings);
     const s: Settings = {
       ...liveSettings,
@@ -72,14 +80,18 @@ function SessionBody() {
     return upright(params.view === 'front' || params.view === 'side' ? { ...s, views: { ...s.views, [s.exercise]: params.view } } : s);
   });
   const permission = useCameraPermission();
-  const preferred = useCameraDevice(settings.camera);
-  const other = useCameraDevice(settings.camera === 'front' ? 'back' : 'front');
+  // Backflips always film with the back camera (see EXERCISES.backCamera).
+  const position = EXERCISES[settings.exercise].backCamera ? 'back' : settings.camera;
+  const preferred = useCameraDevice(position);
+  const other = useCameraDevice(position === 'front' ? 'back' : 'front');
   // Real-person check: on iPhone, prefer the same-side camera that can also see
   // depth (the front TrueDepth camera, or the back dual camera).
   const devices = useCameraDevices();
+  // A backflip screen test watches a TV on purpose: no real-person check, so no depth camera.
+  const screenTest = settings.exercise === 'backflip' && settings.backflip.screenTest;
   const depthDevice =
-    settings.realPersonCheck && Platform.OS === 'ios'
-      ? devices.find((d) => d.position === settings.camera && d.mediaTypes.includes('depth'))
+    settings.realPersonCheck && !screenTest && Platform.OS === 'ios'
+      ? devices.find((d) => d.position === position && d.mediaTypes.includes('depth'))
       : undefined;
   const device = depthDevice ?? preferred ?? other;
   useKeepAwake();
@@ -115,7 +127,7 @@ function SessionBody() {
       <Gate
         eyebrow="Camera"
         title="Let Trueline see you"
-        body="The camera watches your body position to count your reps and check your form. Everything runs on this phone; no video is saved or sent anywhere."
+        body={`The camera watches your body position to count your reps and check your form. Everything runs on this phone; no video is saved or sent anywhere.${settings.proofPhoto ? ' Proof photos are on: one photo of each set stays on this phone for a day.' : ''}`}
         primary={{ label: 'Allow camera', onPress: () => void permission.requestPermission() }}
         secondary={{ label: 'Not now', onPress: goBack }}
       />
@@ -179,6 +191,12 @@ function LiveSession({
   /** The HUD's finish logic (confirm, then save), reused for the Android back button. */
   const requestEndRef = useRef<(() => void) | null>(null);
   const allowLeaveRef = useRef<(() => void) | null>(null);
+  // The best set at this level, to race. Not for a screen test (a video isn't you) or backflips.
+  const [ghost] = useState<GhostTrack | null>(() => {
+    const screenTest = settings.exercise === 'backflip' && settings.backflip.screenTest;
+    if (!settings.ghostRace || screenTest || !canRace(settings.exercise)) return null;
+    return getGhost(settings.exercise, settings.difficulty);
+  });
 
   // Android back (and any other navigation away) must never silently throw a
   // set away: with reps on the board it goes through the same confirm-and-save
@@ -214,17 +232,54 @@ function LiveSession({
       if (endedRef.current || !c) return;
       endedRef.current = true;
       const wallStart = c.wallStart();
+      // A backflip screen test (a video on a TV) is kept in history, marked, but never earns or
+      // unlocks a skill.
+      const screenTest = summary.exercise === 'backflip' && settings.backflip.screenTest;
+      if (screenTest) summary = { ...summary, screenTest: true };
+      // Whether the real-person check watched this set: a proof card only claims what ran.
+      summary = { ...summary, realCheck: settings.realPersonCheck && !screenTest && !demo };
+      const ex = summary.exercise ?? 'pushup';
       // A demo set is synthetic: show its summary but keep it out of your history.
       const id = demo ? null : saveSession(summary, wallStart);
       // Only a saved, real set earns screen time (and only once: the id is its key).
-      let earned: { minutes: number; capped: boolean; next?: string | null } | null = null;
+      let earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null = null;
+      // Skills unlocked before this set make it earn a little more; the ones it unlocks count from
+      // the next set.
+      let boost = 1;
+      let skills: string[] = [];
       try {
-        const res = id ? creditSet(summary, id, demo) : null;
+        boost = currentBoost(ex);
+        skills = creditSkills(summary, id, demo).map((k) => k.id);
+      } catch {
+        // Skills must never get in the way of saving a set.
+      }
+      try {
+        const res = id ? creditSet(summary, id, demo || screenTest, boost) : null;
         if (res && (res.reason === 'earned' || res.reason === 'progress' || res.reason === 'cap-reached')) {
-          const ex = summary.exercise ?? 'pushup';
-          const rate = getScreenTime().rules.earning.rates[ex];
+          // What the next hour takes, at the boost the next set will have.
+          const rate = boostedRate(getScreenTime().rules.earning.rates[ex], ex);
           const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
           earned = { minutes: res.minutes, capped: res.capped, next };
+        }
+        // Backflips earn for only so many flips a day: say so when this set went past it.
+        if (res?.flipLimited) {
+          const note = `Only ${FLIPS_EARNING_PER_DAY} backflips a day earn screen time. The rest still count.`;
+          earned = earned ? { ...earned, note } : { minutes: 0, capped: false, next: null, note, noteOnly: true };
+        }
+        // The day's first landed backflip adds a day to the badge (just for show, no screen time).
+        const badge = id ? creditFlipBadge(summary, demo || screenTest) : null;
+        if (badge !== null && !earned?.note) {
+          const note = `Backflip badge: ${badge} ${badge === 1 ? 'day' : 'days'} landed.`;
+          earned = earned ? { ...earned, note } : { minutes: 0, capped: false, next: null, note, noteOnly: true };
+        }
+        if (screenTest && summary.totalReps > 0) {
+          earned = {
+            minutes: 0,
+            capped: false,
+            next: null,
+            note: 'Screen test: flips from a video are counted but never earn screen time.',
+            noteOnly: true,
+          };
         }
       } catch {
         // Screen time must never get in the way of saving a set.
@@ -245,17 +300,40 @@ function LiveSession({
       } catch {
         // Never let screen time get in the way of the summary.
       }
-      setLastSummary({ summary, wallStart, savedId: id, demo, earned, focus });
+      // The ghost: this set becomes it if it's the best yet at its level (a real, saved set only).
+      let track: GhostTrack | null = null;
+      let note: string | null = null;
+      try {
+        track = c.ghostTrack(summary, id ?? 'unsaved');
+        if (track && id && !demo && !screenTest) {
+          const outcome = offerGhost(track);
+          if (outcome && settings.ghostRace) note = ghostNote(outcome, track);
+        }
+      } catch {
+        // The race must never get in the way of saving a set.
+      }
+      // The proof photo, if the setting is on: the best rep's, kept under the set's id (else dropped).
+      c.keepProofPhoto(id && !screenTest ? id : null);
+      setLastSummary({ summary, wallStart, savedId: id, demo, earned, focus, skills, ghostNote: note, track, raced: ghost });
       // Tuning recordings are of real people only.
       if (!demo) void c.saveTuningRecording(modelRef.current);
       allowLeaveRef.current?.();
       router.replace({ pathname: '/summary/[id]', params: { id: id ?? 'last', fresh: '1' } });
     },
-    [demo],
+    [demo, settings.backflip.screenTest, settings.ghostRace, settings.realPersonCheck, ghost],
   );
 
-  const ctrl = useSessionController(settings, onEnded);
-  const pose = usePoseStream({ modelPreference: settings.model, onPose: ctrl.onPose, depth: withDepth, onDepth: ctrl.onDepth });
+  // A proof photo only of a real set of you: not a demo, a screen test (a video) or a backflip.
+  const photos =
+    settings.proofPhoto && !demo && !(settings.exercise === 'backflip' && settings.backflip.screenTest) && canPhoto(settings.exercise);
+  const ctrl = useSessionController(settings, onEnded, { photos });
+  const pose = usePoseStream({
+    modelPreference: EXERCISES[settings.exercise].fullModel ? 'full' : settings.model,
+    onPose: ctrl.onPose,
+    depth: withDepth,
+    onDepth: ctrl.onDepth,
+    photo: ctrl.photo,
+  });
   const motion = usePhoneAttitude(!demo, settings.orientation, ctrl.onAttitude);
   useDemoFeed(
     demo,
@@ -298,7 +376,9 @@ function LiveSession({
     };
   }, [demo]);
 
-  const constraints = useMemo(() => [{ fps: 30 }], []);
+  // Fast movements (backflips) ask for more frames; the depth camera's formats stay at 30.
+  const fps = !withDepth && EXERCISES[settings.exercise].cameraFps ? EXERCISES[settings.exercise].cameraFps! : 30;
+  const constraints = useMemo(() => [{ fps }], [fps]);
   const onCameraError = useCallback(
     (e: Error) => {
       ctrl.interrupt();
@@ -411,6 +491,7 @@ function LiveSession({
         stats={pose.stats}
         onLeave={leave}
         requestEndRef={requestEndRef}
+        ghost={ghost}
       />
     </View>
   );
@@ -448,15 +529,17 @@ function StageDecor({
             height={width * 0.78 * 0.56}
             facing={snap.side === 'right' ? 'right' : 'left'}
             variant={
-              snap.view === 'front'
-                ? 'front'
-                : snap.exercise === 'crunch'
-                  ? 'crunch'
-                  : snap.exercise === 'sidePlank'
-                    ? 'side'
-                    : isTimed(snap.exercise)
-                      ? 'forearm'
-                      : 'high'
+              snap.exercise === 'backflip'
+                ? 'stand'
+                : snap.view === 'front'
+                  ? 'front'
+                  : snap.exercise === 'crunch'
+                    ? 'crunch'
+                    : snap.exercise === 'sidePlank'
+                      ? 'side'
+                      : isTimed(snap.exercise)
+                        ? 'forearm'
+                        : 'high'
             }
           />
         </View>
@@ -488,6 +571,7 @@ function Hud({
   stats,
   onLeave,
   requestEndRef,
+  ghost,
 }: {
   ctrl: Controller;
   landscape: boolean;
@@ -503,8 +587,10 @@ function Hud({
   stats: PoseStats | null;
   onLeave: () => void;
   requestEndRef: React.RefObject<(() => void) | null>;
+  ghost: GhostTrack | null;
 }) {
   const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const { height: winH } = useWindowDimensions();
   const snap = useSnapshot(ctrl.store);
   const ui = useControllerUi(ctrl);
@@ -512,6 +598,10 @@ function Hud({
   const counting = snap.phase === 'counting';
   const plank = isTimed(snap.exercise);
   const worked = hasWork(snap);
+  const racing = ghost !== null && (counting || snap.phase === 'paused');
+  const ghostLine = racing ? <GhostCountLine ctrl={ctrl} ghost={ghost} /> : null;
+  // The ghost line takes room in the landscape side column: the number gives it up, so Finish stays on screen.
+  const countH = ghostLine ? winH - 28 : winH;
 
   useEffect(() => {
     if (!confirmEnd) return;
@@ -548,13 +638,15 @@ function Hud({
 
   return (
     <>
+      {/* The race heard and seen from the floor: the voice, and a coloured edge. */}
+      {racing && <GhostRace ctrl={ctrl} ghost={ghost} />}
       <View
         style={[
           styles.hud,
           landscape ? styles.hudLandscape : styles.hudPortrait,
           {
             paddingTop: insets.top + space.md,
-            paddingBottom: insets.bottom + space.md,
+            paddingBottom: bottomPad,
             paddingLeft: insets.left + space.lg,
             paddingRight: insets.right + space.lg,
           },
@@ -588,9 +680,9 @@ function Hud({
         <View style={[styles.side, landscape ? styles.sideLandscape : styles.sidePortrait]} pointerEvents="box-none">
           {(counting || worked) &&
             (plank ? (
-              <TimerColumn snap={snap} compact={!landscape} screenH={winH} />
+              <TimerColumn snap={snap} compact={!landscape} screenH={countH} extra={ghostLine} />
             ) : (
-              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} screenH={winH} />
+              <CountColumn snap={snap} repMarks={ui.repMarks} compact={!landscape} screenH={countH} extra={ghostLine} />
             ))}
           <View style={{ flex: 1, minHeight: 0 }} />
           <Button

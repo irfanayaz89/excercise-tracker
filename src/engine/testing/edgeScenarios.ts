@@ -56,6 +56,9 @@ export function setFor(e: Exercise, n: number, extra: Partial<BodyParams> = {}):
     case 'pullup':
       // Pull-ups hang from a bar, head-on: their poses come from testing/pullupSynth.
       throw new Error('setFor: pull-ups use pullupSynth, not side-view segments');
+    case 'backflip':
+      // A standing, airborne body: its poses come from testing/flipSynth.
+      throw new Error('setFor: backflips use flipSynth, not side-view segments');
   }
 }
 

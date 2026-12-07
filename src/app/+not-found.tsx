@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useBottomPad } from '@/ui/StepChrome';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glow } from '@/features/today/Surfaces';
@@ -9,8 +10,9 @@ import { TrueLine } from '@/ui/TrueLine';
 /** A link that leads nowhere (an old or mistyped link): say so, and offer the way home. */
 export default function NotFound() {
   const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   return (
-    <View style={[styles.page, { paddingTop: insets.top + space.huge, paddingBottom: insets.bottom + space.xl }]}>
+    <View style={[styles.page, { paddingTop: insets.top + space.huge, paddingBottom: bottomPad }]}>
       <Glow />
       <View style={{ gap: space.lg }}>
         <Display size={type.pageHero}>This page isn’t here</Display>

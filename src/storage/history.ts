@@ -3,6 +3,7 @@ import type { SessionSummary } from '@/engine/session';
 import type { Exercise } from '@/engine/types';
 import { normalizeSummary } from './summaryShape';
 import { EXERCISE_IDS, isExercise, isTimed } from '@/engine/exercises';
+import { clearGhosts, forgetGhostOf } from '@/features/ghost/store';
 
 export interface SessionRow {
   id: string;
@@ -255,6 +256,8 @@ export function correctReps(id: string, totalReps: number): 'saved' | 'deleted' 
       id,
     );
     if (!r) return null;
+    // The camera's rep times no longer match the count: a ghost raced from this set goes.
+    forgetGhostOf(id);
     if (total === 0) {
       d.runSync('DELETE FROM sessions WHERE id = ?', id);
       return 'deleted';
@@ -301,6 +304,7 @@ export function bestBefore(exercise: Exercise, id: string): number | null {
 export function deleteAllSessions(): boolean {
   try {
     getDb()?.runSync('DELETE FROM sessions');
+    clearGhosts();
     return true;
   } catch {
     return false;
@@ -308,6 +312,7 @@ export function deleteAllSessions(): boolean {
 }
 
 export function deleteSession(id: string): void {
+  forgetGhostOf(id);
   try {
     getDb()?.runSync('DELETE FROM sessions WHERE id = ?', id);
   } catch {

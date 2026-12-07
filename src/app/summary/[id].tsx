@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Step } from '@/ui/NumberField';
-import { GlowScroll } from '@/features/today/Surfaces';
+import { Glass, GlowScroll } from '@/features/today/Surfaces';
+import { earnBoost, PATHS, skillById, type Skill } from '@/features/skills/skills';
+import { unlockedSet } from '@/features/skills/store';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { fadeIn, riseIn } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTopPad } from '@/ui/StepChrome';
+import { useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { HINT_FAULTS, type MissReason, type RepFault, type RepRecord } from '@/engine/repCounter';
 import type { Exercise } from '@/engine/types';
 import type { SessionSummary } from '@/engine/session';
@@ -25,6 +26,8 @@ import { color, space, type, font } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { formatMin } from '@/screentime/summary';
+import { proofBlock } from '@/features/proof/proof';
+import { deletePhoto } from '@/features/proof/photoStore';
 
 /**
  * What the set turned into: "+30 min" large in the accent with a dot per minute, the bonuses and
@@ -35,7 +38,7 @@ function EarnedNote({
   earned,
   focus,
 }: {
-  earned: { minutes: number; capped: boolean; next?: string | null } | null;
+  earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 }) {
   const got = earned !== null && earned.minutes > 0;
@@ -51,7 +54,9 @@ function EarnedNote({
   }, [got]);
   if (!earned && !focus) return null;
   const notes: string[] = [];
-  if (earned)
+  // A note of its own (the backflip badge or daily limit, or a screen test that earns nothing) leads.
+  if (earned?.note) notes.push(earned.note);
+  if (earned && !earned.noteOnly)
     notes.push(
       got
         ? `Added to today's screen time.${earned.capped ? ' That reaches today’s earning limit.' : earned.next ? ` The next hour takes ${earned.next}.` : ''}`
@@ -87,6 +92,51 @@ function EarnedNote({
   );
 }
 
+/** "push-ups" → "Push-up"; "plank, side plank, crunches" → "Plank, side plank and crunch". */
+function sentence(names: string[]): string {
+  const one = names.map((n) => n.replace(/s$/, '').replace(/che$/, 'ch'));
+  const text = one.length > 1 ? `${one.slice(0, -1).join(', ')} and ${one[one.length - 1]}` : one[0];
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Skills this set unlocked: what they are, what they give, and the way to the tree. */
+function NewSkills({ ids }: { ids: string[] }) {
+  const skills = ids.map(skillById).filter((k): k is Skill => !!k);
+  if (!skills.length) return null;
+  const have = unlockedSet();
+  const paths = [...new Set(skills.map((k) => k.path))].map((id) => PATHS.find((p) => p.id === id)!);
+  const gives = paths
+    .map((p) => {
+      const boost = earnBoost(p.exercises[0], have) - 1;
+      return p.boostPerSkill > 0 && boost > 0
+        ? `${sentence(p.exercises.map((e) => EXERCISES[e].label.toLowerCase()))} sets now earn ${Math.round(boost * 100)}% more screen time.`
+        : p.boostPerSkill > 0
+          ? null
+          : 'A badge for your collection.';
+    })
+    .filter(Boolean)
+    .join(' ');
+  const title = skills.length === 1 ? 'New skill' : `${skills.length} new skills`;
+  return (
+    <Glass style={{ gap: space.sm }}>
+      <Label>{title}</Label>
+      {skills.map((k) => (
+        <Strong key={k.id} size={type.emphasis}>
+          {k.title}
+        </Strong>
+      ))}
+      {!!gives && (
+        <Body tone="muted" size={type.note}>
+          {gives}
+        </Body>
+      )}
+      <Pressable accessibilityRole="link" onPress={() => router.push('/skills')} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+        <LinkText>See your skills</LinkText>
+      </Pressable>
+    </Glass>
+  );
+}
+
 const END_NOTE: Record<SessionSummary['endReason'], string | null> = {
   user: null,
   target: 'Target reached.',
@@ -99,7 +149,7 @@ const END_NOTE: Record<SessionSummary['endReason'], string | null> = {
 export { ErrorScreen as ErrorBoundary } from '@/ui/ErrorScreen';
 
 export default function SummaryScreen() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
   const { id, fresh: freshParam } = useLocalSearchParams<{ id: string; fresh?: string }>();
@@ -119,6 +169,9 @@ export default function SummaryScreen() {
             demo: !!last.demo,
             earned: last.earned ?? null,
             focus: last.focus ?? null,
+            skills: last.skills ?? [],
+            ghostNote: last.ghostNote ?? null,
+            replay: (last.track?.frames.length ?? 0) > 0,
             savedId: last.savedId,
             fresh: true,
           }
@@ -133,6 +186,9 @@ export default function SummaryScreen() {
           demo: false,
           earned: null,
           focus: null,
+          skills: [] as string[],
+          ghostNote: null as string | null,
+          replay: false,
           savedId: id,
           fresh: false,
         }
@@ -151,7 +207,7 @@ export default function SummaryScreen() {
     );
   }
 
-  const { wallStart, saved, demo, earned, focus, savedId, fresh } = data;
+  const { wallStart, saved, demo, earned, focus, savedId, fresh, skills, ghostNote, replay } = data;
   /** Another set of this exercise (not whatever was picked last), and a demo stays a demo. */
   const another = () => {
     const exercise = data.summary.exercise ?? 'pushup';
@@ -181,7 +237,7 @@ export default function SummaryScreen() {
   if (isTimed(s.exercise ?? 'pushup')) {
     return (
       <GlowScroll
-        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+        contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
         header={
           <View style={styles.headRow}>
             <ExerciseGlyph exercise={s.exercise ?? 'plank'} size={36} />
@@ -203,7 +259,11 @@ export default function SummaryScreen() {
             saved && savedId && !demo ? <PersonalBest exercise={s.exercise ?? 'plank'} id={savedId} value={s.hold?.goodMs ?? 0} /> : null
           }
         />
+        <GhostNote text={ghostNote} />
+        {replay && <ReplayLink raced={ghostNote !== null} />}
+        <ProofLink summary={s} id={savedId} saved={saved} demo={demo} />
         <EarnedNote earned={earned} focus={focus} />
+        <NewSkills ids={skills} />
         <View style={{ gap: space.md }}>
           {fresh && <RestTimer />}
           <Button label={`Another ${EXERCISES[s.exercise ?? 'plank'].label.toLowerCase()}`} size="lg" onPress={guard(another)} />
@@ -216,7 +276,7 @@ export default function SummaryScreen() {
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.headRow}>
           <ExerciseGlyph exercise={ex} size={36} />
@@ -249,14 +309,21 @@ export default function SummaryScreen() {
         </View>
       )}
       <EarnedNote earned={earned} focus={focus} />
+      <NewSkills ids={skills} />
       {saved && savedId && !demo && s.totalReps > 0 && <PersonalBest exercise={ex} id={savedId} value={s.totalReps} />}
+      {/* A count fixed by hand drops the ghost it made, so the race note no longer holds. */}
+      {fixed === null && <GhostNote text={ghostNote} />}
+      {replay && <ReplayLink raced={ghostNote !== null} />}
+      <ProofLink summary={s} id={savedId} saved={saved} demo={demo} />
       {saved && savedId && !demo && (
         <FixCount
           total={s.totalReps}
           onFix={(n) => {
             const res = correctReps(savedId, n);
-            if (res === 'deleted') router.dismissTo('/');
-            else if (res === 'saved') setFixed(n);
+            if (res === 'deleted') {
+              deletePhoto(savedId);
+              router.dismissTo('/');
+            } else if (res === 'saved') setFixed(n);
           }}
         />
       )}
@@ -367,6 +434,10 @@ function noRepsTip(ex: Exercise, view: 'side' | 'front', seen: boolean): string 
     return seen
       ? 'Crunches were seen but did not lift far enough. Curl up until your shoulder blades leave the floor, then lower back down.'
       : 'Make sure your whole body is in view, side-on to the phone, and that you start lying still on your back with your knees bent.';
+  if (ex === 'backflip')
+    return seen
+      ? 'Flips were seen but not counted: land on both feet and stand up tall, without hands or knees touching down.'
+      : 'Stand the phone 3–5 m away in portrait, side-on to you, with your whole body and room above your head in view, and start standing still.';
   if (ex === 'pullup')
     return seen
       ? 'Pulls were seen but not counted: get your chin over the bar from a still hang, without kicking the knees up.'
@@ -550,17 +621,22 @@ function NextTime({
 }) {
   const topFault = faults.find(([f]) => !HINT_FAULTS.includes(f));
   const crunch = exercise === 'crunch';
+  const flip = exercise === 'backflip';
   const tip = topFault
     ? `Most flagged reps were "${faultCopy(topFault[0], exercise).short.toLowerCase()}". ${faultCopy(topFault[0], exercise).detail}`
     : misses[0]
       ? `${missCopy(misses[0][0], exercise).detail} Those reps were not counted.`
       : cleanShare === 1
-        ? crunch
-          ? 'Every crunch was clean. Next time, try a few more, or pause a moment at the top of each one.'
-          : 'Every rep was clean. Next time, try a few more or slow the way down to about two seconds.'
-        : crunch
-          ? 'Solid set. Curl up with your stomach, keep your feet down, and lower slowly.'
-          : 'Solid set. Keep your body in one straight line from shoulders to heels.';
+        ? flip
+          ? 'Every landing was clean. Rest fully between flips, and stop while your landings are still this good.'
+          : crunch
+            ? 'Every crunch was clean. Next time, try a few more, or pause a moment at the top of each one.'
+            : 'Every rep was clean. Next time, try a few more or slow the way down to about two seconds.'
+        : flip
+          ? 'Solid set. Jump up before you turn, tuck tight, and land with your knees soft.'
+          : crunch
+            ? 'Solid set. Curl up with your stomach, keep your feet down, and lower slowly.'
+            : 'Solid set. Keep your body in one straight line from shoulders to heels.';
   return (
     <View style={styles.tip}>
       <Label tone="vial">Next time</Label>
@@ -583,6 +659,48 @@ function PersonalBest({ exercise, id, value }: { exercise: Exercise; id: string;
       <Label tone="vial">{prev === null ? 'First set' : 'New personal best'}</Label>
       <Body size={type.detail}>{text}</Body>
     </View>
+  );
+}
+
+/** How the set went against your ghost (the best set at its level). */
+function GhostNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <View style={styles.best} accessible accessibilityLabel={`Ghost race. ${text}`}>
+      <Label tone="vial">Ghost race</Label>
+      <Body size={type.detail}>{text}</Body>
+    </View>
+  );
+}
+
+/** The just-finished set, replayed as stick figures (against the ghost it raced, if any). */
+function ReplayLink({ raced }: { raced: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Plays this set back as a stick figure"
+      hitSlop={8}
+      onPress={() => router.push('/replay')}
+      style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+    >
+      <LinkText>{raced ? 'Watch the race ›' : 'Watch replay ›'}</LinkText>
+    </Pressable>
+  );
+}
+
+/** The way to the set's proof card, only for a set that can be one. */
+function ProofLink({ summary, id, saved, demo }: { summary: SessionSummary; id: string | null; saved: boolean; demo: boolean }) {
+  if (!id || !proofBlock(summary, { saved, demo }).ok) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Opens an image of this set you can share"
+      hitSlop={8}
+      onPress={() => router.push({ pathname: '/proof/[id]', params: { id } })}
+      style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+    >
+      <LinkText>Share proof card ›</LinkText>
+    </Pressable>
   );
 }
 
@@ -682,6 +800,7 @@ function DeleteSet({ id }: { id: string }) {
               style: 'destructive',
               onPress: () => {
                 deleteSession(id);
+                deletePhoto(id);
                 router.dismissTo('/');
               },
             },

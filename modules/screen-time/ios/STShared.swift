@@ -96,6 +96,14 @@ enum STShared {
     func wait(_ passesToday: Int) -> Int { Swift.min(max, seconds + step * passesToday) }
   }
 
+  /// The price on the blocked screen: what the next step still takes ("10 push-ups"), what it
+  /// opens ("1 h"), and a fresh day's first step for a day the app hasn't sent a plan for.
+  struct Price: Codable {
+    let work: String
+    let opens: String
+    let firstWork: String
+  }
+
   struct Plan: Codable {
     /// Local day the plan's counts refer to ("YYYY-MM-DD").
     var day: String
@@ -135,6 +143,14 @@ enum STShared {
     var earnCapMin: Int?
     /// When the app made the plan, by its trusted clock (epoch ms; older plans have none).
     var madeAt: Double?
+    /// Null when there's nothing to earn (earning off, or today's most reached); older plans have none.
+    var price: Price?
+  }
+
+  /// Today's price, or a fresh day's first step when the plan is from an earlier day.
+  static func priceNow() -> (work: String, opens: String)? {
+    guard let p = plan, let price = p.price else { return nil }
+    return (p.day == dayKey(now()) ? price.work : price.firstWork, price.opens)
   }
 
   struct Unlock: Codable {

@@ -160,8 +160,8 @@ export type PhoneOrientation = 'landscape' | 'portrait';
  */
 export type CameraView = 'side' | 'front';
 
-/** What the set is: push-ups, crunches and pull-ups are counted, planks are timed. */
-export type Exercise = 'pushup' | 'crunch' | 'plank' | 'sidePlank' | 'pullup';
+/** What the set is: push-ups, crunches, pull-ups and backflips are counted, planks are timed. */
+export type Exercise = 'pushup' | 'crunch' | 'plank' | 'sidePlank' | 'pullup' | 'backflip';
 
 /** High plank on straight arms, or forearm plank with the forearms on the floor. */
 export type PlankVariant = 'high' | 'forearm';

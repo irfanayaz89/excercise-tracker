@@ -204,11 +204,18 @@ object STCore {
     val silence: Boolean = false,
     /** The app's trusted "now" when it made the plan (epoch ms); absent from older apps. */
     val madeAt: Long? = null,
+    /** The blocked screen's price; null when there's nothing to earn, or from older apps. */
+    val price: Price? = null,
   ) {
+    /** Today's price, or a fresh day's first step when the plan is from an earlier day. */
+    fun priceOn(today: String): Pair<String, String>? = price?.let { (if (day == today) it.work else it.firstWork) to it.opens }
     /** Is there anything to block (or count)? If not, the service isn't needed. */
     val wantsBlocking get() = !blocked.isEmpty || appLimits.isNotEmpty() || focusAll ||
       locks.any { it.enabled && (it.allApps || it.apps == null || !it.apps.isEmpty) }
   }
+
+  /** What the next step of earning still takes ("10 push-ups"), what it opens ("1 h"), and a fresh day's first step. */
+  data class Price(val work: String, val opens: String, val firstWork: String)
 
   fun parsePlan(json: String): Plan {
     val o = JSONObject(json)
@@ -251,6 +258,7 @@ object STCore {
       )
     }
     val pz = o.optJSONObject("pause")
+    val pr = o.optJSONObject("price")
     return Plan(
       day = o.optString("day"),
       dailyLimitMin = if (o.isNull("dailyLimitMin")) null else o.optInt("dailyLimitMin"),
@@ -287,6 +295,8 @@ object STCore {
       ),
       silence = o.optBoolean("silence"),
       madeAt = if (!o.has("madeAt") || o.isNull("madeAt")) null else o.optLong("madeAt").takeIf { it > 0 },
+      price = pr?.let { Price(it.optString("work"), it.optString("opens"), it.optString("firstWork", it.optString("work"))) }
+        ?.takeIf { it.work.isNotEmpty() && it.opens.isNotEmpty() },
     )
   }
 

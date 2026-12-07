@@ -81,6 +81,10 @@ const SIDE_PLANK_CHECKS: { key: string; label: string; issues: PlankIssue[] }[] 
 ];
 
 /** Crunch: on the back, knees bent, feet flat. The arms may be anywhere. */
+const BACKFLIP_CHECKS: { key: string; label: string; issues: PlankIssue[] }[] = [
+  { key: 'stand', label: 'Standing tall, side-on', issues: ['stand-up'] },
+];
+
 const CRUNCH_CHECKS: { key: string; label: string; issues: PlankIssue[] }[] = [
   { key: 'back', label: 'Lying on your back', issues: ['lie-on-back'] },
   { key: 'knees', label: 'Knees bent', issues: ['bend-knees', 'feet-forward'] },
@@ -127,11 +131,13 @@ export function BodyPanel({
       ? FRONT_CHECKS[snap.exercise]
       : snap.exercise === 'crunch'
         ? CRUNCH_CHECKS
-        : snap.exercise === 'sidePlank'
-          ? SIDE_PLANK_CHECKS
-          : plank
-            ? PLANK_CHECKS
-            : CHECKS;
+        : snap.exercise === 'backflip'
+          ? BACKFLIP_CHECKS
+          : snap.exercise === 'sidePlank'
+            ? SIDE_PLANK_CHECKS
+            : plank
+              ? PLANK_CHECKS
+              : CHECKS;
   const checks = list.filter(
     (c) =>
       (c.key !== 'line' || config.plank.checkHips) &&
@@ -154,7 +160,9 @@ export function BodyPanel({
           ? { short: 'Lie still…', detail: 'Starting as soon as you are still.' }
           : snap.exercise === 'pullup'
             ? { short: 'Hang still…', detail: 'Starting as soon as you hang still.' }
-            : { short: 'Hold it…', detail: 'Starting as soon as you are steady.' };
+            : snap.exercise === 'backflip'
+              ? { short: 'Stand still…', detail: 'Starting as soon as you stand still.' }
+              : { short: 'Hold it…', detail: 'Starting as soon as you are steady.' };
   return (
     <View style={styles.panel}>
       <StepTag n={2} of={3} label={framed ? 'Get into position' : 'Get in frame'} />
@@ -211,6 +219,7 @@ const START_HOLD: Record<SessionSnapshot['exercise'], string> = {
   sidePlank: 'Hold your side plank to start',
   crunch: 'Lie still, knees bent, to start',
   pullup: 'Hang still to start',
+  backflip: 'Stand still, side-on, to start',
 };
 
 function Check({ label, state }: { label: string; state: 'ok' | 'pending' | 'idle' }) {

@@ -4,9 +4,11 @@ import { Stagger } from '@/ui/Stagger';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { EXERCISE_IDS, EXERCISES, isTimed } from '@/engine/exercises';
+import { EXERCISES, isTimed, offeredExercises } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { HistoryList } from '@/features/history/HistoryList';
+import { nextSkill, visiblePaths } from '@/features/skills/skills';
+import { unlockedSet, useSkills } from '@/features/skills/store';
 import { kgToLb, lbToKg, scaleKcal, weightPlan, workoutKcal } from '@/fitness/energy';
 import { ProjectionCard } from '@/features/energy/Projection';
 import { dayMonth, kcal, weight, WHY_LABELS } from '@/fitness/format';
@@ -116,7 +118,9 @@ export default function Train() {
   const week = useMemo(() => dailyTotals(weekRows, 7), [weekRows]);
   const weekTotal = (e: Exercise) => week.reduce((s, d) => s + d.byExercise[e], 0);
   // Picked exercises first, the rest after in the usual order.
-  const order = [...settings.focus, ...EXERCISE_IDS.filter((e) => !settings.focus.includes(e))];
+  // Opt-in exercises (backflips) only once turned on.
+  const offered = offeredExercises(settings.backflip);
+  const order = [...settings.focus.filter((e) => offered.includes(e)), ...offered.filter((e) => !settings.focus.includes(e))];
   // A filter reads that exercise's own sets, not just those among the latest 60.
   // "Show more" adds 30 at a time; one extra row tells whether there is more to show.
   const [limit, setLimit] = useState(30);
@@ -249,6 +253,8 @@ export default function Train() {
               </Body>
             </View>
 
+            <SkillsCard focus={settings.exercise} backflipOn={settings.backflip.enabled} onOpen={guard(() => router.push('/skills'))} />
+
             {/* The outlook comes after today's work and the exercises: doing a set is the main job here. */}
             {profile && perSession && (
               <ProjectionCard
@@ -273,7 +279,7 @@ export default function Train() {
                       setLimit(30);
                     }}
                   />
-                  {EXERCISE_IDS.map((e) => (
+                  {offered.map((e) => (
                     <Chip
                       key={e}
                       label={EXERCISES[e].label}
@@ -312,6 +318,50 @@ export default function Train() {
           <MenuButton onPress={guard(() => router.push('/settings'))} />
         </View>
       </FixedHeader>
+    </View>
+  );
+}
+
+/** The skill tree in a card: how many are unlocked, and the next one in the path you last trained. */
+function SkillsCard({ focus, backflipOn, onOpen }: { focus: Exercise; backflipOn: boolean; onOpen: () => void }) {
+  const c = usePalette();
+  const state = useSkills();
+  const have = unlockedSet(state);
+  const paths = visiblePaths(have, backflipOn);
+  const total = paths.reduce((n, p) => n + p.skills.length, 0);
+  const done = paths.reduce((n, p) => n + p.skills.filter((k) => have.has(k.id)).length, 0);
+  // The next skill in the path of the exercise you last picked, else the first path with one left.
+  const own = paths.find((p) => p.exercises.includes(focus));
+  const path = own && nextSkill(own, have) ? own : paths.find((p) => nextSkill(p, have));
+  const next = path ? nextSkill(path, have) : null;
+  const text = next ? `Next: ${next.title}. ${next.detail}` : 'Every skill unlocked.';
+  return (
+    <View style={{ gap: space.md }}>
+      <Label>Skills</Label>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Skills: ${done} of ${total} unlocked. ${text}`}
+        onPress={onOpen}
+        style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]}
+      >
+        <Glass style={{ gap: space.sm }}>
+          <View style={styles.skillsTop}>
+            <Strong>{`${done} of ${total} unlocked`}</Strong>
+            <Text style={[styles.skillsGo, { color: c.vialText }]} maxFontSizeMultiplier={1.4}>
+              See all ›
+            </Text>
+          </View>
+          {/* One segment per skill, filled when unlocked. */}
+          <View style={styles.skillsBar}>
+            {paths.flatMap((p) => p.skills).map((k) => (
+              <View key={k.id} style={[styles.skillsSeg, { backgroundColor: have.has(k.id) ? c.vial : c.glassLine }]} />
+            ))}
+          </View>
+          <Body tone="muted" size={type.note}>
+            {text}
+          </Body>
+        </Glass>
+      </Pressable>
     </View>
   );
 }
@@ -451,6 +501,10 @@ function GoalBlock({
 }
 
 const styles = StyleSheet.create({
+  skillsTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  skillsGo: { fontFamily: font.bodySemi, fontSize: type.note },
+  skillsBar: { flexDirection: 'row', gap: 3 },
+  skillsSeg: { flex: 1, height: 6, borderRadius: 3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   tile: {
     flexBasis: '47%',

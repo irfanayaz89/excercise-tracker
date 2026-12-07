@@ -58,6 +58,7 @@ namespace margelo::nitro::poselandmarker {
     // Methods
     std::shared_ptr<Promise<void>> load(const PoseLandmarkerOptions& options) override;
     std::optional<PoseResult> detect(const std::shared_ptr<margelo::nitro::camera::HybridFrameSpec>& frame) override;
+    bool snapshot(const std::shared_ptr<margelo::nitro::camera::HybridFrameSpec>& frame, const std::string& path, double maxSide, double quality) override;
     void close() override;
 
   private:

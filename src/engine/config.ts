@@ -271,6 +271,54 @@ export interface EngineConfig {
   };
 
   /**
+   * Backflips, seen side-on from a phone on a tripod or propped up 3–5 m away. Lengths are in body
+   * lengths (shoulder to ankle while standing), angles are the hip→shoulder line from upright.
+   * Starting values from published back-tuck biomechanics (Mkaouer 2014/2023; Miyazaki & Fujii):
+   * the hip rises about 0.27–0.31 body heights in trained athletes, a clean landing has turned about
+   * 300° in the air with the hips still folded, and the legs finish the rest; see
+   * reports/Backflip exercise build plan.md. Untested on real flips: tune with recordings.
+   */
+  backflip: {
+    /** Standing: the hip→shoulder line within this of upright (degrees). */
+    standLeanDeg: number;
+    /** Standing: knees at least this straight (degrees, hip–knee–ankle). */
+    standKneeDeg: number;
+    /** Take-off: the hip this far above its standing height (body lengths). */
+    takeoffRise: number;
+    /** Feet off the floor: the ankles this far above the floor line (body lengths). */
+    feetOff: number;
+    /** Landed: the ankles back within this of the floor line (body lengths). */
+    feetDown: number;
+    /** Under this much turn the attempt was just a jump, never a flip (degrees). */
+    jumpOnlyDeg: number;
+    /** A landed flip turns at least this much, take-off to standing (degrees). */
+    minRotationDeg: number;
+    /** After the landing settles, the body is within this of upright (degrees). */
+    uprightDeg: number;
+    /** Hands, knees or hips this close to the floor line touch it (body lengths). */
+    groundTouch: number;
+    /** Sitting down: the hip this close to the floor line (body lengths). */
+    sitHip: number;
+    /** Shoulder width over torso length above this while in the air: turning sideways (side flip, twist). */
+    sideOnRatio: number;
+    /** Feet travelling more than this after landing is a step out (body lengths). */
+    stepFault: number;
+    /** Shortest real flight (ms): faster is a misread, not a flip. */
+    minFlightMs: number;
+    /** Longer flight means a raised take-off or a trampoline, not a standing flip (ms). */
+    maxFlightMs: number;
+    /** Nobody seen for this long mid-air ends the attempt (ms). */
+    maxGapMs: number;
+    /** How long after touching down the landing is judged (ms). */
+    settleMs: number;
+    /**
+     * Testing from a video on a TV: slow motion, 24/25 fps sources, duplicate frames and cuts are
+     * expected, so the time limits are off and the set never earns screen time.
+     */
+    screenTest: boolean;
+  };
+
+  /**
    * Front view (facing the phone: push-ups and the plank). Everything is measured in shoulder widths,
    * which stay steady head-on at any distance. Starting values from geometry
    * and the head-on research; tune them with recorded sets.
@@ -474,6 +522,29 @@ export const DEFAULT_CONFIG: EngineConfig = {
     // Measured from leaving the hang to the bar: a quick strict pull is ~0.4 s, so this only drops glitches.
     minRepMs: 250,
     maxRepMs: 10000,
+  },
+  backflip: {
+    standLeanDeg: 25,
+    standKneeDeg: 150,
+    takeoffRise: 0.1,
+    feetOff: 0.05,
+    feetDown: 0.1,
+    jumpOnlyDeg: 120,
+    // Clean landings show ~300° at first contact with the hips still folded; by the end of the
+    // settle the legs have closed it, so 290° measured to the settled stand is a landed flip.
+    minRotationDeg: 290,
+    uprightDeg: 40,
+    groundTouch: 0.12,
+    // Sitting puts the hips on the floor. A deep landing squat, measured on real flips (knees at
+    // ~50°), still keeps them about 0.15–0.2 body lengths up: only below 0.1 is it a sit.
+    sitHip: 0.1,
+    sideOnRatio: 0.6,
+    stepFault: 0.35,
+    minFlightMs: 250,
+    maxFlightMs: 1100,
+    maxGapMs: 1200,
+    settleMs: 600,
+    screenTest: false,
   },
   front: {
     minShoulderShare: 0.1,

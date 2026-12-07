@@ -21,6 +21,37 @@ export interface Technique {
 }
 
 export const TECHNIQUE: Record<Exercise, Technique> = {
+  backflip: {
+    steps: [
+      {
+        title: 'Only if you can already land one',
+        body: 'This counts backflips you have already learned, on a soft mat or grass, with a spotter. It does not teach the skill.',
+      },
+      {
+        title: 'Stand tall, side-on',
+        body: 'Feet hip-width apart, side-on to the phone, your whole body in the picture with room above your head.',
+      },
+      {
+        title: 'Swing, dip and drive up',
+        body: 'Swing your arms back as you dip your knees, then drive your arms up and jump straight up, not back.',
+      },
+      { title: 'Tuck and turn', body: 'At the top, pull your knees to your chest and look back for the floor.' },
+      {
+        title: 'Land and stand',
+        body: 'Open out, land on both feet with soft knees and stand up tall. Feet only: that is one backflip.',
+      },
+    ],
+    avoid: [
+      'Throwing your head back before you have jumped up',
+      'Jumping backwards instead of up',
+      'Landing on your knees, hands or bottom',
+      'Trying it tired, on a hard floor or without a spotter',
+    ],
+    breathe: 'Breathe in as you swing and dip, hold it through the flip, breathe out as you land.',
+    dose: 'A handful of good flips with a full rest between each. Stop as soon as your landings get sloppy.',
+    safety:
+      'A missed backflip can land you on your head or neck. Only do it if you can already land one safely, on a soft surface with a spotter, never on concrete. Stop at any neck, back, wrist or knee pain.',
+  },
   pullup: {
     steps: [
       {

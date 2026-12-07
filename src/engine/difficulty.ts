@@ -55,6 +55,24 @@ const PULLUP_PRESETS: Record<Difficulty, DeepPartial<EngineConfig>> = {
   hard: {},
 };
 
+/**
+ * Backflips, on top of the level above. Every level follows the body closely (a flip is over in
+ * half a second): a short landmark hold so a lost joint isn't frozen mid-turn, lighter smoothing,
+ * looser identity limits (the hips cross the picture fast and the torso foreshortens in the tuck),
+ * and a long idle time (rest between flips). Easy counts any landing on the feet that comes close
+ * to a full turn; Hard wants a full turn, upright and stuck.
+ */
+const BACKFLIP_COMMON: DeepPartial<EngineConfig> = {
+  landmarkHoldMs: 40,
+  oneEuro: { minCutoff: 3, beta: 8, dCutoff: 1 },
+  session: { identityJump: 0.5, identityScale: 0.7, autoEndIdleMs: 180_000 },
+};
+const BACKFLIP_PRESETS: Record<Difficulty, DeepPartial<EngineConfig>> = {
+  easy: { backflip: { minRotationDeg: 260, uprightDeg: 55 } },
+  medium: { backflip: { minRotationDeg: 280, uprightDeg: 45 } },
+  hard: { backflip: { minRotationDeg: 300, uprightDeg: 30, stepFault: 0.25 } },
+};
+
 /** Side plank only, on top of the plank changes: how square the stack must be. */
 const SIDE_PLANK_PRESETS: Record<Difficulty, DeepPartial<EngineConfig>> = {
   easy: { sidePlank: { startStack: 0.3, minStack: 0.18 } },
@@ -158,6 +176,7 @@ export function difficultyOverrides(d: Difficulty, opts: DifficultyOptions = {})
   if (opts.exercise === 'sidePlank') base = combine(base, SIDE_PLANK_PRESETS[d]);
   if (opts.exercise === 'crunch') base = combine(base, CRUNCH_PRESETS[d]);
   if (opts.exercise === 'pullup') base = combine(base, PULLUP_PRESETS[d]);
+  if (opts.exercise === 'backflip') base = combine(combine(base, BACKFLIP_COMMON), BACKFLIP_PRESETS[d]);
   if (opts.view === 'front' && opts.exercise && EXERCISES[opts.exercise].frontView) base = combine(base, frontPreset(d, opts.exercise));
   return { ...base, allowKneeling: d === 'easy' ? true : (opts.allowKneeling ?? false) };
 }

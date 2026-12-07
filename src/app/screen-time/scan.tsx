@@ -1,9 +1,8 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scanKey } from '@/screentime/store';
 import { Body, Button, Display } from '@/ui/primitives';
 import { still as color, radius, space, type } from '@/ui/theme';
@@ -11,7 +10,7 @@ import { Atmosphere } from '@/ui/palette';
 
 /** Scan the QR key to end a key lock (or any running focus). */
 function ScanKeyScreenBody() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const [permission, requestPermission] = useCameraPermissions();
   const [message, setMessage] = useState<string | null>(null);
@@ -30,7 +29,7 @@ function ScanKeyScreenBody() {
   };
 
   return (
-    <View style={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.xl }]}>
+    <View style={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}>
       <View style={styles.header}>
         <Display size={type.displayM}>Scan my key</Display>
         <BackPill label="Cancel" onPress={() => router.back()} />

@@ -11,9 +11,9 @@ import type { Palette } from './theme';
  * the ink on it; light grounds use the 50 to 200 steps and a deeper accent for text.
  */
 export type ThemeName = 'graphite' | 'sage' | 'lavender' | 'amber';
-export const THEME_NAMES: ThemeName[] = ['lavender', 'graphite', 'sage', 'amber'];
+export const THEME_NAMES: ThemeName[] = ['graphite', 'lavender', 'sage', 'amber'];
 /** What a new install starts on (with dark). Existing users keep their own: see src/ui/theme.ts. */
-export const DEFAULT_THEME: ThemeName = 'lavender';
+export const DEFAULT_THEME: ThemeName = 'graphite';
 
 /** Themes that were removed, and the closest one now (so a saved choice still means something). */
 const RENAMED: Record<string, ThemeName> = { classic: 'amber', charge: 'sage', dusk: 'lavender' };

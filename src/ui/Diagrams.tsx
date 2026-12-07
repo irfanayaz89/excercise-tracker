@@ -19,6 +19,7 @@ export function SetupDiagram({
 }) {
   const c = usePalette();
   if (exercise === 'pullup') return <PullupSetupDiagram width={width} />;
+  if (exercise === 'backflip') return <BackflipSetupDiagram width={width} />;
   const h = width * 0.3;
   const portrait = orientation === 'portrait';
   const distance = portrait ? '2.5–3 m' : '1.5–2 m';
@@ -102,6 +103,40 @@ export function SetupDiagram({
 }
 
 /** Pull-up setup: the phone upright on a stand about waist high, 2–2.5 m from the bar, looking up at it. */
+/** Backflips: the phone upright at hip height, 3–5 m away, side-on to someone standing, with room above. */
+function BackflipSetupDiagram({ width }: { width: number }) {
+  const c = usePalette();
+  return (
+    <Svg
+      width={width}
+      height={width * 0.3}
+      viewBox="0 40 320 96"
+      accessibilityLabel="Stand the phone upright at hip height, 3 to 5 metres away, side-on to you, with room above your head for the jump."
+    >
+      <Line x1="6" y1="116" x2="314" y2="116" stroke={c.line} strokeWidth={2} />
+      {/* the phone on a stand at hip height */}
+      <Line x1="29" y1="116" x2="29" y2="96" stroke={c.muted} strokeWidth={2} />
+      <Rect x="20" y="68" width="18" height="30" rx="4" fill={c.raised} stroke={c.vial} strokeWidth={2} />
+      <Circle cx="29" cy="75" r="3" fill={c.vial} />
+      <Path d="M38 76 L304 44 L304 116 L38 96 Z" fill={c.vial} opacity={0.07} />
+      <Line x1="38" y1="124" x2="200" y2="124" stroke={c.muted} strokeWidth={1.5} strokeDasharray="4 4" />
+      <SvgText x="120" y="135" fontSize={10} fill={c.muted} fontFamily={font.mono} textAnchor="middle">
+        3–5 m
+      </SvgText>
+      {/* standing side-on, facing away from the phone's side, with a turning arrow above */}
+      <G stroke={c.chalk} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Path d="M236 76 L236 96 L238 106 L236 115" />
+        <Path d="M236 78 L240 88 L241 96" />
+      </G>
+      <Circle cx="237" cy="68" r="7" fill={c.chalk} />
+      <G stroke={c.vial} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Path d="M218 58 A20 12 0 0 1 256 58" />
+        <Path d="M222 52 L218 58 L225 60" />
+      </G>
+    </Svg>
+  );
+}
+
 function PullupSetupDiagram({ width }: { width: number }) {
   const c = usePalette();
   return (
@@ -137,6 +172,7 @@ export function RepDiagram({ width = 320, exercise = 'pushup' }: { width?: numbe
   const c = usePalette();
   if (exercise === 'crunch') return <CrunchDiagram width={width} />;
   if (exercise === 'pullup') return <PullupDiagram width={width} />;
+  if (exercise === 'backflip') return <BackflipDiagram width={width} />;
   return (
     <Svg
       width={width}
@@ -196,6 +232,50 @@ function PullupDiagram({ width }: { width: number }) {
       </SvgText>
       <SvgText x="240" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
         TOP · CHIN OVER THE BAR
+      </SvgText>
+    </Svg>
+  );
+}
+
+/** A backflip, side-on facing right: stand still, tuck and turn backwards in the air, land on the feet. */
+function BackflipDiagram({ width }: { width: number }) {
+  const c = usePalette();
+  return (
+    <Svg
+      width={width}
+      height={(width * 90) / 320}
+      viewBox="0 20 320 90"
+      accessibilityLabel="A backflip counts from standing still side-on, turning backwards through the air, to landing on your feet and standing"
+    >
+      <Line x1="10" y1="92" x2="310" y2="92" stroke={c.line} strokeWidth={2} />
+      <G stroke={c.chalk} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {/* stand: tall, side-on */}
+        <Path d="M50 46 L50 70 L51 81 L50 91" />
+        <Path d="M50 48 L53 60 L54 69" />
+        {/* air: upside down, knees tucked to the chest */}
+        <Path d="M160 40 L160 58" />
+        <Path d="M160 40 L171 32 L162 26" />
+        <Path d="M160 50 L168 44" />
+        {/* land: on the feet, knees soft, arms forward */}
+        <Path d="M270 52 L268 72 L274 82 L270 91" />
+        <Path d="M270 54 L282 60" />
+      </G>
+      <Circle cx="51" cy="39" r="6.5" fill={c.chalk} />
+      <Circle cx="160" cy="65" r="6.5" fill={c.chalk} />
+      <Circle cx="272" cy="45" r="6.5" fill={c.chalk} />
+      <G stroke={c.vial} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Path d="M74 52 Q118 6 146 30" />
+        <Path d="M178 44 Q222 16 252 46" />
+        <Path d="M246 42 L252 46 L253 39" />
+      </G>
+      <SvgText x="52" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
+        STAND STILL
+      </SvgText>
+      <SvgText x="160" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
+        TUCK, TURN BACK
+      </SvgText>
+      <SvgText x="270" y="106" fontSize={10} fill={c.vialText} fontFamily={font.mono} textAnchor="middle">
+        LAND ON FEET
       </SvgText>
     </Svg>
   );
@@ -320,7 +400,20 @@ export function ExerciseGlyph({ exercise, active = true, size = 44 }: { exercise
   return (
     <Svg width={size} height={(size * 30) / 44} viewBox="0 0 44 30" accessibilityElementsHidden importantForAccessibility="no">
       <Line x1="1" y1="27.5" x2="43" y2="27.5" stroke={c.line} strokeWidth={1.5} />
-      {exercise === 'pullup' ? (
+      {exercise === 'backflip' ? (
+        <>
+          {/* backflip: a tucked body upside down in the air, with a turning arrow round it */}
+          <G stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <Path d="M22 6 L22 13 M22 6 L28 9 L23 14" />
+            <Path d="M22 8 L17 11" />
+          </G>
+          <Circle cx="22" cy="17.2" r="2.6" fill={ink} />
+          <G stroke={accent} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <Path d="M11 19 A11 9 0 1 1 33 19" />
+            <Path d="M30.5 17.5 L33 19.5 L35 16.8" />
+          </G>
+        </>
+      ) : exercise === 'pullup' ? (
         <>
           {/* pull-up: hanging from a bar, with an up-down arrow */}
           <Line x1="8" y1="3" x2="32" y2="3" stroke={accent} strokeWidth={1.8} strokeLinecap="round" />
@@ -405,8 +498,11 @@ export function PlankGhost({
   width: number;
   height: number;
   facing: 'left' | 'right';
-  /** Push-ups start from a high plank; the plank shows a forearm plank; 'side' is a side plank; 'crunch' lies on the back. */
-  variant?: PlankVariant | 'side' | 'crunch' | 'front';
+  /**
+   * Push-ups start from a high plank; the plank shows a forearm plank; 'side' is a side plank;
+   * 'crunch' lies on the back; 'stand' stands side-on (backflips).
+   */
+  variant?: PlankVariant | 'side' | 'crunch' | 'front' | 'stand';
 }) {
   const c = usePalette();
   // Normalized plank pose in a 100×56 box, head on the left.
@@ -464,6 +560,39 @@ export function PlankGhost({
           strokeOpacity={0.25}
           strokeWidth={2}
         />
+      </Svg>
+    );
+  }
+  if (variant === 'stand') {
+    // Standing tall, side-on (backflips): drawn in its own upright box, centred, feet on the line.
+    const s = height / 56;
+    const cx = width / 2;
+    const Q = (x: number, y: number) => `${cx + (flip ? -x : x) * s} ${y * s}`;
+    return (
+      <Svg width={width} height={height} pointerEvents="none">
+        <G
+          stroke={c.chalk}
+          strokeOpacity={0.55}
+          strokeWidth={Math.max(3, width / 140)}
+          strokeDasharray="10 9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        >
+          <Path d={`M${Q(0, 14)} L${Q(0, 30)} L${Q(0.5, 39)} L${Q(0, 48)}`} />
+          <Path d={`M${Q(0, 15)} L${Q(1.5, 23)} L${Q(2, 30)}`} />
+        </G>
+        <Circle
+          cx={cx + (flip ? -1 : 1) * s}
+          cy={9 * s}
+          r={3.6 * s}
+          stroke={c.chalk}
+          strokeOpacity={0.55}
+          strokeDasharray="6 6"
+          strokeWidth={2}
+          fill="none"
+        />
+        <Line x1={0.2 * width} y1={Y(48.5)} x2={0.8 * width} y2={Y(48.5)} stroke={c.chalk} strokeOpacity={0.25} strokeWidth={2} />
       </Svg>
     );
   }

@@ -158,6 +158,37 @@ class HybridPoseLandmarker : HybridPoseLandmarkerSpec() {
     }
   }
 
+  override fun snapshot(frame: HybridFrameSpec, path: String, maxSide: Double, quality: Double): Boolean {
+    if (!frame.isValid) return false
+    val native = frame as? NativeFrame ?: return false
+    var raw: Bitmap? = null
+    var out: Bitmap? = null
+    return try {
+      val proxy = native.image
+      raw = proxy.toBitmap()
+      val rotation = proxy.imageInfo.rotationDegrees
+      // Upright as `detect` turns it for the model, then mirrored when the frame is (front camera):
+      // JS mirrors that frame's landmarks, so the photo and the landmarks agree.
+      val upW = if (rotation % 180 != 0) raw.height else raw.width
+      val upH = if (rotation % 180 != 0) raw.width else raw.height
+      val k = minOf(1.0, maxSide / maxOf(upW, upH).toDouble()).toFloat()
+      val m = Matrix().apply {
+        postRotate(rotation.toFloat())
+        postScale(if (frame.isMirrored) -k else k, k)
+      }
+      out = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+      java.io.File(path).outputStream().use { s ->
+        out.compress(Bitmap.CompressFormat.JPEG, (quality * 100).toInt().coerceIn(1, 100), s)
+      }
+    } catch (t: Throwable) {
+      _lastError = "Snapshot failed: ${t.message}"
+      false
+    } finally {
+      if (out != null && out !== raw) out.recycle()
+      raw?.recycle()
+    }
+  }
+
   override fun close() {
     synchronized(lock) {
       landmarker?.close()

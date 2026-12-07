@@ -1,8 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime, type InstalledApp } from '../../modules/screen-time/src';
 import { finishPick } from '@/screentime/edit';
 import { EMPTY_SELECTION } from '@/screentime/rules';
@@ -18,7 +17,7 @@ import { Atmosphere } from '@/ui/palette';
  * Done or Cancel goes straight back there.
  */
 function AppPickerBody() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const { title, current } = useLocalSearchParams<{ title?: string; current?: string }>();
   const start = useMemo<Selection>(() => {
@@ -120,7 +119,7 @@ function AppPickerBody() {
           }}
         />
       )}
-      <View style={[styles.pad, { paddingBottom: insets.bottom + space.lg }]}>
+      <View style={[styles.pad, { paddingBottom: bottomPad }]}>
         <Button
           label={`Done · ${picked.size} app${picked.size === 1 ? '' : 's'}${cats.size ? `, ${cats.size} categor${cats.size === 1 ? 'y' : 'ies'}` : ''}`}
           onPress={() => {

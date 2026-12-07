@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { heldMs, type SessionSnapshot } from '@/engine/session';
@@ -29,12 +29,15 @@ export function CountColumn({
   repMarks,
   compact,
   screenH = 1000,
+  extra,
 }: {
   snap: SessionSnapshot;
   repMarks: boolean[];
   compact: boolean;
   /** Screen height, so the number fits in landscape. */
   screenH?: number;
+  /** A line under the count (the ghost race). */
+  extra?: ReactNode;
 }) {
   const [{ voice }] = useSettings();
   // With a screen reader on and the voice coach off, each rep is read out once. Android: the count
@@ -65,6 +68,7 @@ export function CountColumn({
         <Mono tone="chalk2">{`${snap.cleanReps} clean`}</Mono>
         <Mono tone="muted">{formatDuration(snap.elapsedMs)}</Mono>
       </View>
+      {extra}
       {/* One row: the latest 30 reps. More rows would push Finish off a short landscape screen. */}
       <Tally reps={repMarks} height={compact ? 22 : 28} maxGroups={6} />
     </View>
@@ -75,7 +79,18 @@ export function CountColumn({
  * Plank: the giant clock. It shows time in good form, and changes colour with
  * the hold: chalk running, amber slipping, red stopped.
  */
-export function TimerColumn({ snap, compact, screenH = 1000 }: { snap: SessionSnapshot; compact: boolean; screenH?: number }) {
+export function TimerColumn({
+  snap,
+  compact,
+  screenH = 1000,
+  extra,
+}: {
+  snap: SessionSnapshot;
+  compact: boolean;
+  screenH?: number;
+  /** A line under the clock (the ghost race). */
+  extra?: ReactNode;
+}) {
   const h = snap.hold;
   const goodMs = h?.goodMs ?? 0;
   const target = snap.targetHoldMs;
@@ -118,6 +133,7 @@ export function TimerColumn({ snap, compact, screenH = 1000 }: { snap: SessionSn
         </Mono>
         <Mono tone="muted">{`${h?.variant === 'forearm' ? 'forearm' : side ? 'straight arm' : 'high'} · ${breaks} ${breaks === 1 ? 'break' : 'breaks'}`}</Mono>
       </View>
+      {extra}
       {side && (
         <View style={styles.subRow}>
           {(['left', 'right'] as const).map((s) => (
@@ -177,6 +193,9 @@ export function DepthColumn({ snap }: { snap: SessionSnapshot }) {
     <View style={styles.depthCol}>
       {snap.exercise === 'crunch' ? (
         <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} label="Lift" rising />
+      ) : snap.exercise === 'backflip' ? (
+        // How far round the body has turned in this attempt.
+        <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} label="Turn" rising />
       ) : (
         <>
           <DepthGauge depth={snap.phase === 'counting' ? snap.depth : null} height={200} />

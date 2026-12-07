@@ -49,12 +49,18 @@ export const EMPTY_SELECTION: Selection = { apps: [], categories: [], domains: [
  * to farm minutes. Planks earn 1 min per 6 s in good form: a 60 s plank is
  * worth about 10 push-ups.
  */
+/** A clean backflip earns as much as this many push-ups (a flagged one, as many flagged push-ups). */
+export const FLIP_PUSHUPS = 10;
+
 export const DEFAULT_RATES: Record<Exercise, Rate> = {
   pushup: { perCleanRep: 1, perFlaggedRep: 0.5 },
   pullup: { perCleanRep: 2.5, perFlaggedRep: 1.25 },
   crunch: { perCleanRep: 0.4, perFlaggedRep: 0.2 },
   plank: { per10s: 10 / 6 },
   sidePlank: { per10s: 10 / 6 },
+  // A clean backflip is worth FLIP_PUSHUPS push-ups: one opens the first hour. Kept to the push-up
+  // rate (see `earning`), and only so many flips a day earn (FLIPS_EARNING_PER_DAY in earn.ts).
+  backflip: { perCleanRep: 10, perFlaggedRep: 5 },
 };
 
 
@@ -180,6 +186,12 @@ function earning(v: unknown): EarningRules {
         ? { per10s: num(x.per10s, 0, 10) ?? d.per10s }
         : { perCleanRep: num(x.perCleanRep, 0, 10) ?? d.perCleanRep, perFlaggedRep: num(x.perFlaggedRep, 0, 10) ?? d.perFlaggedRep };
   }
+  // A backflip is always worth FLIP_PUSHUPS push-ups at the plan's own push-up rate (Committed's half
+  // rate halves it too), whatever an older build saved for it.
+  rates.backflip = {
+    perCleanRep: (rates.pushup.perCleanRep ?? 0) * FLIP_PUSHUPS,
+    perFlaggedRep: (rates.pushup.perFlaggedRep ?? 0) * FLIP_PUSHUPS,
+  };
   // Rules saved before the ladder (they have no firstStepPe) had a 60 min most for minutes earned
   // a few at a time: they start on the ladder's own most instead.
   const ladder = typeof o.firstStepPe === 'number';

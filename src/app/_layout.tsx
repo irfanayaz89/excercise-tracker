@@ -13,7 +13,9 @@ import { AnimatedSplash } from '@/features/splash/AnimatedSplash';
 import { SheetInsets } from '@/ui/SheetInsets';
 import { useScreenTimeSync } from '@/screentime/useScreenTimeSync';
 import { color, phoneScheme, restartForTheme, savedThemePref, scheme, still, themeRestart } from '@/ui/theme';
-import { setNativeTheme } from '@/screentime/store';
+import { setNativeTheme, setPriceSource } from '@/screentime/store';
+import { priceSource } from '@/features/screentime/price';
+import { prunePhotos } from '@/features/proof/photoStore';
 
 // The phone's blocked screen is drawn natively: it gets the same Still colours as the app's own.
 setNativeTheme({
@@ -28,6 +30,12 @@ setNativeTheme({
   vialInk: still.vialInk,
   vialText: still.vialText,
 });
+
+// The blocked screen states its price ("10 push-ups for 1 h") in the exercise picked on Home.
+setPriceSource(priceSource);
+
+// Proof photos are kept a day: delete any past it.
+prunePhotos();
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -159,6 +167,10 @@ function AppShell({ intro, endIntro }: { intro: boolean; endIntro: () => void })
           <Stack.Screen name="pick-apps" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="earn" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="calories" options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="skills" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="proof/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="replay" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="backflip-safety" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
         {intro && <AnimatedSplash onDone={endIntro} />}
       </SafeAreaProvider>

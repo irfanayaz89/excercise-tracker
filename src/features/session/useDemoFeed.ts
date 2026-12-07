@@ -14,6 +14,8 @@ import {
   type Segment,
 } from '@/engine/testing/synth';
 import { pullupFrames, pullupRep, type PullupKey } from '@/engine/testing/pullupSynth';
+import { flipFrames, shifted, standFrames, type FlipOptions } from '@/engine/testing/flipSynth';
+import { LM } from '@/engine/types';
 import { timelineFront } from '@/engine/testing/synth3d';
 import type { CameraView, Exercise, PhoneAttitude, PoseSample } from '@/engine/types';
 import { EXERCISES, isTimed } from '@/engine/exercises';
@@ -355,6 +357,100 @@ function pullupDemoFrames(scenario: DemoScenario): { frames: DemoFrame[]; length
   return { frames, length: t };
 }
 
+/** Backflips: one stretch of flips (or standing), with what else happens during it. */
+interface FlipPart {
+  /** Flips in this stretch; 0 = just standing for `standMs`. */
+  flips: FlipOptions[];
+  standMs?: number;
+  nobody?: boolean;
+  roll?: number;
+  depth?: 'real' | 'flat';
+  shake?: boolean;
+  /** Someone else, elsewhere in the picture. */
+  dx?: number;
+  /** The legs out of the picture. */
+  hideLegs?: boolean;
+}
+
+function flipScript(s: DemoScenario): FlipPart[] {
+  const clean: FlipOptions = {};
+  const set = (n: number, first = 3000): FlipPart => ({ flips: Array.from({ length: n }, () => clean), standMs: first });
+  switch (s) {
+    case 'basic':
+      // Two clean flips, a front flip (not counted), a deep landing (flagged), knees down, one more.
+      return [{ flips: [clean, clean, { turn: 360 }, { landing: 'deep' }, { landing: 'knees' }, clean], standMs: 3000 }];
+    case 'nofeet':
+      return [{ ...set(3), hideLegs: true }];
+    case 'standup':
+      // Resting on your feet between flips is normal for backflips: nothing pauses.
+      return [set(2), { flips: [], standMs: 6000 }, set(2, 1500)];
+    case 'lost':
+      return [set(2), { flips: [], standMs: 4000, nobody: true }, set(2, 2500)];
+    case 'swap':
+      return [set(2), { flips: [{ turn: 0 }], standMs: 1500, dx: 400 }, set(2, 2500)];
+    case 'knocked':
+      return [set(2), { flips: [], standMs: 3000, roll: 50 }, set(2, 2500)];
+    case 'shake':
+      // A video held up to the camera: the whole picture shakes while the person stands.
+      return [set(2), { flips: [], standMs: 5000, shake: true }, set(2, 3000)];
+    case 'tv':
+      return [
+        { ...set(2), depth: 'real' },
+        { ...set(2, 1500), depth: 'flat' },
+        { ...set(2, 3500), depth: 'real' },
+      ];
+    case 'faults':
+      return [
+        {
+          flips: [
+            { landing: 'hands' },
+            { landing: 'sit' },
+            { handsMidFlip: true },
+            { sideways: true },
+            { turn: -280 },
+            { landing: 'step' },
+            clean,
+          ],
+          standMs: 3000,
+        },
+      ];
+  }
+}
+
+const LEGS = [LM.leftKnee, LM.rightKnee, LM.leftAnkle, LM.rightAnkle, LM.leftHeel, LM.rightHeel, LM.leftFootIndex, LM.rightFootIndex];
+
+function flipDemoFrames(scenario: DemoScenario): { frames: DemoFrame[]; length: number } {
+  const frames: DemoFrame[] = [];
+  let t = 0;
+  for (const part of flipScript(scenario)) {
+    let samples: PoseSample[] = [];
+    if (part.flips.length === 0) samples = standFrames(t, part.standMs ?? 3000);
+    part.flips.forEach((o, i) => {
+      const f = flipFrames({
+        ...o,
+        startT: samples.length ? samples[samples.length - 1].t + 33 : t,
+        standMs: i === 0 ? (part.standMs ?? 3000) : 1400,
+      });
+      samples.push(...f);
+    });
+    if (part.dx) samples = shifted(samples, part.dx);
+    samples = samples.map((s) => ({
+      ...s,
+      landmarks: s.landmarks.map((l, i) => {
+        const j = 0.0015 * Math.sin(s.t / 37 + i * 1.7);
+        const sx = part.shake ? 0.012 * Math.sin((2 * Math.PI * 3 * s.t) / 1000) : 0;
+        const sy = part.shake ? 0.008 * Math.cos((2 * Math.PI * 2.3 * s.t) / 1000) : 0;
+        const hidden = part.hideLegs && LEGS.includes(i as (typeof LEGS)[number]);
+        return { ...l, x: l.x + j + sx, y: l.y + j + sy, ...(hidden ? { visibility: 0.05, presence: 0.05 } : {}) };
+      }),
+    }));
+    for (const s of samples)
+      frames.push({ sample: part.nobody ? emptySample(s.t, s.width, s.height) : s, roll: part.roll ?? 0, depth: part.depth });
+    t = samples[samples.length - 1].t + 33;
+  }
+  return { frames, length: t };
+}
+
 /** A real person 2 m away with a wall behind, or a flat screen. */
 function probe(t: number, kind: 'real' | 'flat'): DepthProbe {
   const j = (a: number) => (Math.random() - 0.5) * 2 * a;
@@ -377,6 +473,7 @@ export function demoFrames(
   view: CameraView = 'side',
 ): { frames: DemoFrame[]; length: number } {
   if (exercise === 'pullup') return pullupDemoFrames(scenario);
+  if (exercise === 'backflip') return flipDemoFrames(scenario);
   // Head-on demos (push-ups, plank) are photographed from the front.
   const front = view === 'front' && EXERCISES[exercise].frontView;
   // Portrait frames are tall and narrow, like a real upright camera.

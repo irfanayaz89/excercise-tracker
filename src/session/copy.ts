@@ -51,6 +51,12 @@ export const PLACEMENT: Record<PhoneOrientation, { label: string; distance: stri
 };
 
 export function phoneCopy(issue: PhoneIssue, o: PhoneOrientation, exercise?: Exercise): Copy {
+  if (exercise === 'backflip' && issue === 'no-sensor') {
+    return {
+      short: 'Place your phone',
+      detail: 'Stand it upright at hip height (a tripod, or propped on a chair), 3–5 m away and side-on to you, then tap "Phone is set".',
+    };
+  }
   if (exercise === 'pullup' && issue === 'no-sensor') {
     return {
       short: 'Place your phone',
@@ -80,6 +86,25 @@ export function phoneCopy(issue: PhoneIssue, o: PhoneOrientation, exercise?: Exe
 }
 
 export function framingCopy(issue: FramingIssue, o: PhoneOrientation, exercise?: Exercise): Copy {
+  if (exercise === 'backflip') {
+    switch (issue) {
+      case 'show-feet':
+        return {
+          ...FRAMING_COPY[issue],
+          detail: 'Your feet are out of the picture. Move the phone further away (3–5 m) or stand it at hip height.',
+        };
+      case 'show-head':
+        return { ...FRAMING_COPY[issue], detail: 'Your head is out of the picture. Move the phone further away (3–5 m).' };
+      case 'move-closer':
+        return { ...FRAMING_COPY[issue], detail: 'You look small. Stand about 3 to 5 metres from the phone.' };
+      case 'move-back':
+        return { ...FRAMING_COPY[issue], detail: 'Step further from the phone: you need room above your head for the jump.' };
+      case 'turn-sideways':
+        return { ...FRAMING_COPY[issue], detail: 'Stand side-on to the phone, so it sees you turn.' };
+      default:
+        break;
+    }
+  }
   if (exercise === 'pullup') {
     switch (issue) {
       case 'move-closer':
@@ -187,7 +212,27 @@ export const CRUNCH_DIFFICULTY_COPY: Record<Difficulty, { label: string; short: 
   },
 };
 
+/** Backflip levels. */
+export const BACKFLIP_DIFFICULTY_COPY: Record<Difficulty, { label: string; short: string; detail: string }> = {
+  easy: {
+    label: 'Easy',
+    short: 'Count my landings',
+    detail: 'A flip that lands on your feet counts, even bent over a little. No landing checks.',
+  },
+  medium: {
+    label: 'Medium',
+    short: 'Count and check landings',
+    detail: 'Land on your feet and stand. Flags deep landings and stepping out; hands or knees down don’t count.',
+  },
+  hard: {
+    label: 'Hard',
+    short: 'Stuck landings',
+    detail: 'A full turn, landed upright and still: the stricter turn and a smaller step allowed.',
+  },
+};
+
 export function difficultyCopy(d: Difficulty, exercise: Exercise) {
+  if (exercise === 'backflip') return BACKFLIP_DIFFICULTY_COPY[d];
   if (exercise === 'crunch') return CRUNCH_DIFFICULTY_COPY[d];
   if (exercise === 'pullup') return PULLUP_DIFFICULTY_COPY[d];
   return isTimed(exercise) ? PLANK_DIFFICULTY_COPY[d] : DIFFICULTY_COPY[d];
@@ -259,6 +304,11 @@ export const PLANK_COPY: Record<PlankIssue, Copy> = {
     short: 'Grab the bar',
     detail: 'Hang from the bar with both hands, arms straight, facing the phone.',
     say: 'Grab the bar',
+  },
+  'stand-up': {
+    short: 'Stand tall, side-on',
+    detail: 'Stand up straight with your legs straight, side-on to the phone, your whole body in the picture.',
+    say: 'Stand tall, side-on',
   },
   'straighten-legs': {
     short: 'Legs straight',
@@ -335,6 +385,10 @@ function frontIssueCopy(issue: PlankIssue, exercise: Exercise): Copy | null {
 
 /** The start-check messages, worded for the exercise being set up (and how the phone sees it). */
 export function plankIssueCopy(issue: PlankIssue, exercise: Exercise, view: CameraView = 'side'): Copy {
+  if (exercise === 'backflip') {
+    if (issue === 'hold-still') return { short: 'Stand still', detail: 'Stand still for a second, side-on, so the count can start.' };
+    return PLANK_COPY[issue === 'get-down' ? 'stand-up' : issue];
+  }
   if (exercise === 'pullup') {
     if (issue === 'straighten-arms') {
       return {
@@ -448,6 +502,16 @@ export const FAULT_COPY: Record<RepFault, Copy> = {
     short: 'Relax your neck',
     detail: 'Keep a fist of space under your chin and lift with your abs, not by pulling on your head.',
   },
+  'deep-landing': {
+    short: 'Land taller',
+    detail: 'You landed in a deep squat. Open out sooner so you land with your knees soft and your hips above them.',
+    say: 'Land taller',
+  },
+  'step-out': {
+    short: 'Stick the landing',
+    detail: 'You stepped after landing. Land with your feet hip-width apart and hold still for a moment.',
+    say: 'Stick it',
+  },
 };
 
 /** Rep faults, worded for the exercise. */
@@ -475,6 +539,46 @@ export const MISS_COPY: Record<MissReason, Copy> = {
     short: 'No kipping',
     detail: 'Driving your knees up to swing over the bar isn’t a strict pull-up. Keep your legs still and pull.',
     say: 'No kipping',
+  },
+  'under-rotated': {
+    short: 'Not all the way round',
+    detail: 'You didn’t turn far enough to land standing. Jump higher and pull your knees in faster.',
+    say: 'Not all the way round',
+  },
+  'hands-down': {
+    short: 'Hands touched down',
+    detail: 'Your hands went to the floor on landing. A landed flip finishes on your feet alone.',
+    say: 'Hands down, not counted',
+  },
+  'knees-down': {
+    short: 'Landed on your knees',
+    detail: 'That one ended on your knees. Stop here if it hurt. Practise on a soft mat with a spotter.',
+    say: 'Knees down, not counted',
+  },
+  fell: {
+    short: 'Didn’t stay up',
+    detail: 'You fell or sat down after landing. Take a break and practise on a soft mat with a spotter.',
+    say: 'Not counted',
+  },
+  'front-flip': {
+    short: 'That was a front flip',
+    detail: 'This counts backflips: turning backwards, away from the way you face.',
+    say: 'Front flip, not counted',
+  },
+  handspring: {
+    short: 'Hands touched mid-flip',
+    detail: 'Your hands touched the floor, like a back handspring. A backflip turns in the air without them.',
+    say: 'Handspring, not counted',
+  },
+  'side-flip': {
+    short: 'Turned sideways',
+    detail: 'That turned sideways (a side flip or twist). Flip straight back, side-on to the phone.',
+    say: 'Turned sideways',
+  },
+  'too-high': {
+    short: 'Flat ground only',
+    detail: 'That was far longer in the air than a standing flip: a trampoline or a raised take-off. Flip from flat ground.',
+    say: 'Flat ground only',
   },
 };
 
@@ -575,6 +679,26 @@ export const REALITY_COPY: Record<RealityIssue, Copy> = {
 /** Pause messages, worded for the exercise (a plank keeps its time, push-ups their count). */
 export function pauseCopy(reason: PauseReason, exercise: Exercise): Copy {
   const c = PAUSE_COPY[reason];
+  if (exercise === 'backflip') {
+    switch (reason) {
+      case 'lost-tracking':
+        return { ...c, detail: 'Get back into view and stand still, side-on, to carry on. Your count is saved.' };
+      case 'left-position':
+        return { ...c, detail: 'Stand still, side-on, when you are ready. Your count is saved.' };
+      case 'phone-moved':
+        return { ...c, detail: 'The phone was knocked. Stand it up again, then stand still side-on.' };
+      case 'interrupted':
+        return { ...c, detail: 'Welcome back. Stand still, side-on, to continue.' };
+      case 'not-real':
+        return {
+          ...c,
+          detail:
+            'This looks like a video on a screen. Trueline only counts a real person in front of the camera, so the last flips were not counted. To try the tracking on a video, turn on Screen test under Settings › Backflips.',
+        };
+      default:
+        return c;
+    }
+  }
   if (exercise === 'pullup') {
     switch (reason) {
       case 'lost-tracking':
@@ -663,6 +787,9 @@ export function cueSpeech(cue: Cue, o: SpeechOptions): { text: string; priority:
           priority: 'high',
         };
       }
+      if (exercise === 'backflip') {
+        return { text: guided ? 'Go. A backflip counts when you land on your feet and stand.' : 'Go', priority: 'high' };
+      }
       return { text: guided ? 'Go. Reps count when your arms lock out at the top.' : 'Go', priority: 'high' };
     case 'resume':
       return { text: 'Carry on', priority: 'high' };
@@ -730,7 +857,9 @@ export function cueBanner(cue: Cue, exercise: Exercise = 'pushup'): (Copy & { to
           ? { short: 'Go', detail: 'Counting. A crunch counts when you curl up and lower back down.', tone: 'good' }
           : exercise === 'pullup'
             ? { short: 'Go', detail: 'Counting. A pull-up counts when your chin clears the bar, from a dead hang.', tone: 'good' }
-            : { short: 'Go', detail: 'Counting. Push-ups count when you lock out at the top.', tone: 'good' };
+            : exercise === 'backflip'
+              ? { short: 'Go', detail: 'Counting. A backflip counts when you land on your feet and stand.', tone: 'good' }
+              : { short: 'Go', detail: 'Counting. Push-ups count when you lock out at the top.', tone: 'good' };
     case 'resume':
       return { short: 'Carry on', detail: isTimed(exercise) ? 'Timing again.' : 'Counting again.', tone: 'good' };
     default:

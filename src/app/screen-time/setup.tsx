@@ -18,7 +18,7 @@ import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
 import { Actions, Stagger } from '@/ui/Stagger';
 import { OptionRow } from '@/ui/OptionRow';
-import { BackPill, ProgressBar } from '@/ui/StepChrome';
+import { BackPill, ProgressBar, useBottomPad } from '@/ui/StepChrome';
 import { UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
 import { space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
@@ -44,6 +44,7 @@ const LIMITS: [number | null, string][] = [
  */
 export default function ScreenTimeSetup() {
   const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const [room, setRoom] = useHeaderSpace();
   const [raised, onRaise] = useRaised();
   const c = usePalette();
@@ -161,7 +162,7 @@ export default function ScreenTimeSetup() {
         scrollEventThrottle={32}
         onScroll={onRaise}
         scrollIndicatorInsets={{ top: room }}
-        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: insets.bottom + space.xl }]}
+        contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: bottomPad }]}
       >
         {step === 'why' && (
           <Block title="Earn your scroll">

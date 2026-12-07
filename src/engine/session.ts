@@ -27,6 +27,7 @@ import {
   type PullupReading,
 } from './pullup';
 import { checkFrontStart, frontContacts, frontMetrics, FrontFramingGate } from './front';
+import { checkStandStart, FlipCounter, FlipFramingGate, flipMetrics, readFlip, type FlipPhase, type FlipReading } from './backflip';
 import { buildChain, computeMetrics, PoseTracker, SideSelector, SupportSideSelector, type TrackedPose } from './tracker';
 import { LM, type BodyMetrics, type Exercise, type PhoneAttitude, type PlankVariant, type PoseSample, type Side } from './types';
 import { EXERCISES, isTimed } from './exercises';
@@ -87,7 +88,7 @@ export interface SessionSnapshot {
   plankProgress: number;
   reps: number;
   cleanReps: number;
-  repPhase: RepPhase | CrunchPhase | PullupPhase | null;
+  repPhase: RepPhase | CrunchPhase | PullupPhase | FlipPhase | null;
   /** Push-ups: 0 at lockout, 1 at full depth. Crunches: 0 resting, 1 curled up high enough. */
   depth: number | null;
   metrics: BodyMetrics | null;
@@ -172,6 +173,12 @@ export interface SessionSummary {
   realityFlags?: number;
   /** Set when the user fixed the count afterwards: what the camera counted (total and clean). */
   counted?: { total: number; clean: number };
+  /** A backflip screen test (a video on a TV): kept in history, but never earns or unlocks skills. */
+  screenTest?: boolean;
+  /** Knee push-ups and knee planks were allowed (Easy, or "Allow knees down"): those count as clean. */
+  kneesAllowed?: boolean;
+  /** The real-person check ran during the set (missing in sets saved before it was recorded). */
+  realCheck?: boolean;
 }
 
 export interface SessionOptions {
@@ -227,8 +234,11 @@ export class PushupSession {
   private checkSmoother = new MetricMedian();
   /** Same, for the form readings during reps (body line, hips, neck). */
   private formSmoother = new MetricMedian();
-  private counter: RepCounter | CrunchCounter | PullupCounter | null = null;
+  private counter: RepCounter | CrunchCounter | PullupCounter | FlipCounter | null = null;
   private pullupGate: PullupFramingGate;
+  private flipGate: FlipFramingGate;
+  /** Backflips: this frame's reading (the body's turn, the hips, the feet). */
+  private flip: FlipReading | null = null;
   /** Pull-ups: this frame's reading (both arms, the head and the bar). */
   private pull: PullupReading | null = null;
   private offBarSince: number | null = null;
@@ -308,6 +318,7 @@ export class PushupSession {
     this.framingGate = new FramingGate(this.cfg);
     this.frontGate = new FrontFramingGate(this.cfg);
     this.pullupGate = new PullupFramingGate(this.cfg);
+    this.flipGate = new FlipFramingGate(this.cfg);
     this.plankHold = new PlankHold(this.cfg);
     this.reality = new RealityCheck(this.cfg);
     this.supportSides = new SupportSideSelector(this.cfg);
@@ -329,6 +340,10 @@ export class PushupSession {
     if (this.exercise === 'pullup') {
       this.pull = readPullup(pose, this.cfg);
       return { framing: this.pullupGate.check(pose), metrics: this.pull ? pullupMetrics(this.pull, pose) : null, chain };
+    }
+    if (this.exercise === 'backflip') {
+      this.flip = readFlip(pose, this.cfg);
+      return { framing: this.flipGate.check(pose), metrics: this.flip ? flipMetrics(this.flip) : null, chain };
     }
     if (this.front) {
       const framing = this.frontGate.check(pose);
@@ -528,6 +543,16 @@ export class PushupSession {
     return this.phase;
   }
 
+  /** How far into the current rep (0..1: the push-up's bottom, the pull-up's top), null when unknown. */
+  get currentDepth(): number | null {
+    return this.depth;
+  }
+
+  /** Active time (pauses left out) at clock time `t`, between frames: what the ghost race runs on. */
+  activeAt(t: number): number {
+    return this.activeMs + (this.lastActiveT !== null ? Math.max(0, t - this.lastActiveT) : 0);
+  }
+
   /** Pull-ups: the bar's height as a share of the picture height (where the hands rest), once known. */
   get pullupBar(): number | null {
     if (!(this.counter instanceof PullupCounter) || !this.lastPose || !(this.lastPose.height > 0)) return null;
@@ -556,7 +581,8 @@ export class PushupSession {
       const st = this.holdTimer?.currentState;
       return st === 'broken' ? 2 : st === 'warning' ? 1 : 0;
     }
-    if (this.exercise === 'pullup') return this.phase === 'body-check' && this.plankIssues.length > 0 ? 1 : 0;
+    if (this.exercise === 'pullup' || this.exercise === 'backflip')
+      return this.phase === 'body-check' && this.plankIssues.length > 0 ? 1 : 0;
     // Count-only mode (Easy) never colours the body as a fault.
     if (this.exercise === 'crunch') {
       if (this.phase === 'body-check') return this.plankIssues.length > 0 ? 1 : 0;
@@ -675,9 +701,11 @@ export class PushupSession {
     const plank =
       this.exercise === 'pullup'
         ? checkHangStart(this.pull, this.cfg)
-        : this.front
-          ? checkFrontStart(pose, smoothed, this.cfg, this.exercise)
-          : checkPlank(smoothed, this.cfg, this.exercise);
+        : this.exercise === 'backflip'
+          ? checkStandStart(this.flip, this.cfg)
+          : this.front
+            ? checkFrontStart(pose, smoothed, this.cfg, this.exercise)
+            : checkPlank(smoothed, this.cfg, this.exercise);
     this.plankIssues = plank.issues;
     if (plank.ok) this.startVariant = plank.variant;
     if (!act) return;
@@ -735,7 +763,9 @@ export class PushupSession {
           ? new CrunchCounter(this.cfg, cal)
           : this.exercise === 'pullup'
             ? new PullupCounter(this.cfg, cal)
-            : new RepCounter(this.cfg, cal);
+            : this.exercise === 'backflip'
+              ? new FlipCounter(this.cfg)
+              : new RepCounter(this.cfg, cal);
     if (this.startedAt === null) this.startedAt = t;
     this.lostSince = null;
     this.outOfPositionSince = null;
@@ -763,7 +793,12 @@ export class PushupSession {
     // Identity: a sudden jump in body position or size means another person
     // (or a bad detection). Ignore the frame instead of counting from it.
     const id = metrics ? { hip: metrics.hipCenter, torso: metrics.torsoPx } : null;
-    if (metrics && id && this.isIdentityJump(id, t)) {
+    // Mid-flip the hips cross the picture and the torso foreshortens as it turns: that's the flip,
+    // not someone else (the flip counter spots a cut in a video itself).
+    const flipping = this.counter instanceof FlipCounter && (this.counter.phase === 'airborne' || this.counter.phase === 'landing');
+    if (metrics && id && !flipping && this.isIdentityJump(id, t)) {
+      // Backflips: a cut in a video, or someone else, mid-attempt; the attempt can't be finished.
+      if (this.counter instanceof FlipCounter && this.counter.phase !== 'standing') this.counter.restart();
       this.identityJumping = true;
       this.reality.distrustContacts();
       this.markLost(t, 'other-person');
@@ -779,10 +814,14 @@ export class PushupSession {
         ? metrics.trunkLiftDeg !== null
         : this.exercise === 'pullup'
           ? this.pull !== null && this.pull.mouthY !== null && this.pull.wrist !== null
-          : metrics.elbowDeg !== null || metrics.shoulderHeight !== null);
+          : this.exercise === 'backflip'
+            ? this.flip !== null && this.flip.angle !== null
+            : metrics.elbowDeg !== null || metrics.shoulderHeight !== null);
     this.noteCoverage(t, usable);
-    // Say what is out of view, mid-set too (rate-limited like every cue).
-    if (!framing.ok && framing.issue && this.counter) this.cue({ kind: 'framing', issue: framing.issue });
+    // Say what is out of view, mid-set too (rate-limited like every cue). Mid-flip the body is
+    // expected to leave the standing frame, so only between flips.
+    const midFlip = this.counter instanceof FlipCounter && this.counter.phase !== 'standing';
+    if (!framing.ok && framing.issue && this.counter && !midFlip) this.cue({ kind: 'framing', issue: framing.issue });
     if (!usable) {
       this.markLost(t, 'lost-tracking');
       return;
@@ -819,6 +858,12 @@ export class PushupSession {
     }
     if (this.exercise === 'pullup') {
       this.evaluatePullup(this.pull!, t);
+      return;
+    }
+    if (this.exercise === 'backflip') {
+      const counter = this.counter as FlipCounter;
+      this.handleRepEvent(counter.update(this.flip!), t);
+      this.depth = counter.depthProgress();
       return;
     }
 
@@ -1019,6 +1064,18 @@ export class PushupSession {
    */
   private feedContacts(chain: ReturnType<typeof buildChain> | null, pose: TrackedPose): void {
     const min = this.cfg.minVisibility;
+    // Backflips: a flip moves the hands and feet together by design, so only standing between
+    // flips is watched: the feet and hips then hold still unless the picture itself shakes (a
+    // video held up to the camera). Mid-flip nothing is fed, and nothing is reset either.
+    if (this.exercise === 'backflip') {
+      const f = this.flip;
+      if (!(this.counter instanceof FlipCounter) || this.counter.phase !== 'standing' || !f?.ankle || !f.hip) return;
+      const a = this.phoneGate.attitude;
+      const fresh = a !== null && pose.t - a.t <= this.cfg.phone.staleMs;
+      const pts = [f.ankle, f.hip].map((p) => ({ x: p.x / pose.width, y: p.y / pose.height }));
+      this.reality.pushContacts(pose.t, pts, fresh ? a.motionDegPerSec < this.cfg.reality.stillPhoneDegPerSec : null);
+      return;
+    }
     const pts: { x: number; y: number }[] = [];
     if (this.front) {
       if (pose.detected) pts.push(...frontContacts(pose, this.cfg));
@@ -1116,6 +1173,8 @@ export class PushupSession {
     const m = this.metrics;
     if (!m) return false;
     if (this.exercise === 'crunch') return m.trunkLiftDeg !== null && m.trunkLiftDeg > this.cfg.crunch.outLiftDeg * 0.75;
+    // Standing is a backflip's start position, not getting up.
+    if (this.exercise === 'backflip') return false;
     return m.trunkTiltDeg !== null && m.trunkTiltDeg > this.cfg.plank.maxTrunkTiltDeg;
   }
 
@@ -1214,6 +1273,7 @@ export class PushupSession {
     return {
       exercise: this.exercise,
       difficulty: this.difficulty,
+      ...(this.cfg.allowKneeling ? { kneesAllowed: true } : {}),
       view: this.front ? 'front' : 'side',
       startedAt: this.startedAt ?? this.now,
       endedAt: this.now,

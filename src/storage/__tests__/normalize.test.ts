@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 /** Stored settings and profiles from older builds, or damaged ones, load sensibly. */
 import { aimFor, normalizeProfile } from '../profile';
-import { normalizeSettings, targetFor } from '../settings';
+import { BACKFLIP_SAFETY_VERSION, normalizeSettings, targetFor } from '../settings';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => undefined } }));
 
@@ -56,5 +56,38 @@ describe('profile start date', () => {
     const raw = { aim: 'lose-fat', weightKg: 90, startedAt: 'oops', log: [{ at: 1_700_000_000_000, kg: 92 }] };
     expect(normalizeProfile(raw)?.startedAt).toBe(1_700_000_000_000);
     expect(normalizeProfile(raw)?.startedAt).toBe(normalizeProfile(raw)?.startedAt);
+  });
+});
+
+describe('backflip settings', () => {
+  const on = { enabled: true, safetyAcceptedAt: 1_700_000_000_000, safetyVersion: BACKFLIP_SAFETY_VERSION, screenTest: false };
+
+  test('off by default, and off without a confirmed safety check', () => {
+    expect(normalizeSettings({}).backflip).toEqual({ enabled: false, safetyAcceptedAt: null, safetyVersion: 0, screenTest: false });
+    expect(normalizeSettings({ backflip: { enabled: true } }).backflip.enabled).toBe(false);
+    expect(normalizeSettings({ backflip: on }).backflip.enabled).toBe(true);
+  });
+
+  test('a safety check confirmed before the 18+ line has to be confirmed again', () => {
+    const old = normalizeSettings({ backflip: { enabled: true, safetyAcceptedAt: 1_700_000_000_000, screenTest: false } }).backflip;
+    expect(old.enabled).toBe(false);
+    expect(old.safetyAcceptedAt).toBeNull();
+  });
+
+  test('a health answer that rules backflips out turns them off; a sore wrist does not', () => {
+    expect(normalizeSettings({ backflip: on, safety: ['neck'] }).backflip.enabled).toBe(false);
+    expect(normalizeSettings({ backflip: on, safety: ['back'] }).backflip.enabled).toBe(false);
+    expect(normalizeSettings({ backflip: on, safety: ['wrist'] }).backflip.enabled).toBe(true);
+  });
+
+  test('backflips picked but turned off fall back to push-ups', () => {
+    expect(normalizeSettings({ exercise: 'backflip' }).exercise).toBe('pushup');
+    expect(normalizeSettings({ exercise: 'backflip', backflip: on }).exercise).toBe('backflip');
+    expect(normalizeSettings({ exercise: 'backflip', backflip: on, safety: ['heart'] }).exercise).toBe('pushup');
+  });
+
+  test('backflip targets are their own small steps', () => {
+    expect(targetFor(normalizeSettings({ targets: { backflip: 3 } }), 'backflip')).toBe(3);
+    expect(targetFor(normalizeSettings({ targets: { backflip: 30 } }), 'backflip')).toBe(0);
   });
 });

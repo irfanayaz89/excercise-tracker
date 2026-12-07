@@ -1,26 +1,30 @@
 import { goToFocus } from '@/ui/goToFocus';
 import { router, useFocusEffect } from 'expo-router';
-import { BackPill, useTopPad } from '@/ui/StepChrome';
+import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import type { File } from 'expo-file-system';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deleteRecording, listRecordings, shareRecording } from '@/session/recordings';
 import type { Difficulty } from '@/engine/difficulty';
 import type { PhoneOrientation } from '@/engine/types';
 import { deleteAllSessions } from '@/storage/history';
+import { resetSkills } from '@/features/skills/store';
+import { clearGhosts, hasGhosts } from '@/features/ghost/store';
+import { clearPhotos } from '@/features/proof/photoStore';
 import { GlowScroll } from '@/features/today/Surfaces';
 import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
+import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
+import { FLIP_PUSHUPS } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
 import { applyTheme, applyThemeName, color, radius, scheme, space, themeName, themePref, type, type ThemePref } from '@/ui/theme';
 import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
 import { Canvas, LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
 
 export default function SettingsScreen() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const [s, update] = useSettings();
   const [, setProfile] = useProfile();
@@ -29,16 +33,18 @@ export default function SettingsScreen() {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
   const [theme, setTheme] = useState<ThemePref>(themePref);
+  const [ghosts, setGhosts] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       setRecs(listRecordings());
+      setGhosts(hasGhosts());
     }, []),
   );
 
   return (
     <GlowScroll
-      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: insets.bottom + space.huge }]}
+      contentContainerStyle={[styles.page, { paddingTop: topPad, paddingBottom: bottomPad }]}
       header={
         <View style={styles.header}>
           <Display size={type.stat}>Settings</Display>
@@ -145,6 +151,16 @@ export default function SettingsScreen() {
           onChange={(v) => update({ rotationReminder: v })}
         />
         <ToggleRow
+          label="Proof photos"
+          hint="Keeps one photo of each set, from its best rep, so its proof card can show you instead of a stick figure. Faces are blurred unless you choose otherwise. The photo stays on this phone, is deleted after a day, and only leaves it if you share the card."
+          value={s.proofPhoto}
+          onChange={(v) => {
+            update({ proofPhoto: v });
+            // Turned off: the photos already kept go too.
+            if (!v) clearPhotos();
+          }}
+        />
+        <ToggleRow
           label="Real-person check"
           hint="Pauses the set when the camera seems to be watching a video on a screen instead of you, and does not count those seconds. Uses depth on iPhones that have it; on other phones it catches a screen held up to the camera."
           value={s.realPersonCheck}
@@ -153,6 +169,37 @@ export default function SettingsScreen() {
       </Section>
 
       <Section title="Coaching">
+        <ToggleRow
+          label="Ghost race"
+          hint="Race your best set at the same level: its count and stick figure run beside you, and pause when you pause. Backflips never race."
+          value={s.ghostRace}
+          onChange={(v) => update({ ghostRace: v })}
+        />
+        {ghosts && (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.inlineAction}
+            onPress={() =>
+              Alert.alert(
+                'Forget your ghosts?',
+                'Your best sets stay in your history. The next set at each level becomes the ghost to race.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Forget',
+                    style: 'destructive',
+                    onPress: () => {
+                      clearGhosts();
+                      setGhosts(false);
+                    },
+                  },
+                ],
+              )
+            }
+          >
+            <LinkText>Forget my ghosts</LinkText>
+          </Pressable>
+        )}
         <ToggleRow
           label="Voice coach"
           hint="Spoken cues. The phone is 2 m away, so this is how feedback reaches you."
@@ -174,6 +221,37 @@ export default function SettingsScreen() {
         />
       </Section>
 
+      <Section title="Backflips">
+        <ToggleRow
+          label="Backflips (advanced)"
+          hint={`For experienced athletes, 18 or older, who can already land a backflip on a soft surface with a spotter. A clean flip earns as much as ${FLIP_PUSHUPS} push-ups, up to ${FLIPS_EARNING_PER_DAY} flips a day.${
+            screenTime.meta.flipDays > 0
+              ? ` Backflip badge: ${screenTime.meta.flipDays} ${screenTime.meta.flipDays === 1 ? 'day' : 'days'} landed.`
+              : ''
+          }`}
+          value={s.backflip.enabled}
+          onChange={(v) => {
+            if (!v) {
+              update({
+                backflip: { ...s.backflip, enabled: false },
+                ...(s.exercise === 'backflip' ? { exercise: 'pushup' as const } : {}),
+              });
+              return;
+            }
+            // The safety check comes first, every time it's turned back on.
+            router.push('/backflip-safety');
+          }}
+        />
+        {s.backflip.enabled && (
+          <ToggleRow
+            label="Screen test"
+            hint="Count flips from a video played on a TV, to try the tracking. The real-person check is off, and those sets never earn screen time or the badge."
+            value={s.backflip.screenTest}
+            onChange={(v) => update({ backflip: { ...s.backflip, screenTest: v } })}
+          />
+        )}
+      </Section>
+
       <Section title="Planks">
         <ToggleRow
           label="Test mode"
@@ -186,8 +264,8 @@ export default function SettingsScreen() {
       <Section title="Your data">
         <View style={styles.dataPad}>
           <Body tone="muted" size={type.note}>
-            Sets, your goal, weigh-ins and health answers are stored only on this phone. Screen time rules are kept separately, under Screen
-            time.
+            Sets, skills, your goal, weigh-ins and health answers are stored only on this phone. Screen time rules are kept separately,
+            under Screen time.
           </Body>
           <Pressable
             accessibilityRole="button"
@@ -195,7 +273,7 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert(
                 'Delete your workout data?',
-                'This deletes every saved set, your goal, your weigh-ins and your health answers from this phone. It can’t be undone.',
+                'This deletes every saved set, your skills, your goal, your weigh-ins and your health answers from this phone. It can’t be undone.',
                 [
                   { text: 'Cancel', style: 'cancel' },
                   {
@@ -203,6 +281,8 @@ export default function SettingsScreen() {
                     style: 'destructive',
                     onPress: () => {
                       deleteAllSessions();
+                      resetSkills();
+                      clearPhotos();
                       setProfile(null);
                       update({ safety: [], focus: [] });
                       router.dismissTo('/');
@@ -371,6 +451,8 @@ const styles = StyleSheet.create({
   // Like the other rows: text never touches the card's edge.
   // The group already pads its sides: only space above and below, so this text lines up with the rows'.
   dataPad: { paddingVertical: space.lg, gap: space.md },
+  // A link under the row it belongs to, divided like the rows around it.
+  inlineAction: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line },
   // The section already pads its sides, like every row in it.
   themes: { paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
   themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },

@@ -18,10 +18,10 @@ import {
   type FocusChoice,
 } from './focus';
 import { parseAnchor, trustedTime, type ClockAnchor } from './clock';
-import { mergeGaps, mergeReport, parseReport, toNativePlan } from './plan';
+import { mergeGaps, mergeReport, nativePrice, parseReport, toNativePlan, type NativePrice } from './plan';
 import { applyPending, clearOldSkips, normalizeRules, DEFAULT_RULES } from './rules';
 import { dayKey, deviceZone } from './time';
-import type { DayLog, Decision, Focus, ScreenTimeRules, Selection, Unlock } from './types';
+import type { DayLog, Decision, Focus, Rate, ScreenTimeRules, Selection, Unlock } from './types';
 
 /**
  * The colours the phone's own screens use (Android's blocked screen), in solid hex: the app's Still
@@ -35,6 +35,26 @@ export type NativeTheme = Record<
 let nativeTheme: NativeTheme | null = null;
 export function setNativeTheme(t: NativeTheme): void {
   nativeTheme = t;
+}
+
+/**
+ * The exercise the blocked screen states its price in, with its rate (skill boost included). Set by
+ * the app at start (src/app/_layout.tsx), like the colours, so this module keeps no UI imports.
+ */
+export type PriceSource = (rules: ScreenTimeRules) => { rate: Rate; unit: string } | null;
+let priceSource: PriceSource | null = null;
+export function setPriceSource(f: PriceSource): void {
+  priceSource = f;
+}
+
+/** Today's price for the blocked screen; never stops a sync. */
+function priceNow(rules: ScreenTimeRules, today: DayLog, adaptState: AdaptState | null, now: number): NativePrice | null {
+  try {
+    const learned = adaptState?.day === today.day ? adaptState : null;
+    return nativePrice(rules, todayLadder(rules, today, learned, now, deviceZone), priceSource?.(rules) ?? null);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -90,6 +110,13 @@ export interface Meta {
   adapt: AdaptState | null;
   /** Suggestions put off with "Not now", by kind, until a day ("YYYY-MM-DD"). */
   adaptHidden: Partial<Record<SuggestionKind, string>>;
+  /**
+   * The backflip badge: how many days the user landed a backflip. Just for show: it never opens
+   * screen time (a reward for a risky move is what app stores turn away).
+   */
+  flipDays: number;
+  /** The day ("YYYY-MM-DD") the badge last went up. */
+  flipDay?: string | null;
 }
 
 const DEFAULT_META: Meta = {
@@ -106,6 +133,7 @@ const DEFAULT_META: Meta = {
   lastSetDay: null,
   adapt: null,
   adaptHidden: {},
+  flipDays: 0,
 };
 
 function read<T>(key: string, parse: (raw: unknown) => T, fallback: T): T {
@@ -203,7 +231,8 @@ export function loadMeta(): Meta {
     (raw) => {
       const o = raw as Partial<Meta>;
       const hidden = o?.adaptHidden && typeof o.adaptHidden === 'object' ? o.adaptHidden : {};
-      return { ...DEFAULT_META, ...o, clock: parseAnchor(o?.clock), adapt: parseAdapt(o?.adapt), adaptHidden: hidden };
+      const flipDays = typeof o?.flipDays === 'number' && Number.isFinite(o.flipDays) && o.flipDays >= 0 ? Math.floor(o.flipDays) : 0;
+      return { ...DEFAULT_META, ...o, clock: parseAnchor(o?.clock), adapt: parseAdapt(o?.adapt), adaptHidden: hidden, flipDays };
     },
     DEFAULT_META,
   );
@@ -375,7 +404,13 @@ export function syncScreenTime(now = screenTimeNow(), { freshPick = false } = {}
       // The phone's report was taken above: save it before sending the plan, so a failed send can't lose it.
       publish(build(normalizeRules(rules), withToday(pastDays, today), meta, s.problems, focus, now));
       try {
-        problems = ScreenTime.sync(JSON.stringify({ ...toNativePlan(deviceZone, rules, today, now, focus), theme: nativeTheme }));
+        problems = ScreenTime.sync(
+          JSON.stringify({
+            ...toNativePlan(deviceZone, rules, today, now, focus),
+            theme: nativeTheme,
+            price: priceNow(rules, today, meta.adapt, now),
+          }),
+        );
         meta.lastSync = now;
       } catch (e) {
         problems = [`Blocking couldn't be updated: ${e instanceof Error ? e.message : String(e)}`];
@@ -524,7 +559,7 @@ export function hideSuggestion(kind: SuggestionKind, now = screenTimeNow()) {
 }
 
 /** Credit a finished, verified set. Call once per saved set. */
-export function creditSet(summary: SessionSummary, sessionId: string, demo: boolean, now = screenTimeNow()): EarnResult | null {
+export function creditSet(summary: SessionSummary, sessionId: string, demo: boolean, boost = 1, now = screenTimeNow()): EarnResult | null {
   const s = getScreenTime();
   if (!s.meta.setUp) return null;
   // Came back after a break: the last day with a set was two or more days ago.
@@ -535,13 +570,29 @@ export function creditSet(summary: SessionSummary, sessionId: string, demo: bool
   const utcDay = (k: string) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
   const cameBack = !!lastDay && Math.round((utcDay(today.day) - utcDay(lastDay)) / 86_400_000) >= 2;
   const state = adapt(deviceZone, s.rules, s.days, s.meta.adapt, today.day, now, s.meta.adaptHidden);
-  const res = earnFromSet(deviceZone, s.rules, s.days[0] ?? today, { summary, sessionId, demo, cameBack }, now, state);
+  const res = earnFromSet(deviceZone, s.rules, s.days[0] ?? today, { summary, sessionId, demo, cameBack, boost }, now, state);
   if (res.reason === 'earned' || res.reason === 'progress') {
     // A set that didn't finish an hour is still kept: its work carries over to the next set.
     publish({ ...s, days: withToday(s.days, res.log), meta: { ...s.meta, adapt: state, lastSetDay: res.log.day } });
-    if (res.reason === 'earned') syncScreenTime(now);
+    // The blocked screen's price changes with every set (progress lowers it): send it along.
+    syncScreenTime(now);
   }
   return res;
+}
+
+/**
+ * The backflip badge, after a saved set: the first day's landed flip adds a day to it. It's only a
+ * badge; flips earn screen time like any other set (and only so many a day, see earn.ts).
+ * Returns the new day count when it went up, else null.
+ */
+export function creditFlipBadge(summary: SessionSummary, demo: boolean, now = screenTimeNow()): number | null {
+  if (summary.exercise !== 'backflip' || demo || summary.totalReps <= 0) return null;
+  const s = getScreenTime();
+  const day = dayKey(deviceZone.local(now));
+  if (s.meta.flipDay === day) return null;
+  const flipDays = s.meta.flipDays + 1;
+  publish({ ...s, meta: { ...s.meta, flipDays, flipDay: day } });
+  return flipDays;
 }
 
 /** The strictness level's way out, taken in the app (the blocked screen uses the native side directly). */

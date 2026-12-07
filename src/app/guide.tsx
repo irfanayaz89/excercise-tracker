@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { TECHNIQUE } from '@/features/exercise/technique';
@@ -15,7 +14,7 @@ import { OrientationPicker } from '@/ui/OrientationPicker';
 import { Glow } from '@/features/today/Surfaces';
 import { Body, Button, Display, Label, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
-import { BackPill, ProgressBar, useTopPad } from '@/ui/StepChrome';
+import { BackPill, ProgressBar, useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 
@@ -29,7 +28,7 @@ import { useTapGuard } from '@/ui/useTapGuard';
  * the last page closes instead of starting a set.
  */
 export default function Guide() {
-  const insets = useSafeAreaInsets();
+  const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
   const { width } = useWindowDimensions();
@@ -82,7 +81,7 @@ export default function Guide() {
         </ScrollView>
       </View>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>
+      <View style={[styles.footer, { paddingBottom: bottomPad }]}>
         <View style={styles.nav}>
           {page > 0 && <Button label="Back" variant="ghost" size="lg" style={{ flex: 1 }} onPress={() => setPage(page - 1)} />}
           <Button label={last ? (viewOnly ? 'Got it' : 'Start set') : 'Next'} size="lg" style={{ flex: page > 0 ? 2 : 1 }} onPress={next} />
@@ -114,7 +113,8 @@ interface Page {
 function guidePages(exercise: Exercise, s: Settings, art: number, update: (p: Partial<Settings>) => void): Page[] {
   const timed = isTimed(exercise);
   const camView = viewFor(exercise, s.views);
-  const pull = exercise === 'pullup';
+  // Pull-ups and backflips always run in portrait.
+  const pull = exercise === 'pullup' || !!EXERCISES[exercise].portraitOnly;
   const t = TECHNIQUE[exercise];
 
   const setup: Page = {
@@ -164,6 +164,9 @@ function guidePages(exercise: Exercise, s: Settings, art: number, update: (p: Pa
 function placementText(exercise: Exercise, s: Settings): string {
   const place = PLACEMENT[s.orientation];
   const easy = s.difficulty === 'easy';
+  if (exercise === 'backflip') {
+    return 'Portrait, on a tripod or propped up at hip height, 3–5 m away, side-on to you. Keep your whole body in view with room above your head for the jump.';
+  }
   if (exercise === 'pullup') {
     return 'Portrait, 2–2.5 m from the bar, about waist high (or on the floor, leaning back). Keep the bar, your hands, face and hips in view.';
   }
@@ -211,6 +214,13 @@ function countsText(exercise: Exercise, s: Settings): string {
         (easy
           ? 'Lie still to start. Curl up a little, then lower. Easy mode just counts.'
           : 'Lie still to start. Curl until your shoulder blades leave the floor, then lower. Half crunches don’t count.') + rest
+      );
+    case 'backflip':
+      return (
+        (easy
+          ? 'Stand still side-on to start. Flip back and land on your feet. Easy mode just counts landings.'
+          : 'Stand still side-on to start. Flip back, land on your feet and stand. Hands or knees down, front flips and handsprings don’t count; deep or stepped landings are flagged.') +
+        rest
       );
     case 'plank':
       return 'Get into your plank and the clock starts. It runs while your body stays in one straight line.' + test;

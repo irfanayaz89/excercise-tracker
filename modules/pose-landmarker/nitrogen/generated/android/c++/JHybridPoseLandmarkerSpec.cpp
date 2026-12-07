@@ -103,6 +103,11 @@ namespace margelo::nitro::poselandmarker {
     auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::camera::JHybridFrameSpec>(frame)->getJavaPart());
     return __result != nullptr ? std::make_optional(__result->toCpp()) : std::nullopt;
   }
+  bool JHybridPoseLandmarkerSpec::snapshot(const std::shared_ptr<margelo::nitro::camera::HybridFrameSpec>& frame, const std::string& path, double maxSide, double quality) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean(jni::alias_ref<margelo::nitro::camera::JHybridFrameSpec::JavaPart> /* frame */, jni::alias_ref<jni::JString> /* path */, double /* maxSide */, double /* quality */)>("snapshot");
+    auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::camera::JHybridFrameSpec>(frame)->getJavaPart(), jni::make_jstring(path), maxSide, quality);
+    return static_cast<bool>(__result);
+  }
   void JHybridPoseLandmarkerSpec::close() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("close");
     method(_javaPart);

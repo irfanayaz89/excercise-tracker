@@ -1,4 +1,5 @@
 import { TAB_BAR_ROOM, BackPill } from '@/ui/StepChrome';
+import { useSettings } from '@/storage/settings';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { Stagger } from '@/ui/Stagger';
@@ -6,7 +7,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Toggle } from '@/ui/Toggle';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
+import { EXERCISES, offeredExercises } from '@/engine/exercises';
 import { DayTimeline } from '@/features/screentime/DayTimeline';
 import { FocusArt } from '@/features/onboarding/FocusArt';
 import { FocusPrivacy, FocusSteps, UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
@@ -652,6 +653,7 @@ function EarnedBalance({ st }: { st: ScreenTimeState }) {
 }
 
 function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Partial<RulesCore>) => void }) {
+  const [settings] = useSettings();
   const e = st.rules.earning;
   const learned = st.meta.adapt?.day === st.today.day ? st.meta.adapt : null;
   // Today's price for the first hour, right now (learned offset, late-night step included).
@@ -677,7 +679,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
       {e.enabled && (
         <View style={styles.pad}>
           <Strong size={type.note}>{firstNow === e.firstStepPe ? 'The first hour takes' : 'Today the first hour takes'}</Strong>
-          {EXERCISE_IDS.map((x) => (
+          {offeredExercises(settings.backflip).map((x) => (
             <View key={x} style={styles.rateRow}>
               <Body size={type.note}>{EXERCISES[x].label}</Body>
               <Mono size={type.small} tone="muted">

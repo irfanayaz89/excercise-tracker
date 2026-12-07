@@ -186,6 +186,22 @@ open class HybridPoseLandmarkerSpec_cxx {
   }
   
   @inline(__always)
+  public final func snapshot(frame: bridge.std__shared_ptr_margelo__nitro__camera__HybridFrameSpec_, path: std.string, maxSide: Double, quality: Double) -> bridge.Result_bool_ {
+    do {
+      let __result = try self.__implementation.snapshot(frame: { () -> any HybridFrameSpec in
+        let __unsafePointer = bridge.get_std__shared_ptr_margelo__nitro__camera__HybridFrameSpec_(frame)
+        let __instance = HybridFrameSpec_cxx.fromUnsafe(__unsafePointer)
+        return __instance.getHybridFrameSpec()
+      }(), path: String(path), maxSide: maxSide, quality: quality)
+      let __resultCpp = __result
+      return bridge.create_Result_bool_(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_bool_(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
   public final func close() -> bridge.Result_void_ {
     do {
       try self.__implementation.close()

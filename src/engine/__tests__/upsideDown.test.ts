@@ -30,8 +30,9 @@ const flip = (s: PoseSample): PoseSample => ({ ...s, landmarks: s.landmarks.map(
 const framingCues = (h: ReturnType<typeof harness>, issue: string) =>
   h.events.filter((e) => e.type === 'cue' && e.cue.kind === 'framing' && e.cue.issue === issue).length;
 
-// Pull-ups hang from a bar head-on, with their own synthetic body: see pullup.test.ts.
-const SIDE_BODIES = EXERCISE_IDS.filter((e) => e !== 'pullup');
+// Pull-ups hang from a bar head-on, and backflips stand and jump, each with their own synthetic
+// body: see pullup.test.ts and backflip.test.ts.
+const SIDE_BODIES = EXERCISE_IDS.filter((e) => e !== 'pullup' && e !== 'backflip');
 
 describe.each(SIDE_BODIES)('%s', (exercise) => {
   describe.each(DIFFICULTIES)('%s', (level) => {

@@ -17,8 +17,25 @@ const FAULTS: RepFault[] = [
   'knees-bent',
   'swinging',
   'dropping',
+  'deep-landing',
+  'step-out',
 ];
-const MISSES: MissReason[] = ['not-deep-enough', 'no-lockout', 'too-slow', 'not-high-enough', 'not-back-down', 'kipped'];
+const MISSES: MissReason[] = [
+  'not-deep-enough',
+  'no-lockout',
+  'too-slow',
+  'not-high-enough',
+  'not-back-down',
+  'kipped',
+  'under-rotated',
+  'hands-down',
+  'knees-down',
+  'fell',
+  'front-flip',
+  'handspring',
+  'side-flip',
+  'too-high',
+];
 const HOLD_FAULTS: HoldFault[] = [
   'hips-sagging',
   'hips-piking',
@@ -88,6 +105,10 @@ export function normalizeSummary(
             score: num(r.score, 100),
             clean: typeof r.clean === 'boolean' ? r.clean : faults.every((f) => HINT_FAULTS.includes(f)),
             peakLiftDeg: numOrNull(r.peakLiftDeg),
+            topClearance: numOrNull(r.topClearance),
+            rotationDeg: numOrNull(r.rotationDeg),
+            flightMs: numOrNull(r.flightMs),
+            jumpHeight: numOrNull(r.jumpHeight),
           };
         })
     : [];
@@ -115,6 +136,10 @@ export function normalizeSummary(
       Number.isFinite((o.counted as { clean?: unknown }).clean)
         ? { total: (o.counted as { total: number }).total, clean: (o.counted as { clean: number }).clean }
         : undefined,
+    ...(o.screenTest === true ? { screenTest: true } : {}),
+    ...(o.kneesAllowed === true ? { kneesAllowed: true } : {}),
+    // Sets saved before this was kept have neither: a proof card then says nothing about it.
+    ...(typeof o.realCheck === 'boolean' ? { realCheck: o.realCheck } : {}),
     startedAt: num(o.startedAt, row.startedAt),
     endedAt: num(o.endedAt, row.endedAt),
     activeMs: num(o.activeMs, row.activeMs),
