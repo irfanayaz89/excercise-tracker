@@ -17,10 +17,13 @@ import {
   MAX_APPS,
   MAX_LOCK_TIMES,
   normalizeRules,
+  phoneOffSwitch,
   requestChange,
   skipNext,
   startStrict,
+  STRICT_EARLY_TEXT,
   STRICT_OFF_PUSHUPS,
+  STRICT_WAIT_MS,
   strictActive,
 } from '../rules';
 import type { RulesCore, ScreenTimeRules } from '../types';
@@ -412,3 +415,26 @@ describe('skipping a lock time', () => {
 });
 
 it('one minute is one minute', () => expect(MIN).toBe(60_000));
+
+describe('telling people how Strict ends', () => {
+  it('names both ways out, matching the real rule', () => {
+    expect(STRICT_EARLY_TEXT).toContain(`${STRICT_OFF_PUSHUPS} verified push-ups`);
+    expect(STRICT_WAIT_MS).toBe(24 * HOUR);
+    expect(STRICT_EARLY_TEXT).toContain('24-hour wait');
+  });
+
+  it("points to the phone's own off switch on each platform", () => {
+    expect(phoneOffSwitch('ios')).toMatch(/Screen Time access in Settings/);
+    expect(phoneOffSwitch('ios')).toMatch(/delete the app/);
+    expect(phoneOffSwitch('android')).toMatch(/Usage access in Settings/);
+    expect(phoneOffSwitch('android')).toMatch(/uninstall/);
+  });
+
+  it('the wait really ends Strict without any push-ups', () => {
+    const r = startStrict(rules(), NOW, 7);
+    const asked = endStrictEarly(r, NOW + HOUR, 0);
+    expect(asked.result).toBe('scheduled');
+    const later = applyPending(asked.rules, NOW + HOUR + STRICT_WAIT_MS);
+    expect(effectiveStrictness(later, NOW + HOUR + STRICT_WAIT_MS)).not.toBe('strict');
+  });
+});

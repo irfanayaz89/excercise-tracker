@@ -17,6 +17,7 @@ import { color, phoneScheme, restartForTheme, savedThemePref, scheme, still, the
 import { setNativeTheme, setPriceSource } from '@/screentime/store';
 import { priceSource } from '@/features/screentime/price';
 import { prunePhotos } from '@/features/proof/photoStore';
+import { keepOffBackups } from '../../modules/local-data/src';
 
 // The phone's blocked screen is drawn natively: it gets the same Still colours as the app's own.
 setNativeTheme({
@@ -37,6 +38,9 @@ setPriceSource(priceSource);
 
 // Proof photos are kept a day: delete any past it.
 prunePhotos();
+
+// History, body details and photos stay on this phone: out of iCloud and computer backups (Android: allowBackup).
+keepOffBackups();
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 

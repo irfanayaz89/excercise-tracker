@@ -1,5 +1,6 @@
 package expo.modules.screentime
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.media.session.MediaSessionManager
@@ -14,7 +15,8 @@ import java.util.Calendar
  * Hides notifications from apps while they're blocked (when the user turned "Hide their
  * notifications" on and gave Trueline notification access). Nothing is read or kept: a blocked
  * app's notification is snoozed until the block ends, then Android shows it again, so messages and
- * sign-in codes aren't lost. Everything else is left alone.
+ * sign-in codes aren't lost. Everything else is left alone, and calls and alarms always come
+ * through, even from a blocked app: a WhatsApp call or a missed-call alert is never held back.
  */
 class STNotifyListener : NotificationListenerService() {
   private var everyday: Set<String> = emptySet()
@@ -30,7 +32,10 @@ class STNotifyListener : NotificationListenerService() {
 
   private fun hideIfBlocked(sbn: StatusBarNotification) {
     val pkg = sbn.packageName
-    if (pkg == packageName || sbn.isOngoing) return
+    if (pkg == packageName || sbn.isOngoing || mustShow(sbn.notification)) return
+    // Snoozing a group's summary snoozes the whole group, so a summary stays while a call or alarm
+    // is in it (Android groups 4+ notifications from one app on its own, calls included).
+    if (isSummary(sbn) && activeNotifications.orEmpty().any { it.groupKey == sbn.groupKey && mustShow(it.notification) }) return
     val now = STCore.now(this)
     val p = STCore.plan(this) ?: return
     if (!p.silence) return
@@ -70,6 +75,21 @@ class STNotifyListener : NotificationListenerService() {
   }
 
   companion object {
+    private val ALWAYS_SHOWN = setOf(
+      Notification.CATEGORY_CALL,
+      Notification.CATEGORY_MISSED_CALL,
+      Notification.CATEGORY_ALARM,
+    )
+
+    /**
+     * Calls (ringing or missed) and alarms, and anything that takes over the screen the way an
+     * incoming call or an alarm does: never hidden, whatever app sent them.
+     */
+    fun mustShow(n: Notification?): Boolean =
+      n != null && (n.category in ALWAYS_SHOWN || n.fullScreenIntent != null)
+
+    private fun isSummary(sbn: StatusBarNotification) = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+
     /**
      * Pauses whatever a blocked app is playing (its picture-in-picture video, see BlockService).
      * Only a notification listener may see other apps' media sessions; without access this does nothing.

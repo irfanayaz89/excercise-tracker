@@ -61,7 +61,7 @@
     "prebuild": "expo prebuild",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src modules/pose-landmarker/src modules/screen-time/src",
+    "lint": "eslint src modules/pose-landmarker/src modules/screen-time/src modules/local-data/src",
     "codegen": "cd modules/pose-landmarker && nitrogen",
     "fetch-models": "node scripts/fetch-models.mjs",
     "postinstall": "node scripts/fetch-models.mjs"

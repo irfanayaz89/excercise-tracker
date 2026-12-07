@@ -5,7 +5,7 @@ import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime } from '../../../modules/screen-time/src';
 import { countLabel, pickApps, selectionProblem } from '@/screentime/edit';
-import { DEFAULT_STRICT_DAYS, describeLock, LOCK_PRESETS, startStrict } from '@/screentime/rules';
+import { DEFAULT_STRICT_DAYS, describeLock, LOCK_PRESETS, phoneOffSwitch, startStrict, STRICT_EARLY_TEXT } from '@/screentime/rules';
 import { availability, getScreenTime, markSetUp, saveRules, screenTimeNow, syncScreenTime } from '@/screentime/store';
 import { formatMin, ladderText } from '@/screentime/summary';
 import { applyTier, FEELS, TIERS, type Feel, type Tier } from '@/screentime/tiers';
@@ -329,7 +329,7 @@ export default function ScreenTimeSetup() {
                 [
                   'strict',
                   'Strict (7 days)',
-                  "No unlocks, apps can't come off the list, and any easing waits 24 hours. To end it early: 100 verified push-ups.",
+                  `No unlocks, apps can't come off the list, and any easing waits 24 hours. ${STRICT_EARLY_TEXT} ${phoneOffSwitch(Platform.OS)}`,
                 ],
               ] as [Strictness, string, string][]
             ).map(([v, label, hint]) => (

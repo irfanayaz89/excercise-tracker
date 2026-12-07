@@ -25,6 +25,18 @@ export const STRICT_WAIT_MS = 24 * 60 * 60 * 1000;
 /** Strict: turning it off early costs this many verified push-ups (or the 24 h wait). */
 export const STRICT_OFF_PUSHUPS = 100;
 export const DEFAULT_STRICT_DAYS = 7;
+/** How Strict ends before its period is over, said wherever Strict is offered. */
+export const STRICT_EARLY_TEXT = `To end it early: ${STRICT_OFF_PUSHUPS} verified push-ups, or a 24-hour wait.`;
+
+/**
+ * The phone's own way out, which no setting in Trueline takes away (Strict included): said
+ * wherever Strict is offered, so nobody is locked in without knowing how to get out.
+ */
+export function phoneOffSwitch(os: string): string {
+  return os === 'ios'
+    ? "Your iPhone can always switch Trueline off: remove its Screen Time access in Settings, or delete the app."
+    : 'Your phone can always switch Trueline off: turn off its Usage access in Settings, or uninstall it.';
+}
 /**
  * Per-app limits. On iPhone each one adds threshold events to the daily-limit schedule (not a
  * schedule of its own, so the 20-schedule budget above is unchanged); three keeps that small.
