@@ -393,16 +393,4 @@ npm run typecheck && npm run lint
 | [BACKFLIP_STORE_REVIEW.md](docs/BACKFLIP_STORE_REVIEW.md) | Backflips and App Store / Play review |
 | [DESIGN_MOVE_AND_STILL.md](docs/DESIGN_MOVE_AND_STILL.md) | The visual design: Move (workouts) and Still (focus) |
 
-## Known gaps
 
-To check on a real phone (the logic is tested with synthetic bodies; these need hardware):
-
-- **Proof photos**: the photo's orientation and mirroring, that it's the best rep's peak, and that
-  the face blur covers the face. Built and compiled on both platforms; the Simulator has no camera.
-- **Ghost race voice lines**: tested in code; listen for them over the count on a phone.
-- **Blocked screen price**: iPhone needs a paid team to show shields at all; Android's block
-  screen is compiled but not yet seen on a device with the price.
-- Crunches, plank, side plank, pull-ups and the real-person check: real body noise, and whether
-  iPhone depth reaches 1.5–3 m clearly (watch `real=…` in the diagnostics line).
-- Android converts each frame to a bitmap and rotates it: correct but GC-heavy.
-- Thresholds are research starting values; tune them with recordings from real users.
