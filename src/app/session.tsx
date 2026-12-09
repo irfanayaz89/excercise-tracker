@@ -35,7 +35,7 @@ import { syncReminders } from '@/features/reminders/reminders';
 import { isFinished, nextTarget, recordWorkoutSet, workoutFor } from '@/features/workouts/workout';
 import { PlankGhost } from '@/ui/Diagrams';
 import { armedFor, recordPlay, type Armed } from '@/features/challenges/store';
-import { judge } from '@/features/challenges/cards';
+import { judge, perSide } from '@/features/challenges/cards';
 import { CardCoach, cardHudLine } from '@/features/challenges/CardCoach';
 import { Button, Label } from '@/ui/primitives';
 import { SkeletonOverlay } from '@/ui/SkeletonOverlay';
@@ -100,7 +100,8 @@ function SessionBody() {
       const w = workoutFor(base.exercise);
       // A challenge card's set runs to the card's size (a workout's own target comes first).
       const card = w || (demo && !keepDemo) ? null : playableCard(base.exercise);
-      const t = w ? nextTarget(w) : card ? card.n : null;
+      // A side plank's target is per side; a card's seconds are both sides together.
+      const t = w ? nextTarget(w) : card ? (card.exercise === 'sidePlank' ? perSide(card.n) : card.n) : null;
       return upright(t === null ? base : { ...base, targets: { ...base.targets, [base.exercise]: t } });
     }
     const s: Settings = {

@@ -128,7 +128,8 @@ function useBest(best: { exercise: Exercise; id: string; value: number } | null)
   if (prev === null)
     return {
       label: 'First set',
-      text: `Your first ${EXERCISES[best.exercise].label.toLowerCase()} set is saved. This is the number to beat.`,
+      // "Your first set of squats", "Your first plank": the label is plural for reps ("squats set" read wrong).
+      text: `Your first ${isTimed(best.exercise) ? EXERCISES[best.exercise].label.toLowerCase() : `set of ${EXERCISES[best.exercise].unit}`} is saved. This is the number to beat.`,
     };
   return { label: 'New personal best', text: `Up from ${isTimed(best.exercise) ? formatDuration(prev) : prev}. That's a new best.` };
 }
@@ -361,7 +362,13 @@ export default function SummaryScreen() {
       </View>
 
       {data.summary.challenge && (
-        <CardResult challenge={data.summary.challenge} fresh={fresh} played={data.card} paid={earned ? earned.minutes : null} />
+        <CardResult
+          challenge={data.summary.challenge}
+          exercise={data.summary.exercise}
+          fresh={fresh}
+          played={data.card}
+          paid={earned ? earned.minutes : null}
+        />
       )}
       <EarnedNote earned={earned} focus={focus} />
       <Highlights

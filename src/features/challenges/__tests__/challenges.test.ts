@@ -147,7 +147,7 @@ describe('judging a set against its card', () => {
 
   it('a different exercise, a screen test or the basic card never wins', () => {
     const reps = Array.from({ length: 5 }, (_, i) => rep(i + 1, i * 5000, 3500));
-    expect(judge('slow', 5, set(reps, { exercise: 'squat' })).won).toBe(false);
+    expect(judge('slow', 5, set(reps, { exercise: 'plank' })).won).toBe(false);
     expect(judge('slow', 5, set(reps, { screenTest: true })).won).toBe(false);
     expect(judge('basic', 1, set(reps)).won).toBe(false);
   });

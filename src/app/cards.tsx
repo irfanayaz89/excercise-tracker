@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { GlowScroll } from '@/features/today/Surfaces';
-import { CARD_IDS, CARDS, cardName, cardRule, cardSize, RARITY_NAME, type CardId } from '@/features/challenges/cards';
-import { CARD_H, CARD_W, CardFace, SCALE } from '@/features/challenges/CardView';
+import { EXERCISES } from '@/engine/exercises';
+import { CARD_IDS, CARDS, cardName, cardRule, cardSize, defaultExercise, RARITY_NAME, type CardId } from '@/features/challenges/cards';
+import { CARD_H, CARD_W, CardFace } from '@/features/challenges/CardView';
 import { HOW_TO_UNLOCK, type Square } from '@/features/challenges/draw';
 import { ownedCards, useChallenges, weekBoard } from '@/features/challenges/store';
 import { BackPill, useBottomPad, useTopPad } from '@/ui/StepChrome';
@@ -14,7 +15,15 @@ import { space, type } from '@/ui/theme';
 import { haptic } from '@/ui/haptics';
 
 /** A card's size as shown in the collection: for the first hour's price (10 push-ups, a 1 min plank). */
-const sample = (id: CardId) => cardSize(id, CARDS[id].exercise === 'plank' ? 60 : 10);
+const sample = (id: CardId) => cardSize(id, EXERCISES[defaultExercise(id)].kind === 'hold' ? 60 : 10);
+
+/** "push-ups, squats, crunches or pull-ups". */
+function playedWith(id: CardId): string {
+  const e = CARDS[id].exercises;
+  if (e === 'any') return '';
+  const names = e.map((x) => EXERCISES[x].label.toLowerCase());
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
 
 const SQUARE_NAME: Record<Square, string> = {
   slow: 'Slow',
@@ -28,6 +37,15 @@ const SQUARE_NAME: Record<Square, string> = {
   three: '3 cards won',
 };
 
+/** Space between cards in the grid. */
+const GAP = space.md;
+/** A card's frame in the grid: the selection border and its padding, both sides. */
+const CHROME = 8;
+/** On wide screens the cards stop growing at half size. */
+const MAX_SCALE = 0.5;
+/** The page's widest. */
+const PAGE_MAX = 560;
+
 /** Your cards, the ones still to win, and this week's bingo. */
 export default function CardsScreen() {
   const c = usePalette();
@@ -39,7 +57,17 @@ export default function CardsScreen() {
   const wins = (id: CardId) => st.plays.filter((p) => p.won && p.card === id).length;
   const board = weekBoard(st);
   const shown = CARD_IDS.filter((id) => id !== 'basic');
-  const k = SCALE.xs;
+  // Three cards to a row on any screen: the card is scaled to the page's width (a fixed size wrapped
+  // to two uneven rows on narrower Android phones). Worked out from the window, not measured after
+  // the first frame: a grid that resizes under the page's entrance animation left a gap on Android
+  // and cut the end of the scroll short.
+  const { width } = useWindowDimensions();
+  const gridW = Math.min(width, PAGE_MAX) - space.xl * 2;
+  const k = Math.min(MAX_SCALE, (gridW - GAP * 2 - CHROME * 3) / 3 / CARD_W - 0.002);
+  // Bingo squares get a size the same way: a percentage width with an aspect ratio in a wrapping
+  // row made Android work out the board taller than it is (a band of empty space below it).
+  const squareW = Math.floor((gridW - space.sm * 2) / 3);
+  const squareSize = { width: squareW, height: Math.round(squareW / 1.25) };
   const [l1, l2] = cardRule(sel, sample(sel));
   const w = wins(sel);
 
@@ -70,10 +98,27 @@ export default function CardsScreen() {
                   <Rect x={5} y={11} width={14} height={9} rx={2} stroke={c.muted} strokeWidth={2} fill="none" />
                   <Path d="M8 11V8a4 4 0 0 1 8 0v3" stroke={c.muted} strokeWidth={2} fill="none" strokeLinecap="round" />
                 </Svg>
-                <Strong size={type.caption} style={{ textAlign: 'center' }}>
+                {/* A card-sized box: like the card faces beside it, its text doesn't follow the system
+                    text size (it ran out of the box; the panel below repeats it in text that does). */}
+                <Strong
+                  size={type.caption}
+                  style={{ textAlign: 'center' }}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  allowFontScaling={false}
+                >
                   {cardName(id, sample(id))}
                 </Strong>
-                <Body size={type.micro} tone="muted" style={{ textAlign: 'center' }}>
+                <Body
+                  size={type.micro}
+                  tone="muted"
+                  style={{ textAlign: 'center' }}
+                  numberOfLines={3}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  allowFontScaling={false}
+                >
                   {HOW_TO_UNLOCK[id] ?? ''}
                 </Body>
               </View>
@@ -90,7 +135,7 @@ export default function CardsScreen() {
               }}
               style={[styles.cardWrap, sel === id && { borderColor: c.vial }]}
             >
-              <CardFace card={id} n={sample(id)} size="xs" />
+              <CardFace card={id} n={sample(id)} size={k} />
             </Pressable>
           );
         })}
@@ -104,6 +149,11 @@ export default function CardsScreen() {
         <Body tone="muted" size={type.note}>
           {`${l1} ${l2} ${w === 0 ? 'Not won yet.' : `Won ${w === 1 ? 'once' : w === 2 ? 'twice' : `${w} times`}.`}`}
         </Body>
+        {playedWith(sel) !== '' && (
+          <Body tone="muted" size={type.caption}>
+            {`Dealt with ${playedWith(sel)}: whichever you earn with.`}
+          </Body>
+        )}
         <Body tone="muted" size={type.caption}>
           Card sizes follow the price: this is how it looks for the first hour after your daily limit.
         </Body>
@@ -122,7 +172,11 @@ export default function CardsScreen() {
                 key={`${sq}-${i}`}
                 accessible
                 accessibilityLabel={`${SQUARE_NAME[sq]}: ${done ? 'done' : 'not yet'}`}
-                style={[styles.square, { borderColor: done ? c.good : c.lineSoft, backgroundColor: done ? c.goodSoft : c.surface }]}
+                style={[
+                  styles.square,
+                  squareSize,
+                  { borderColor: done ? c.good : c.lineSoft, backgroundColor: done ? c.goodSoft : c.surface },
+                ]}
               >
                 {done && (
                   <Svg width={18} height={18} viewBox="0 0 24 24">
@@ -147,9 +201,9 @@ export default function CardsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: space.xl, gap: space.xl, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  page: { paddingHorizontal: space.xl, gap: space.xl, width: '100%', maxWidth: PAGE_MAX, alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md, flexWrap: 'wrap' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, justifyContent: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, justifyContent: 'center' },
   cardWrap: { borderRadius: 10, borderWidth: 2, borderColor: 'transparent', padding: 2 },
   locked: {
     borderRadius: 10,
@@ -157,15 +211,13 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    padding: space.sm,
-    margin: 4,
+    gap: 4,
+    padding: space.xs,
+    margin: CHROME / 2,
   },
   panel: { gap: space.sm, padding: space.lg, borderRadius: 22, borderWidth: 1 },
   bingo: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   square: {
-    width: '31.5%',
-    aspectRatio: 1.25,
     borderRadius: 14,
     borderWidth: 1.5,
     alignItems: 'center',

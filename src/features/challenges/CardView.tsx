@@ -15,15 +15,34 @@ import type { Palette } from '@/ui/theme';
 import { usePalette } from '@/ui/palette';
 import { font } from '@/ui/theme';
 import { haptic } from '@/ui/haptics';
-import { CARDS, cardName, cardRule, RARITY_NAME, type CardId, type Suit } from './cards';
+import type { Exercise } from '@/engine/types';
+import { CARDS, cardName, cardRule, defaultExercise, RARITY_NAME, type CardId, type Suit } from './cards';
 
 /** The card at full size; smaller ones are the same card scaled down. */
 export const CARD_W = 240;
 export const CARD_H = 336;
 export type CardSize = 'lg' | 'md' | 'sm' | 'xs';
 export const SCALE: Record<CardSize, number> = { lg: 1, md: 0.8, sm: 0.6, xs: 0.42 };
+/** A named size, or an exact scale of the full-size card (to fit a measured space). */
+export type CardFit = CardSize | number;
+const scaleOf = (size: CardFit) => (typeof size === 'number' ? size : SCALE[size]);
 
 const DARK_INK = '#0B0F14';
+
+/**
+ * Ink that reads on a card face of this colour: near-black on a light face, white on a dark one.
+ * The light themes darken the amber and green faces, where the near-black art all but vanished.
+ */
+function inkOn(hex: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return DARK_INK;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(m[1].slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  // Relative luminance: about 0.18 is where black and white text have the same contrast.
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? DARK_INK : '#FFFFFF';
+}
 
 interface Look {
   label: string;
@@ -45,26 +64,35 @@ function looks(c: Palette): Record<Suit, Look> {
     form: {
       label: 'Form',
       colors: [c.cue, c.cue],
-      ink: DARK_INK,
+      ink: inkOn(c.cue),
       icon: 'M12 3a9 9 0 1 0 0.01 0M12 7a5 5 0 1 0 0.01 0M12 11a1 1 0 1 0 0.01 0',
     },
     depth: { label: 'Depth', colors: [c.dusk, c.feature[1]], ink: c.onFeature, icon: 'M12 4v14M6 12l6 6 6-6' },
-    clock: { label: 'Clock', colors: [c.cue, c.fault], ink: DARK_INK, icon: 'M12 3a9 9 0 1 0 0.01 0M12 7v5l3 2' },
+    clock: { label: 'Clock', colors: [c.cue, c.fault], ink: inkOn(c.cue), icon: 'M12 3a9 9 0 1 0 0.01 0M12 7v5l3 2' },
     beat: { label: 'Beat', colors: c.feature, ink: c.onFeature, icon: 'M3 12h4l2-6 4 12 2-6h6' },
-    switch: { label: 'Switch', colors: [c.good, c.good], ink: DARK_INK, icon: 'M4 8h13l-3-3M20 16H7l3 3' },
+    switch: { label: 'Switch', colors: [c.good, c.good], ink: inkOn(c.good), icon: 'M4 8h13l-3-3M20 16H7l3 3' },
     night: { label: 'Night', colors: [c.raised, c.surface], ink: c.chalk, icon: 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z' },
   };
 }
 
-const ART: Record<'pushup' | 'plank' | 'any', string> = {
+/** A stick figure per exercise, drawn in a 168 × 84 box (the floor at the bottom). */
+const ART: Record<Exercise, string> = {
   pushup: 'M30 30a7 7 0 1 1-14 0a7 7 0 1 1 14 0M30 34L150 56M40 36L40 70M10 72H158',
   plank: 'M30 38a7 7 0 1 1-14 0a7 7 0 1 1 14 0M30 42L150 58M40 44L40 64L58 64M10 66H158',
-  any: 'M30 30a7 7 0 1 1-14 0a7 7 0 1 1 14 0M30 34L150 56M40 36L40 70M10 72H158',
+  // On one forearm, the top arm raised.
+  sidePlank: 'M33 32a7 7 0 1 1-14 0a7 7 0 1 1 14 0M32 39L150 64M42 42L42 64L60 64M48 42L56 10M10 66H158',
+  // At the bottom: hips back, thighs level, arms out.
+  squat: 'M79 12a7 7 0 1 1-14 0a7 7 0 1 1 14 0M71 21L62 48L96 50L88 72L100 72M70 27L106 31M10 72H158',
+  // On the back, knees up, shoulders curled off the floor.
+  crunch: 'M49 46a7 7 0 1 1-14 0a7 7 0 1 1 14 0M48 54L82 70L106 44L120 72M52 57L84 50M10 72H158',
+  // Hanging from the bar, front on.
+  pullup: 'M30 8H138M68 8L72 40M100 8L96 40M91 26a7 7 0 1 1-14 0a7 7 0 1 1 14 0M72 40H96M84 33L84 62L78 80M84 62L90 80',
+  backflip: 'M30 30a7 7 0 1 1-14 0a7 7 0 1 1 14 0M30 34L150 56M40 36L40 70M10 72H158',
 };
 
 /** A fixed-size box that shows the full-size card scaled down. */
-function Scaled({ size, children, style }: { size: CardSize; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const k = SCALE[size];
+function Scaled({ size, children, style }: { size: CardFit; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const k = scaleOf(size);
   return (
     <View style={[{ width: CARD_W * k, height: CARD_H * k }, style]}>
       <View style={[styles.full, { transform: [{ scale: k }], transformOrigin: 'top left' }]}>{children}</View>
@@ -78,25 +106,28 @@ export interface CardFaceProps {
   n: number;
   /** The usual price, for the basic card ("10 push-ups"). */
   usual?: string;
-  size?: CardSize;
+  /** The exercise it's played with (the card's first one when not given). */
+  exercise?: Exercise;
+  size?: CardFit;
   stamp?: 'won' | 'missed' | null;
   /** Slam the stamp down (after this many ms) instead of showing it at once. */
   stampDelayMs?: number;
 }
 
-export function cardLabel(card: CardId, n: number, usual?: string): string {
-  const [a, b] = cardRule(card, n, usual);
-  return `${cardName(card, n)}, ${RARITY_NAME[CARDS[card].rarity].toLowerCase()} card. ${a} ${b}`;
+export function cardLabel(card: CardId, n: number, usual?: string, exercise?: Exercise): string {
+  const [a, b] = cardRule(card, n, usual, exercise);
+  return `${cardName(card, n, exercise)}, ${RARITY_NAME[CARDS[card].rarity].toLowerCase()} card. ${a} ${b}`;
 }
 
 /** A challenge card's face. */
-export function CardFace({ card, n, usual, size = 'lg', stamp = null, stampDelayMs }: CardFaceProps) {
+export function CardFace({ card, n, usual, exercise, size = 'lg', stamp = null, stampDelayMs }: CardFaceProps) {
   const c = usePalette();
   const d = CARDS[card];
   const look = useMemo(() => looks(c)[d.suit], [c, d.suit]);
-  const [line1, line2] = cardRule(card, n, usual);
+  const ex = exercise ?? defaultExercise(card);
+  const [line1, line2] = cardRule(card, n, usual, ex);
   const gid = `g-${card}`;
-  const art = ART[d.exercise === 'plank' ? 'plank' : d.exercise === 'pushup' ? 'pushup' : 'any'];
+  const art = ART[ex];
   return (
     <Scaled size={size}>
       <View style={[styles.card, { backgroundColor: c.raised, borderColor: c.line }]}>
@@ -132,7 +163,7 @@ export function CardFace({ card, n, usual, size = 'lg', stamp = null, stampDelay
         </View>
         <View style={styles.body}>
           <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[styles.name, { color: c.chalk }]}>
-            {cardName(card, n)}
+            {cardName(card, n, ex)}
           </Text>
           <Text allowFontScaling={false} style={[styles.line1, { color: c.chalk }]}>
             {line1}

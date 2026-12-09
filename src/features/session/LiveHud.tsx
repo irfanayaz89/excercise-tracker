@@ -20,8 +20,9 @@ import { useSettings } from '@/storage/settings';
  */
 export function liveSize(screenH: number, scale = 1): number {
   // About 270 points go to the safe areas, the label, the tally, the gaps and Finish; the number's
-  // line is a little taller than its size.
-  return Math.round(Math.max(64, Math.min(type.liveCount, (screenH - 270) * 0.8)) * scale);
+  // line is a little taller than its size. The floor is low enough that Finish stays on a very short
+  // landscape screen (about 310 points tall at Android's largest display size; 64 pushed it off).
+  return Math.round(Math.max(40, Math.min(type.liveCount, (screenH - 270) * 0.8)) * scale);
 }
 
 export function CountColumn({

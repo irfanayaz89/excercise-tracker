@@ -16,7 +16,7 @@ export const DEEP_AFTER_WINS = 3;
 /** How each locked card is won, in plain words. */
 export const HOW_TO_UNLOCK: Partial<Record<CardId, string>> = {
   deep: `Win ${DEEP_AFTER_WINS} cards.`,
-  beat: 'Finish a line on the weekly bingo.',
+  beat: 'Finish a bingo line.',
 };
 
 /** Free swaps a day (no paid rerolls, ever). */
@@ -67,7 +67,7 @@ export function drawable({ owned, minOfDay, offered }: Pick<HandInput, 'owned' |
   return owned.filter((id) => {
     const d = CARDS[id];
     if (id === 'basic') return false;
-    if (d.exercise !== 'any' && !offered.includes(d.exercise)) return false;
+    if (d.exercises !== 'any' && !d.exercises.some((x) => offered.includes(x))) return false;
     if (d.nightOnly && !night) return false;
     if (d.dayOnly && night) return false;
     return true;
@@ -84,6 +84,19 @@ export function drawHand(input: HandInput): CardId[] {
   const [first, ...rest] = pool;
   const second = rest.length > 0 ? rest[input.swaps % rest.length] : undefined;
   return ['basic', ...(first ? [first] : []), ...(second ? [second] : [])];
+}
+
+/**
+ * The exercise a drawn card is played with this hour: one of the card's exercises that the user
+ * does, picked the same way for the same day and hour (so reopening can't fish for an easier one).
+ * Basic is the usual price's exercise. Null: the user does none of the card's exercises.
+ */
+export function cardExercise(card: CardId, input: Pick<HandInput, 'day' | 'step' | 'offered'>, pay: Exercise): Exercise | null {
+  const d = CARDS[card];
+  if (d.exercises === 'any') return pay;
+  const can = d.exercises.filter((x) => input.offered.includes(x));
+  if (can.length === 0) return null;
+  return can[Math.floor(seeded(`${input.day}:${input.step}:${card}:ex`)() * can.length)];
 }
 
 /** A swap only helps when there's another card to trade in. */

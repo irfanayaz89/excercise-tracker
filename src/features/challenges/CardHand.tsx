@@ -12,12 +12,15 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { haptic } from '@/ui/haptics';
+import type { Exercise } from '@/engine/types';
 import type { CardId } from './cards';
 import { CARD_H, CARD_W, CardBack, CardFace, cardLabel, SCALE, type CardSize } from './CardView';
 
 export interface HandCard {
   card: CardId;
   n: number;
+  /** The exercise this card is played with this hour. */
+  exercise: Exercise;
   usual?: string;
 }
 
@@ -60,14 +63,14 @@ function Dealt({ item, i, picked, onPick, dealt }: { item: HandCard; i: number; 
         <Pressable
           accessibilityRole="radio"
           accessibilityState={{ checked: picked }}
-          accessibilityLabel={cardLabel(item.card, item.n, item.usual)}
+          accessibilityLabel={cardLabel(item.card, item.n, item.usual, item.exercise)}
           onPress={() => {
             if (!picked) haptic.select();
             onPick();
           }}
           style={[styles.cardShadow, picked && styles.picked]}
         >
-          <CardFace card={item.card} n={item.n} usual={item.usual} size={SIZE} />
+          <CardFace card={item.card} n={item.n} usual={item.usual} exercise={item.exercise} size={SIZE} />
         </Pressable>
       </Animated.View>
     </View>

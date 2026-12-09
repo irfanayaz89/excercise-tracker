@@ -73,6 +73,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withConfigChanges",
       "expo-router",
       "expo-font",
       "expo-sqlite",
