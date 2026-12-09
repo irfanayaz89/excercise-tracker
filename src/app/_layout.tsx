@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { installReminderHandler, syncReminders } from '@/features/reminders/reminders';
-import { AppState, Appearance, View } from 'react-native';
+import { AppState, Appearance, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '@/features/splash/AnimatedSplash';
@@ -104,13 +104,15 @@ function useReminders() {
 
 /**
  * The clock is light on the night screens (Focus and its parts, the Android app list, the live set) and over sheets
- * (Settings and what opens from it, over a dimmed screen); otherwise it follows the phone.
+ * (Settings and what opens from it, over a dimmed screen, on iPhone); otherwise it follows the phone.
  */
 function useClockStyle(): 'light' | 'dark' {
   const path = usePathname();
   const { redo } = useGlobalSearchParams<{ redo?: string }>();
   const night = (path.startsWith('/screen-time') && path !== '/screen-time/setup') || path === '/pick-apps' || path === '/session';
-  const sheet = path === '/settings' || (path === '/welcome' && !!redo);
+  // Only iPhone shows these as a sheet over a dimmed screen; Android opens them full screen, where a
+  // light clock vanished on the light themes.
+  const sheet = Platform.OS === 'ios' && (path === '/settings' || (path === '/welcome' && !!redo));
   if (night || sheet) return 'light';
   return scheme === 'light' ? 'dark' : 'light';
 }

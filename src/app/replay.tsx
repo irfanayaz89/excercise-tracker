@@ -67,11 +67,14 @@ function Player({ you, ghost }: { you: GhostTrack; ghost: GhostTrack | null }) {
   const [overlay, setOverlay] = useState(false);
   const [stageW, setStageW] = useState(0);
 
-  // Playback: real time × speed; stops at the end.
+  // Playback: real time × speed; stops at the end. The clock lives in the ref and every change goes
+  // through it: synced from state after each render instead, frames that came before the render
+  // read a stale time and lost theirs (replay ran at about half speed on a slower Android phone).
   const tRef = useRef(0);
-  useEffect(() => {
-    tRef.current = t;
-  });
+  const seek = (v: number) => {
+    tRef.current = v;
+    setT(v);
+  };
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
@@ -80,6 +83,7 @@ function Player({ you, ghost }: { you: GhostTrack; ghost: GhostTrack | null }) {
       const now = performance.now();
       const next = Math.min(total, tRef.current + (now - last) * speed);
       last = now;
+      tRef.current = next;
       setT(next);
       if (next >= total) {
         setPlaying(false);
@@ -102,7 +106,7 @@ function Player({ you, ghost }: { you: GhostTrack; ghost: GhostTrack | null }) {
   };
   const play = () => {
     // From the end, play starts over.
-    if (t >= total) setT(0);
+    if (t >= total) seek(0);
     setPlaying(true);
   };
 
@@ -152,7 +156,7 @@ function Player({ you, ghost }: { you: GhostTrack; ghost: GhostTrack | null }) {
             ghost={ghost}
             onSeek={(v) => {
               setPlaying(false);
-              setT(v);
+              seek(v);
             }}
           />
           <View style={styles.times}>

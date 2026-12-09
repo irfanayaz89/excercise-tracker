@@ -234,13 +234,28 @@ export default function Train() {
                           )}
                         </View>
                         <View style={[styles.badge, { backgroundColor: last ? 'rgba(29,26,5,0.10)' : c.glass }]}>
-                          <Text style={[styles.badgeText, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.3}>
+                          {/* One line: on a narrow phone the pill shrank and "0:00" stacked digit by digit. */}
+                          <Text
+                            style={[styles.badgeText, { color: last ? c.vialInk : c.chalk }]}
+                            maxFontSizeMultiplier={1.3}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.6}
+                          >
                             {show(e, weekTotal(e))}
                           </Text>
                         </View>
                       </View>
                       <View style={{ gap: 2 }}>
-                        <Text style={[styles.tileTitle, { color: last ? c.vialInk : c.chalk }]} maxFontSizeMultiplier={1.4}>
+                        {/* One line, shrunk to fit: at the largest text sizes a half-width tile broke
+                            names mid-word ("Push-up / s"). */}
+                        <Text
+                          style={[styles.tileTitle, { color: last ? c.vialInk : c.chalk }]}
+                          maxFontSizeMultiplier={1.4}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.7}
+                        >
                           {EXERCISES[e].label}
                         </Text>
                         <Text style={[styles.tileSub, { color: last ? c.vialInk : c.muted }]} maxFontSizeMultiplier={1.4}>
@@ -523,7 +538,7 @@ const styles = StyleSheet.create({
   },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.xs },
   bubble: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },
+  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, flexShrink: 1 },
   badgeText: { fontFamily: font.bodySemi, fontSize: type.caption },
   tileTitle: { fontFamily: font.bodySemi, fontSize: 19 },
   tileSub: { fontFamily: font.body, fontSize: type.caption },
