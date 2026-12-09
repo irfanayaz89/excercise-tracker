@@ -4,6 +4,7 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { useMark, withAlpha } from '@/ui/kit';
 import { usePalette } from '@/ui/palette';
 import { font } from '@/ui/theme';
+import { haptic } from '@/ui/haptics';
 
 export interface Bar {
   value: number;
@@ -94,7 +95,10 @@ export function StatBars({
               accessibilityState={{ selected: i === selected, disabled: b.future }}
               accessibilityLabel={`${names?.[i] ?? b.label}: ${b.future ? 'still to come' : format(b.value)}`}
               accessibilityHint="Shows this day"
-              onPress={() => onSelect(i)}
+              onPress={() => {
+                if (i !== selected) haptic.select();
+                onSelect(i);
+              }}
               style={[styles.hit, i === selected && { backgroundColor: withAlpha(m.mark, m.dark ? 0.18 : 0.1) }]}
             />
           ))}

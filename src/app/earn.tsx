@@ -15,6 +15,7 @@ import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { payExercise } from '@/features/screentime/price';
 import type { Exercise } from '@/engine/types';
+import { CardsSection } from '@/features/challenges/CardsSection';
 
 /** "a 1 min plank" at the start of a line: "A 1 min plank". */
 const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -75,6 +76,20 @@ export default function EarnScreen() {
             </Body>
           ))}
         </View>
+      )}
+
+      {!off && !ladder.full && (
+        <CardsSection
+          rules={st.rules}
+          skills={skills}
+          leftPe={left}
+          pay={pay}
+          offered={offered}
+          day={st.today.day}
+          step={ladder.steps}
+          now={st.now}
+          start={start}
+        />
       )}
 
       {!off && !ladder.full && (

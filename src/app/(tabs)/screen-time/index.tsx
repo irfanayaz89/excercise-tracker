@@ -70,6 +70,7 @@ import { ArcGauge, Card, IconCard } from '@/ui/kit';
 import { Atmosphere, usePalette } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
+import { haptic } from '@/ui/haptics';
 
 const LIMITS: [number | null, string][] = [
   [null, 'None'],
@@ -127,6 +128,7 @@ function ScreenTimeScreenBody() {
     // A change that waits or is refused gets an alert (and a waiting one its own "Cancel the change" box),
     // so the note is only for what applied ("…the easier change that was waiting has been cancelled").
     setMessage(res.result === 'applied' ? m : null);
+    if (res.result === 'refused') haptic.error();
     if (m && res.result !== 'applied') Alert.alert(res.result === 'refused' ? 'Can’t change that now' : 'Starts later', m);
     return res;
   }, []);
@@ -234,9 +236,14 @@ function ScreenTimeScreenBody() {
                   size="sm"
                   variant="ghost"
                   label="End focus now"
+                  buzz={false}
                   onPress={() => {
                     const res = endFocusNow('manual');
-                    if (!res.ended) setMessage("This focus can't be ended early.");
+                    if (res.ended) haptic.success();
+                    else {
+                      haptic.error();
+                      setMessage("This focus can't be ended early.");
+                    }
                   }}
                 />
               )}
@@ -261,18 +268,26 @@ function ScreenTimeScreenBody() {
               label={
                 d.emergency.available ? `Emergency unlock: ${d.emergency.minutes} min` : `1 more minute (${d.oneMore.left} left today)`
               }
+              // The unlock buzzes for itself: a win when the apps open, a no when none are left.
+              buzz={false}
               onPress={() => {
                 const take = () => {
                   const res = unlockNow(d.emergency.available ? 'emergency' : 'one-more');
-                  if (!res.ok) setMessage('No unlocks left today.');
+                  if (res.ok) haptic.success();
+                  else {
+                    haptic.error();
+                    setMessage('No unlocks left today.');
+                  }
                 };
                 // The emergency unlock is the day's only one: ask before using it up.
                 if (!d.emergency.available) take();
-                else
+                else {
+                  haptic.tap();
                   Alert.alert('Use today’s emergency unlock?', `Your apps open for ${d.emergency.minutes} minutes. There’s one a day.`, [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'Unlock', onPress: take },
                   ]);
+                }
               }}
             />
           )}
@@ -541,6 +556,7 @@ function ScreenTimeScreenBody() {
     const cur = getScreenTime();
     // A key lock ends only with the key; a Strict focus only at its end.
     if (cur.focus && cur.focus.until > screenTimeNow() && (cur.focus.kind === 'key' || cur.focus.strict)) {
+      haptic.error();
       // Shown as an alert: the page's message box is far above this button.
       Alert.alert(
         'Can’t turn off yet',
@@ -550,6 +566,7 @@ function ScreenTimeScreenBody() {
       );
       return;
     }
+    haptic.warning();
     // Everything off counts as making things easier, so it follows the strictness rules.
     const res = changeRules({
       ...coreOf(cur.rules),
@@ -766,7 +783,14 @@ function StrictnessSection({
         (Platform.OS === 'ios' ? ' To make that harder, ask a friend to set a Screen Time passcode on this iPhone.' : ''),
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Turn on Strict', onPress: () => saveRules(startStrict(getScreenTime().rules, screenTimeNow(), strictDays)) },
+        {
+          text: 'Turn on Strict',
+          onPress: () => {
+            // Strict locks things in: a solid landing, not a win.
+            haptic.thud();
+            saveRules(startStrict(getScreenTime().rules, screenTimeNow(), strictDays));
+          },
+        },
       ],
     );
   };

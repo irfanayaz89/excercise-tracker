@@ -7,6 +7,7 @@ import { scanKey } from '@/screentime/store';
 import { Body, Button, Display } from '@/ui/primitives';
 import { still as color, radius, space, type } from '@/ui/theme';
 import { Atmosphere } from '@/ui/palette';
+import { haptic } from '@/ui/haptics';
 
 /** Scan the QR key to end a key lock (or any running focus). */
 function ScanKeyScreenBody() {
@@ -15,15 +16,20 @@ function ScanKeyScreenBody() {
   const [permission, requestPermission] = useCameraPermissions();
   const [message, setMessage] = useState<string | null>(null);
   const done = useRef(false);
+  // The scanner reports the same code many times a second: buzz once per new answer, not per frame.
+  const lastMiss = useRef<string | null>(null);
 
   const onScan = (data: string) => {
     if (done.current) return;
     const res = scanKey(data);
     if (res === 'ended') {
       done.current = true;
+      haptic.success();
       setMessage('Unlocked.');
       setTimeout(() => (router.canGoBack() ? router.back() : router.replace('/screen-time')), 600);
     } else {
+      if (lastMiss.current !== res) haptic.error();
+      lastMiss.current = res;
       setMessage(res === 'wrong-key' ? 'That isn’t this phone’s key.' : 'Nothing is locked right now.');
     }
   };

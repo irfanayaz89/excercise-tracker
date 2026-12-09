@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { haptic } from './haptics';
 import { usePalette } from './palette';
 import { Strong } from './primitives';
 import { space, type } from './theme';
@@ -53,7 +54,10 @@ export function BackPill({ label = '‹ Back', onPress }: { label?: string; onPr
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       hitSlop={12}
       style={({ pressed }) => [
         styles.back,

@@ -16,6 +16,7 @@ import { useProfile } from '@/storage/profile';
 import { useSettings, type Experience, type Settings } from '@/storage/settings';
 import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
+import { haptic } from '@/ui/haptics';
 import { hourText, REMINDER_HOURS, useReminderSettings } from '@/features/reminders/useReminders';
 import { scheduledReminders, sendTestReminder } from '@/features/reminders/reminders';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
@@ -193,6 +194,7 @@ export default function SettingsScreen() {
                     text: 'Forget',
                     style: 'destructive',
                     onPress: () => {
+                      haptic.warning();
                       clearGhosts();
                       setGhosts(false);
                     },
@@ -209,6 +211,16 @@ export default function SettingsScreen() {
           hint="Spoken cues. The phone is 2 m away, so this is how feedback reaches you."
           value={s.voice}
           onChange={(v) => update({ voice: v })}
+        />
+        <ToggleRow
+          label="Haptics"
+          hint="Taps and buzzes when you press, pick and win. Your phone's own vibration setting still applies."
+          value={s.haptics}
+          onChange={(v) => {
+            update({ haptics: v });
+            // The row's own buzz came while haptics were still off: turning them on answers with one now.
+            if (v) haptic.toggle(true);
+          }}
         />
         <ToggleRow
           label="Count out loud"
@@ -284,6 +296,7 @@ export default function SettingsScreen() {
                     text: 'Delete',
                     style: 'destructive',
                     onPress: () => {
+                      haptic.warning();
                       deleteAllSessions();
                       resetSkills();
                       clearPhotos();
@@ -440,6 +453,7 @@ function ThemePicker() {
               accessibilityState={{ checked: on }}
               accessibilityLabel={`Theme ${i + 1}, ${t.title}: ${t.detail}`}
               onPress={() => {
+                if (!on) haptic.select();
                 setPicked(name);
                 void applyThemeName(name, '/settings');
               }}

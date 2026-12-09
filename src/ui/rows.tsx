@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { haptic } from './haptics';
 import { Toggle } from './Toggle';
 import { Body, Chip, Label, Strong } from './primitives';
 import { usePalette } from './palette';
@@ -45,7 +46,11 @@ export function ToggleRow({
       accessibilityHint={hint}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
-      onPress={() => onChange(!value)}
+      onPress={() => {
+        // The switch buzzes for itself when it's the part tapped; the rest of the row buzzes here.
+        haptic.toggle(!value);
+        onChange(!value);
+      }}
       style={({ pressed }) => [styles.row, { borderBottomColor: c.line }, disabled && { opacity: 0.45 }, pressed && { opacity: 0.8 }]}
     >
       <View style={{ flex: 1, gap: 2 }}>
@@ -114,7 +119,10 @@ export function LinkRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [styles.row, { borderBottomColor: c.line }, disabled && { opacity: 0.45 }, pressed && { opacity: 0.6 }]}
     >
       <View style={{ flex: 1, gap: 2 }}>

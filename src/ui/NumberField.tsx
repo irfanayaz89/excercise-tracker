@@ -1,6 +1,6 @@
-import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { haptic } from './haptics';
 import { usePalette } from './palette';
 import { Body, Label } from './primitives';
 import { font, space, type as typeScale } from './theme';
@@ -62,9 +62,8 @@ export function NumberField({
   const typed = draft === null ? NaN : Number(draft.replace(',', '.'));
   const outOfRange = draft !== null && draft.trim() !== '' && Number.isFinite(typed) && (typed < min || typed > max);
   const nudge = (d: number) => {
-    const next = clamp(value + d);
-    if (next !== value) void Haptics.selectionAsync();
-    onChange(next);
+    // Step buzzes for itself; it's disabled at the ends, so every buzz is a real change.
+    onChange(clamp(value + d));
   };
 
   return (
@@ -114,7 +113,10 @@ export function Step({ label, a11y, onPress, disabled }: { label: '−' | '+'; a
       accessibilityRole="button"
       accessibilityLabel={a11y}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
       hitSlop={6}
       style={({ pressed }) => [
         styles.step,

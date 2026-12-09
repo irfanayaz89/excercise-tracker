@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useBottomPad } from '@/ui/StepChrome';
 import { router, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { creditFlipBadge, creditSet, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
+import { creditFlipBadge, creditSet, currentLadder, endFocusNow, getScreenTime, startFocusNow } from '@/screentime/store';
 import { focusMinutes } from '@/screentime/focus';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
 import { boostedRate, creditSkills, currentBoost } from '@/features/skills/store';
@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice, useCameraDevices, useCameraPermission, type CameraDevice } from 'react-native-vision-camera';
 import { usePoseStream, type PoseStats } from '@/camera/usePoseStream';
 import { heldMs, type SessionSnapshot, type SessionSummary } from '@/engine/session';
-import type { PhoneOrientation } from '@/engine/types';
+import type { Exercise, PhoneOrientation } from '@/engine/types';
 import { Gate, openSettings } from '@/features/session/Gate';
 import { demoScenario, useDemoFeed, type DemoScenario } from '@/features/session/useDemoFeed';
 import { CountColumn, CueBanner, DepthColumn, LineColumn, PausedPanel, TimerColumn, TrackingDebug } from '@/features/session/LiveHud';
@@ -34,6 +34,9 @@ import { settleStage } from '@/features/workouts/programStore';
 import { syncReminders } from '@/features/reminders/reminders';
 import { isFinished, nextTarget, recordWorkoutSet, workoutFor } from '@/features/workouts/workout';
 import { PlankGhost } from '@/ui/Diagrams';
+import { armedFor, recordPlay, type Armed } from '@/features/challenges/store';
+import { judge } from '@/features/challenges/cards';
+import { CardCoach, cardHudLine } from '@/features/challenges/CardCoach';
 import { Button, Label } from '@/ui/primitives';
 import { SkeletonOverlay } from '@/ui/SkeletonOverlay';
 import { Atmosphere } from '@/ui/palette';
@@ -52,6 +55,21 @@ function goBack() {
 }
 
 /** The workout always uses the Move palette, whatever the phone's theme: it's read from the floor. */
+/**
+ * The challenge card picked for a set of this exercise, if it can still pay: earning is on, the day
+ * isn't at its most, and no other set has opened the hour it was picked for since.
+ */
+function playableCard(exercise: Exercise): Armed | null {
+  try {
+    const s = getScreenTime();
+    if (!s.meta.setUp || !s.rules.earning.enabled) return null;
+    const ladder = currentLadder(s);
+    return ladder.full ? null : armedFor(exercise, undefined, undefined, ladder.steps);
+  } catch {
+    return null;
+  }
+}
+
 export default function SessionScreen() {
   return (
     <Atmosphere palette={color}>
@@ -80,7 +98,9 @@ function SessionBody() {
       const base = keepDemo && isExercise(params.ex) ? { ...liveSettings, exercise: params.ex } : liveSettings;
       // A workout's set runs to that set's own target.
       const w = workoutFor(base.exercise);
-      const t = w ? nextTarget(w) : null;
+      // A challenge card's set runs to the card's size (a workout's own target comes first).
+      const card = w || (demo && !keepDemo) ? null : playableCard(base.exercise);
+      const t = w ? nextTarget(w) : card ? card.n : null;
       return upright(t === null ? base : { ...base, targets: { ...base.targets, [base.exercise]: t } });
     }
     const s: Settings = {
@@ -201,6 +221,8 @@ function LiveSession({
     const w = unsaved ? null : workoutFor(settings.exercise);
     return w ? `Set ${w.sets.length + 1} of ${w.plan.targets.length}` : null;
   });
+  // A challenge card picked for this set (not for a workout's set: those have their own targets).
+  const [card] = useState<Armed | null>(() => (unsaved || workoutFor(settings.exercise) ? null : playableCard(settings.exercise)));
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
   const [stage, setStage] = useState({ w: winW, h: winH });
@@ -274,8 +296,25 @@ function LiveSession({
           workout: { id: workout.id, set: workout.sets.length + 1, of: workout.plan.targets.length, restSec: workout.plan.restSec },
           ...(workout.plan.program ? { program: workout.plan.program } : {}),
         };
+      // A challenge card: was its rule met? Judged from the reps the camera recorded.
+      let won = false;
+      if (card && !screenTest) {
+        try {
+          const v = judge(card.card, card.n, summary);
+          won = v.won;
+          summary = { ...summary, challenge: { card: card.card, n: card.n, won: v.won, got: v.got, ...(v.why ? { why: v.why } : {}) } };
+        } catch {
+          // A card must never get in the way of saving a set.
+        }
+      }
       // A demo set is synthetic: show its summary but keep it out of your history.
       const id = unsaved ? null : saveSession(summary, wallStart);
+      let played: { unlocked: string[]; newLines: number } | null = null;
+      try {
+        if (card && id && !demo && !screenTest) played = recordPlay(card.card, won);
+      } catch {
+        // Ignore: the card stays picked and can be played again.
+      }
       try {
         if (workout) {
           recordWorkoutSet(workout, { savedId: id, value: factsOf(summary).value });
@@ -297,7 +336,7 @@ function LiveSession({
         // Skills must never get in the way of saving a set.
       }
       try {
-        const res = id ? creditSet(summary, id, demo || screenTest, boost) : null;
+        const res = id ? creditSet(summary, id, demo || screenTest, boost, undefined, won && card ? { step: card.step } : null) : null;
         if (res && (res.reason === 'earned' || res.reason === 'progress' || res.reason === 'cap-reached')) {
           // What the next hour takes, at the boost the next set will have.
           const rate = boostedRate(getScreenTime().rules.earning.rates[ex], ex);
@@ -357,7 +396,7 @@ function LiveSession({
       }
       // The proof photo, if the setting is on: the best rep's, kept under the set's id (else dropped).
       c.keepProofPhoto(id && !screenTest ? id : null);
-      setLastSummary({ summary, wallStart, savedId: id, demo: unsaved, earned, focus, skills, ghostNote: note, track, raced: ghost });
+      setLastSummary({ summary, wallStart, savedId: id, demo: unsaved, earned, focus, skills, ghostNote: note, track, raced: ghost, card: played });
       // Tuning recordings are of real people only.
       if (!demo) void c.saveTuningRecording(modelRef.current);
       // A set today: today's reminder isn't needed any more.
@@ -365,7 +404,7 @@ function LiveSession({
       allowLeaveRef.current?.();
       router.replace({ pathname: '/summary/[id]', params: { id: id ?? 'last', fresh: '1' } });
     },
-    [demo, unsaved, settings, ghost],
+    [demo, unsaved, settings, ghost, card],
   );
 
   // A proof photo only of a real set of you: not a demo, a screen test (a video) or a backflip.
@@ -537,8 +576,9 @@ function LiveSession({
         onLeave={leave}
         requestEndRef={requestEndRef}
         ghost={ghost}
-        setOf={setOf}
+        setOf={setOf ?? (card ? cardHudLine(card) : null)}
       />
+      {card && <CardCoach ctrl={ctrl} card={card} />}
     </View>
   );
 }

@@ -14,6 +14,8 @@ let last: {
    */
   /** `note`: a line of its own (the backflip badge or daily limit); `noteOnly`: nothing else to say (a screen test earns nothing). */
   earned?: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
+  /** A challenge card played with this set: cards it unlocked and bingo lines it finished. */
+  card?: { unlocked: string[]; newLines: number } | null;
   /** Skills this set unlocked (ids, in tree order). */
   skills?: string[];
   /** What the set did against your ghost (shown when the ghost race is on). */

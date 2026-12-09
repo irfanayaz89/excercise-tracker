@@ -18,6 +18,17 @@ export interface EarnInput {
    * the exercise's path, from skills unlocked before this set.
    */
   boost?: number;
+  /**
+   * The set won a challenge card (features/challenges): it pays the rest of the hour it was picked
+   * for, however little work it took. Cards ask for less work done a harder way; a missed card earns
+   * like any set. Never more than one hour, and never past the day's most.
+   */
+  cardWon?: boolean;
+  /**
+   * The ladder step the card was picked for. A card sized for one hour never tops up a later, dearer
+   * one (another set may have opened the hour in between): then it earns like any set.
+   */
+  cardStep?: number;
 }
 
 /**
@@ -163,10 +174,13 @@ export function earnFromSet(
   const full = setPe(rules, input.summary) * boost;
   if (full <= 0) return out('nothing');
   // Backflips earn for only so many flips a day.
-  const pe = input.summary.exercise === 'backflip' ? Math.min(full, flipRoom(rules, log)) : full;
+  let pe = input.summary.exercise === 'backflip' ? Math.min(full, flipRoom(rules, log)) : full;
   const flipLimited = pe < full;
   if (pe <= 0) return { ...out('flip-limit'), flipLimited };
   if (before.full) return { ...out('cap-reached'), capped: true };
+  // A won card tops this set up to exactly what the current hour still needs (backflips never play cards).
+  const cardHour = input.cardStep === undefined || input.cardStep === before.steps;
+  if (input.cardWon && cardHour && input.summary.exercise !== 'backflip') pe = Math.max(pe, before.pricePe - before.donePe);
   const after = climb(rules, [...workOf(log), { pe, at: now }], price, now);
   // Minutes come in whole steps; earlier days' grants (before the ladder) may already have used some.
   const target = Math.min(rules.earning.dailyCapMin, after.steps * rules.earning.stepMin);

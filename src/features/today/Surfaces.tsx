@@ -21,6 +21,7 @@ import { usePalette } from '@/ui/palette';
 import { Stagger } from '@/ui/Stagger';
 import { useTopPad } from '@/ui/StepChrome';
 import { space } from '@/ui/theme';
+import { haptic } from '@/ui/haptics';
 
 export const CARD_RADIUS = 26;
 
@@ -252,7 +253,10 @@ export function MenuButton({ onPress }: { onPress: () => void }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Settings"
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={[styles.round, { backgroundColor: c.chalk }]}
     >
       <View style={styles.dots}>

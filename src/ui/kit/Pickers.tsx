@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '../haptics';
 import { usePalette } from '../palette';
 import { font, type } from '../theme';
 import { cardSurface, isDarkPalette, withAlpha } from './tone';
@@ -27,7 +27,7 @@ export function TileStrip({ items, selected, onSelect }: { items: StripItem[]; s
             accessibilityState={{ selected: on }}
             accessibilityLabel={it.label ?? `${it.top} ${it.bottom}`}
             onPress={() => {
-              if (!on) Haptics.selectionAsync().catch(() => {});
+              if (!on) haptic.select();
               onSelect(it.key);
             }}
             style={[styles.tile, on ? { backgroundColor: bg, transform: [{ rotate: '-8deg' }] } : cardSurface(c)]}
@@ -72,7 +72,7 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected: on }}
             accessibilityLabel={o.label}
             onPress={() => {
-              if (!on) Haptics.selectionAsync().catch(() => {});
+              if (!on) haptic.select();
               onChange(o.key);
             }}
             style={[styles.segItem, on && { backgroundColor: dark ? c.vial : c.chalk }]}

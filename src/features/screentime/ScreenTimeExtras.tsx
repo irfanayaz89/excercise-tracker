@@ -12,6 +12,7 @@ import type { RulesCore } from '@/screentime/types';
 import { Body, Button, Chip, Label, Mono, Strong } from '@/ui/primitives';
 import { LinkRow, Section, ToggleRow } from '@/ui/rows';
 import { still as color, radius, space, type } from '@/ui/theme';
+import { haptic } from '@/ui/haptics';
 
 type Change = (p: Partial<RulesCore>) => void;
 type Guard = (fn: () => void) => () => void;
@@ -167,8 +168,14 @@ export function KeyLockSection({ st, guard, onMessage }: { st: ScreenTimeState; 
             </View>
             <Button
               label="Lock now"
+              // The lock landing (or not) is the buzz.
+              buzz={false}
               onPress={guard(() => {
-                if (!startKeyLockNow(hours, all)) onMessage('Screen time isn’t set up yet.');
+                if (startKeyLockNow(hours, all)) haptic.thud();
+                else {
+                  haptic.error();
+                  onMessage('Screen time isn’t set up yet.');
+                }
               })}
             />
           </>

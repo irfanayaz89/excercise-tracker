@@ -186,6 +186,8 @@ export interface SessionSummary {
   workout?: { id: string; set: number; of: number; restSec: number };
   /** Done as a step of a program (see features/progress/programs.ts). */
   program?: { id: string; stage: number };
+  /** Played as a challenge card (features/challenges): which, its size, and how it went. */
+  challenge?: { card: string; n: number; won: boolean; got: number; why?: string };
 }
 
 export interface SessionOptions {

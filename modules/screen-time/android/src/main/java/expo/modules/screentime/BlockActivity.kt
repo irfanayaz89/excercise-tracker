@@ -192,6 +192,8 @@ class BlockActivity : Activity() {
       } else {
         Option("Earn time", "Do a set in Trueline. Clean reps earn you minutes.") { earn() }
       }
+      // The challenge cards live on the same Earn screen: a shorter set done a special way.
+      options += Option("Draw a card", "Three challenge cards, each a shorter set done a special way. Win one to open the next hour.") { earn() }
     }
     if (s.emergency) {
       val m = p?.emergencyMin ?: 10

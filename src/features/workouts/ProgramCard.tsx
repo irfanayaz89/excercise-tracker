@@ -8,6 +8,7 @@ import { space, type } from '@/ui/theme';
 import { leaveProgram, startProgram, usePrograms } from './programStore';
 import { programsFor, stageText, type Program } from './programs';
 import type { WorkoutPlan } from './workout';
+import { haptic } from '@/ui/haptics';
 
 /** A stage as a workout to start. */
 export const stagePlan = (p: Program, stage: number): WorkoutPlan => ({
@@ -101,7 +102,14 @@ function ProgramCard({
           onPress={() =>
             Alert.alert(`Leave ${p.title}?`, 'Your progress in this program is cleared. Your sets stay in your history.', [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Leave', style: 'destructive', onPress: () => leaveProgram(p.id) },
+              {
+                text: 'Leave',
+                style: 'destructive',
+                onPress: () => {
+                  haptic.warning();
+                  leaveProgram(p.id);
+                },
+              },
             ])
           }
         >
