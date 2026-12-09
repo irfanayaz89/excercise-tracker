@@ -10,6 +10,7 @@ import { Glow } from '@/features/today/Surfaces';
 import { Body, Button, Display, Mono, Strong } from '@/ui/primitives';
 import { still as color, font, radius, space, type } from '@/ui/theme';
 import { Atmosphere } from '@/ui/palette';
+import { haptic } from '@/ui/haptics';
 
 /**
  * Android's app picker (iPhone uses Apple's own). Lists launchable apps with their categories. It's a
@@ -67,7 +68,10 @@ function AppPickerBody() {
                 key={c}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: cats.has(c) }}
-                onPress={() => setCats((s) => toggle(s, c))}
+                onPress={() => {
+                  haptic.select();
+                  setCats((s) => toggle(s, c));
+                }}
                 style={[styles.chip, cats.has(c) && styles.chipOn]}
               >
                 <Mono size={type.small} tone={cats.has(c) ? 'ink' : 'chalk'}>
@@ -110,7 +114,10 @@ function AppPickerBody() {
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on, disabled: viaCat }}
                 disabled={viaCat}
-                onPress={() => setPicked((s) => toggle(s, item.packageName))}
+                onPress={() => {
+                  haptic.select();
+                  setPicked((s) => toggle(s, item.packageName));
+                }}
                 style={styles.row}
               >
                 <View style={[styles.box, on && styles.boxOn]} />

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
+import { haptic } from '../haptics';
 import { usePalette } from '../palette';
 import { Icon, type IconName } from './Icon';
 import { isDarkPalette } from './tone';
@@ -33,7 +34,10 @@ export function RoundButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={6}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.round,
         {

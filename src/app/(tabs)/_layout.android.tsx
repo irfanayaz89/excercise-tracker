@@ -4,6 +4,7 @@ import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactN
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { haptic } from '@/ui/haptics';
 import { TabIcon, type TabIconName } from '@/ui/TabIcons';
 import { setTabBarMinimized, useTabBarMinimized } from '@/ui/tabBarState';
 import { color, font, still, type Palette } from '@/ui/theme';
@@ -168,7 +169,10 @@ function GlassBar({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${current.label}. Show all tabs`}
-            onPress={() => setTabBarMinimized(false)}
+            onPress={() => {
+              haptic.tap();
+              setTabBarMinimized(false);
+            }}
             style={styles.dotPress}
           >
             <TabIcon name={current.icon} selected color={c.vialText} size={26} />
@@ -203,6 +207,11 @@ const TabButton = forwardRef<ComponentRef<typeof View>, ButtonProps>(function Ta
     <Pressable
       ref={ref}
       {...press}
+      onPress={(e) => {
+        // A tick when the tab changes; tapping the open tab again stays quiet.
+        if (!isFocused) haptic.select();
+        press.onPress?.(e);
+      }}
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: !!isFocused }}

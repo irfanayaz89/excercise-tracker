@@ -1,6 +1,7 @@
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
+import { haptic } from '../haptics';
 import { usePalette } from '../palette';
 import { font, type } from '../theme';
 import { Icon, type IconName } from './Icon';
@@ -40,7 +41,10 @@ export function ActionButton({
       accessibilityHint={hint}
       accessibilityState={{ disabled: disabled || busy, busy }}
       disabled={disabled || busy}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.btn,
         wide && { alignSelf: 'stretch' },

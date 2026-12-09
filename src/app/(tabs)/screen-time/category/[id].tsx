@@ -22,6 +22,7 @@ import { BackPill, TAB_BAR_ROOM, TOP_GAP } from '@/ui/StepChrome';
 import { Atmosphere } from '@/ui/palette';
 import { still as color, font, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { haptic } from '@/ui/haptics';
 
 /**
  * Make or edit one of your own categories: a name, its apps (and categories and sites), and
@@ -183,6 +184,7 @@ function CategoryEditorBody() {
                     text: 'Delete',
                     style: 'destructive',
                     onPress: () => {
+                      haptic.warning();
                       const b = editBase();
                       commit({ ...b, categories: b.categories.filter((c) => c.id !== cat.id) });
                     },

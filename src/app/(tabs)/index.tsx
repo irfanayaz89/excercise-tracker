@@ -42,6 +42,7 @@ import { useTapGuard } from '@/ui/useTapGuard';
 import { AccentFill } from '@/ui/AccentFill';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
 import { Card, CoverFlow, IconCard, IconDisc, RoundButton, type IconName } from '@/ui/kit';
+import { haptic } from '@/ui/haptics';
 
 /** Local midnight `daysAgo` calendar days back (safe across clock changes). */
 const startOfDay = (daysAgo = 0) => {
@@ -331,7 +332,10 @@ export default function Today() {
                           key={k}
                           accessibilityRole="radio"
                           accessibilityState={{ checked: chart === k }}
-                          onPress={() => setChart(k)}
+                          onPress={() => {
+                            if (chart !== k) haptic.select();
+                            setChart(k);
+                          }}
                           style={[styles.segBtn, chart === k && { backgroundColor: c.onFeature }]}
                         >
                           <Text style={[styles.segText, { color: chart === k ? '#14202A' : c.onFeature }]} maxFontSizeMultiplier={1.3}>
@@ -503,7 +507,10 @@ export default function Today() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Settings"
-            onPress={guard(() => router.push('/settings'))}
+            onPress={guard(() => {
+              haptic.tap();
+              router.push('/settings');
+            })}
             style={[styles.round, { backgroundColor: c.chalk }]}
           >
             <View style={styles.dots}>
@@ -540,7 +547,10 @@ function ActionTile({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={badge ? `${label}, ${badge}` : label}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.action,
         accent ? { backgroundColor: c.vial } : { backgroundColor: c.glass, borderColor: c.glassLine, borderWidth: 1 },

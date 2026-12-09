@@ -170,6 +170,19 @@ describe('screen time store', () => {
     expect(st.getScreenTime().today.earnedMin).toBe(60);
   });
 
+  it('a won challenge card opens the hour it was picked for, and only that one', () => {
+    const st = setUp();
+    // Picked for hour 0 and won with 4 push-ups: the hour opens and the phone is told.
+    expect(st.creditSet(set('pushup', 4, 4), 'card-1', false, 1, undefined, { step: 0 })).toMatchObject({ minutes: 60, reason: 'earned' });
+    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(60);
+    expect(st.currentLadder()).toMatchObject({ steps: 1, donePe: 0, pricePe: 20 });
+    // A card still held for hour 0 is now just a set.
+    expect(st.creditSet(set('pushup', 4, 4), 'card-2', false, 1, undefined, { step: 0 })).toMatchObject({ minutes: 0, reason: 'progress' });
+    // A demo with a won card earns nothing.
+    expect(st.creditSet(set('pushup', 4, 4), 'card-3', true, 1, undefined, { step: 1 })).toMatchObject({ minutes: 0, reason: 'demo' });
+    expect(st.getScreenTime().today.earnedMin).toBe(60);
+  });
+
   it('a set that does not finish an hour is still saved: its work carries over, even after a restart', () => {
     const st = setUp();
     expect(st.creditSet(set('pushup', 6, 6), 'set-1', false)).toMatchObject({ minutes: 0, reason: 'progress' });

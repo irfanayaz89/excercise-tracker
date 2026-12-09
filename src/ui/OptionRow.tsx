@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { haptic } from './haptics';
 import { usePalette } from './palette';
 import { Body, Strong } from './primitives';
 import { fadeIn } from './Stagger';
@@ -29,7 +30,10 @@ export function OptionRow({
     <Pressable
       accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected }}
-      onPress={onPress}
+      onPress={() => {
+        if (multi || !selected) haptic.select();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.option,
         { backgroundColor: c.glass, borderColor: selected ? c.vialText : c.glassLine },

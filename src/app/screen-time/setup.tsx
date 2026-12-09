@@ -22,6 +22,7 @@ import { BackPill, ProgressBar, useBottomPad } from '@/ui/StepChrome';
 import { UNSUPPORTED_TEXT } from '@/features/screentime/FocusIntro';
 import { space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { haptic } from '@/ui/haptics';
 
 type Step = 'why' | 'access' | 'blocked' | 'allowed' | 'limit' | 'locks' | 'strictness' | 'done';
 const ALL_STEPS: Step[] = ['why', 'access', 'blocked', 'allowed', 'limit', 'locks', 'strictness', 'done'];
@@ -137,6 +138,8 @@ export default function ScreenTimeSetup() {
           rules.strictness === 'strict' ? startStrict(rules, now, DEFAULT_STRICT_DAYS) : { ...rules, strictUntil: null, pending: null },
         );
         markSetUp(pickedBlocked);
+        // Screen time is on: the press buzzed when tapped, the win lands once it's set up.
+        haptic.success();
         // From the intro, the first set comes next: earning the first minutes is the point.
         if (then) router.replace({ pathname: '/exercise/[id]', params: { id: then } });
         else goToFocus();

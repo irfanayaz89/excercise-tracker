@@ -1,3 +1,4 @@
+import { setHapticsOn } from '@/ui/hapticsFlag';
 import Storage from 'expo-sqlite/kv-store';
 import { useCallback, useEffect, useState } from 'react';
 import type { Difficulty } from '@/engine/difficulty';
@@ -85,6 +86,8 @@ export interface Settings {
   proofPhoto: boolean;
   camera: 'front' | 'back';
   voice: boolean;
+  /** Taps and buzzes on buttons, picks and wins (the phone's own vibration setting still applies). */
+  haptics: boolean;
   /** Speak the rep number on every rep. */
   countAloud: boolean;
   allowKneeling: boolean;
@@ -123,6 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
   proofPhoto: false,
   camera: 'front',
   voice: true,
+  haptics: true,
   countAloud: true,
   allowKneeling: false,
   model: 'auto',
@@ -145,7 +149,9 @@ export function loadSettings(): Settings {
   try {
     const raw = Storage.getItemSync(KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return normalizeSettings(JSON.parse(raw));
+    const s = normalizeSettings(JSON.parse(raw));
+    setHapticsOn(s.haptics);
+    return s;
   } catch {
     // Corrupt or unreadable storage must never block a workout.
     return DEFAULT_SETTINGS;
@@ -203,6 +209,7 @@ export function normalizeSettings(raw: unknown): Settings {
     proofPhoto: bool(o.proofPhoto, d.proofPhoto),
     camera: oneOf(o.camera, ['front', 'back'] as const, d.camera),
     voice: bool(o.voice, d.voice),
+    haptics: bool(o.haptics, d.haptics),
     countAloud: bool(o.countAloud, d.countAloud),
     allowKneeling: bool(o.allowKneeling, d.allowKneeling),
     model: oneOf(o.model, ['auto', 'full', 'lite'] as const, d.model),
@@ -284,6 +291,7 @@ function normalizeViews(v: unknown): Record<Exercise, CameraView> {
 }
 
 export function saveSettings(s: Settings): void {
+  setHapticsOn(s.haptics);
   try {
     Storage.setItemSync(KEY, JSON.stringify(s));
   } catch {

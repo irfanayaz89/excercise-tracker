@@ -143,6 +143,7 @@ export function normalizeSummary(
     ...(typeof o.target === 'number' && Number.isFinite(o.target) && o.target > 0 ? { target: Math.round(o.target) } : {}),
     ...normalizeWorkout(o.workout),
     ...normalizeProgram(o.program),
+    ...normalizeChallenge(o.challenge),
     startedAt: num(o.startedAt, row.startedAt),
     endedAt: num(o.endedAt, row.endedAt),
     activeMs: num(o.activeMs, row.activeMs),
@@ -204,6 +205,19 @@ function normalizeWorkout(raw: unknown): Pick<SessionSummary, 'workout'> {
   const set = int(o.set, 1, 20);
   const restSec = int(o.restSec, 0, 600);
   return id && of !== null && set !== null && set <= of && restSec !== null ? { workout: { id, set, of, restSec } } : {};
+}
+
+/** A played challenge card. */
+function normalizeChallenge(raw: unknown): Pick<SessionSummary, 'challenge'> {
+  if (!raw || typeof raw !== 'object') return {};
+  const o = raw as Record<string, unknown>;
+  const card = str(o.card, 20);
+  const n = int(o.n, 1, 1000);
+  const got = int(o.got, 0, 1000);
+  const why = str(o.why, 200);
+  return card && n !== null && got !== null && typeof o.won === 'boolean'
+    ? { challenge: { card, n, won: o.won, got, ...(why ? { why } : {}) } }
+    : {};
 }
 
 /** A program step: its id and stage. */

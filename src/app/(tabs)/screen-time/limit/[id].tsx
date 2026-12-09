@@ -14,6 +14,7 @@ import { Section, ToggleRow } from '@/ui/rows';
 import { still as color, font, space, type } from '@/ui/theme';
 import { Atmosphere } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { haptic } from '@/ui/haptics';
 
 const MINUTES: [number | null, string][] = [
   [null, 'No time limit'],
@@ -200,7 +201,14 @@ function AppLimitEditorBody() {
             onPress={() =>
               Alert.alert('Delete this app limit?', 'These apps go back to the main rules.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => commit(editBase().appLimits.filter((l) => l.id !== limit.id)) },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: () => {
+                    haptic.warning();
+                    commit(editBase().appLimits.filter((l) => l.id !== limit.id));
+                  },
+                },
               ])
             }
           />

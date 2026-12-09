@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { haptic } from '../haptics';
 import { usePalette } from '../palette';
 import { space } from '../theme';
 import { cardSurface } from './tone';
@@ -34,7 +35,10 @@ export function Card({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [styles.card, surface, style, pressed && { transform: [{ scale: 0.985 }], opacity: 0.92 }]}
     >
       {children}

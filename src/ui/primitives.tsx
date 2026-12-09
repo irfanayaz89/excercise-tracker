@@ -13,6 +13,7 @@ import {
 import { usePalette } from './palette';
 import { font, radius, space, type, type Palette } from './theme';
 import { AccentFill } from './AccentFill';
+import { haptic } from './haptics';
 
 type Tone = 'chalk' | 'chalk2' | 'muted' | 'faint' | 'vial' | 'good' | 'cue' | 'fault' | 'ink';
 
@@ -160,9 +161,11 @@ interface ButtonProps extends Omit<PressableProps, 'style' | 'children'> {
   style?: StyleProp<ViewStyle>;
   /** Most the label may grow with the phone's text size (narrow places, like the live set's side bar). */
   maxScale?: number;
+  /** Off when onPress gives its own, stronger buzz (a win, a warning), so one press never buzzes twice. */
+  buzz?: boolean;
 }
 
-export function Button({ label, variant = 'vial', size = 'md', icon, style, disabled, maxScale, ...rest }: ButtonProps) {
+export function Button({ label, variant = 'vial', size = 'md', icon, style, disabled, maxScale, onPress, buzz = true, ...rest }: ButtonProps) {
   const c = usePalette();
   // Minimum heights, so larger text grows the button instead of clipping; never under 44 pt to tap.
   const h = size === 'lg' ? 64 : size === 'md' ? 52 : 44;
@@ -174,6 +177,15 @@ export function Button({ label, variant = 'vial', size = 'md', icon, style, disa
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
+      // Buzzes on the press itself, not on touch down, so a scroll that starts on a button stays quiet.
+      onPress={
+        onPress
+          ? (e) => {
+              if (buzz) haptic.tap();
+              onPress(e);
+            }
+          : undefined
+      }
       style={({ pressed }) => [
         styles.btn,
         {
@@ -228,7 +240,11 @@ export function Chip({
       accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected }}
       accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
+      onPress={() => {
+        // A pick that changes nothing (the chosen one of a set, tapped again) stays quiet.
+        if (multi || !selected) haptic.select();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.chip,
         { borderColor: c.glassLine, backgroundColor: c.glass },

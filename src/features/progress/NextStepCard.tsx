@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import type { SessionSummary } from '@/engine/session';
 import { DIFFICULTY_COPY, formatDuration } from '@/session/copy';
 import { isTimed } from '@/engine/exercises';
 import { getSession, listSessionsFor } from '@/storage/history';
 import { targetFor, useSettings } from '@/storage/settings';
 import { Glass } from '@/features/today/Surfaces';
+import { haptic } from '@/ui/haptics';
 import { Body, Button, Label, Mono, Strong } from '@/ui/primitives';
 import { space, type } from '@/ui/theme';
 import { factsOf, nextStep, type SetFacts } from './nextStep';
@@ -77,7 +77,7 @@ export function NextStepCard({
       update({ targets: { ...settings.targets, [ex]: step.action.target } });
       setDone(`Target set to ${isTimed(ex) ? formatDuration(step.action.target * 1000) : step.action.target}.`);
     }
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    haptic.success();
   };
 
   return (
@@ -92,7 +92,7 @@ export function NextStepCard({
         </>
       )}
       {step?.action && !confirm && (
-        <Button label={step.action.label} variant="quiet" size="sm" onPress={act} style={{ alignSelf: 'flex-start', marginTop: space.xs }} />
+        <Button label={step.action.label} variant="quiet" size="sm" buzz={false} onPress={act} style={{ alignSelf: 'flex-start', marginTop: space.xs }} />
       )}
       {confirm && (
         <Mono tone="good" accessibilityLiveRegion="polite">

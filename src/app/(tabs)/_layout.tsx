@@ -1,5 +1,6 @@
 import { useSegments } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
+import { haptic } from '@/ui/haptics';
 import { color, still } from '@/ui/theme';
 
 /**
@@ -11,7 +12,16 @@ export default function TabLayout() {
   // Focus is always on the night ground: its selected tab uses the bright accent, the others the theme's.
   const inFocus = (useSegments() as string[]).includes('screen-time');
   return (
-    <NativeTabs tintColor={inFocus ? still.vialText : color.vialText} minimizeBehavior="onScrollDown">
+    <NativeTabs
+      tintColor={inFocus ? still.vialText : color.vialText}
+      minimizeBehavior="onScrollDown"
+      // A tick when the tab changes; tapping the open tab again (back to its top) stays quiet.
+      screenListeners={({ navigation }) => ({
+        tabPress: (e) => {
+          if (!e.data?.isPrevented && !navigation.isFocused()) haptic.select();
+        },
+      })}
+    >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'sun.max', selected: 'sun.max.fill' }} md="sunny" />

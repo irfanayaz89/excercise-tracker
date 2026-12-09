@@ -83,8 +83,8 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     }
     // Below iOS 26.5 "Earn time" reaches Trueline through a notification: with those off, say so.
     if s.canEarn {
-      // The price, in the exercise picked in Trueline: "To open Instagram: 10 push-ups for 1 h."
-      let ask = STShared.priceNow().map { "To open \(app): \($0.work) for \($0.opens)." } ?? "Do a set in Trueline to earn minutes."
+      // The price, in the exercise picked in Trueline: "To open Instagram: 10 push-ups for 1 h, or draw a challenge card."
+      let ask = STShared.priceNow().map { "To open \(app): \($0.work) for \($0.opens), or draw a challenge card." } ?? "Do a set in Trueline to earn minutes, or draw a challenge card."
       lines.append(notificationsOff ? "\(ask) Notifications are off, so this screen can't take you there: open Trueline yourself." : ask)
     }
     if s.mode == "strict" { lines.append("Strict mode: no unlocks. You chose this to stay on track. To end it early, open Trueline.") }

@@ -18,6 +18,7 @@ import { still as color, font, space, type } from '@/ui/theme';
 import { Atmosphere } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { earnableHere } from '@/screentime/decide';
+import { haptic } from '@/ui/haptics';
 
 const DAY_NAMES = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -116,7 +117,10 @@ function LockEditorBody() {
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={DAY_FULL[d]}
-                  onPress={() => set({ days: on ? lock.days.filter((x) => x !== d) : [...lock.days, d].sort() })}
+                  onPress={() => {
+                    haptic.select();
+                    set({ days: on ? lock.days.filter((x) => x !== d) : [...lock.days, d].sort() });
+                  }}
                   // Seven 44 pt circles don't fit a small phone: the touch area grows instead.
                   hitSlop={4}
                   style={[styles.day, on && styles.dayOn]}
@@ -220,7 +224,14 @@ function LockEditorBody() {
             onPress={() =>
               Alert.alert('Delete this lock time?', 'It stops blocking at these times.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: remove },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: () => {
+                    haptic.warning();
+                    remove();
+                  },
+                },
               ])
             }
           />

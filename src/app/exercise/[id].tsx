@@ -31,6 +31,7 @@ import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotatio
 import { color, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { WeekBars } from '@/ui/WeekBars';
+import { haptic } from '@/ui/haptics';
 
 /** The target chips, plus the current target when it's a number of its own (set by a next step or a program). */
 function targetChips(exercise: Exercise, current: number): number[] {
@@ -312,7 +313,10 @@ function SetOptions({ exercise, view }: { exercise: Exercise; view: ReturnType<t
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`Set options: ${summary}`}
         accessibilityHint={open ? 'Hides the options' : 'Shows the options to change them'}
-        onPress={() => setOpen((o) => !o)}
+        onPress={() => {
+          haptic.tap();
+          setOpen((o) => !o);
+        }}
         style={styles.optionsHead}
       >
         <View style={{ flex: 1, gap: 2 }}>

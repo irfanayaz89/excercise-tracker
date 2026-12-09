@@ -286,3 +286,107 @@ describe('the skill boost', () => {
     expect(at(reps('pushup', 10, 10), Number.NaN).log.grants[0].pe).toBe(10);
   });
 });
+
+describe('challenge cards', () => {
+  const input = (summary: SessionSummary, sessionId: string, cardWon?: boolean) => ({ summary, sessionId, demo: false, cardWon });
+
+  it('a won card opens the hour with less work', () => {
+    const res = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 5, 5), 'a', true), NOW);
+    expect(res).toMatchObject({ minutes: r.earning.stepMin, reason: 'earned' });
+    // Only the one hour: the next still costs its full price.
+    expect(res.ladder).toMatchObject({ steps: 1, donePe: 0, pricePe: stepPrice(r, 1) });
+  });
+
+  it('a won card tops up work already done towards the hour', () => {
+    const part = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 4, 4), 'a'), NOW);
+    expect(part.minutes).toBe(0);
+    const won = earnFromSet(london, r, part.log, input(reps('pushup', 3, 3), 'b', true), NOW);
+    expect(won.minutes).toBe(r.earning.stepMin);
+    expect(won.ladder.donePe).toBe(0);
+  });
+
+  it('a missed card earns like any set', () => {
+    const res = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 5, 5), 'a', false), NOW);
+    expect(res).toMatchObject({ minutes: 0, reason: 'progress' });
+    expect(res.ladder.donePe).toBe(5);
+  });
+
+  const win = (summary: SessionSummary, sessionId: string, cardStep?: number) => ({
+    summary,
+    sessionId,
+    demo: false,
+    cardWon: true,
+    ...(cardStep === undefined ? {} : { cardStep }),
+  });
+
+  it('a card picked for an hour that another set has since opened earns like any set', () => {
+    // Picked at hour 0, then a plank set opened hour 0: the card (sized for hour 0) is now cheap
+    // for hour 1. It must not buy the dearer hour.
+    const opened = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 10, 10), 'a'), NOW);
+    expect(opened.ladder.steps).toBe(1);
+    const late = earnFromSet(london, r, opened.log, win(reps('pushup', 5, 5), 'b', 0), NOW + 1000);
+    expect(late).toMatchObject({ minutes: 0, reason: 'progress' });
+    expect(late.ladder).toMatchObject({ steps: 1, donePe: 5 });
+    // Played for the hour it was picked for, it pays it.
+    const right = earnFromSet(london, r, opened.log, win(reps('pushup', 5, 5), 'c', 1), NOW + 1000);
+    expect(right.minutes).toBe(r.earning.stepMin);
+    expect(right.ladder.steps).toBe(2);
+  });
+
+  it('a won card on the last hour of the day opens it and reaches the most', () => {
+    const most = Math.floor(r.earning.dailyCapMin / r.earning.stepMin);
+    let log = freshDay(london, NOW);
+    for (let i = 0; i < most - 1; i++) log = earnFromSet(london, r, log, win(reps('pushup', 3, 3), `s${i}`, i), NOW + i).log;
+    expect(todayLadder(r, log, null, NOW + most, london).steps).toBe(most - 1);
+    const last = earnFromSet(london, r, log, win(reps('pushup', 3, 3), 'last', most - 1), NOW + most);
+    expect(last).toMatchObject({ minutes: r.earning.stepMin, capped: true, reason: 'earned' });
+    expect(last.log.earnedMin).toBe(r.earning.dailyCapMin);
+    // Past the most, another won card earns nothing.
+    const more = earnFromSet(london, r, last.log, win(reps('pushup', 3, 3), 'more', most), NOW + most + 1);
+    expect(more).toMatchObject({ minutes: 0, reason: 'cap-reached', capped: true });
+  });
+
+  it('a won card earns nothing with earning off, or twice for the same set', () => {
+    const off = { ...r, earning: { ...r.earning, enabled: false } };
+    expect(earnFromSet(london, off, freshDay(london, NOW), win(reps('pushup', 5, 5), 'a', 0), NOW).reason).toBe('disabled');
+    const once = earnFromSet(london, r, freshDay(london, NOW), win(reps('pushup', 5, 5), 'a', 0), NOW);
+    expect(earnFromSet(london, r, once.log, win(reps('pushup', 5, 5), 'a', 1), NOW + 1)).toMatchObject({ minutes: 0, reason: 'duplicate' });
+  });
+
+  it('a won card with more work than the hour needs keeps all of it (no less than a plain set)', () => {
+    const big = earnFromSet(london, r, freshDay(london, NOW), win(reps('pushup', 40, 40), 'a', 0), NOW);
+    const plain = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 40, 40), 'b'), NOW);
+    expect(big.ladder).toEqual(plain.ladder);
+    expect(big.minutes).toBe(plain.minutes);
+  });
+
+  it('a won plank card tops up too, even filmed head-on at half pay', () => {
+    const front = { ...hold('plank', 15_000), view: 'front' as const };
+    const res = earnFromSet(london, r, freshDay(london, NOW), win(front, 'a', 0), NOW);
+    expect(res.minutes).toBe(r.earning.stepMin);
+  });
+
+  it('a won card with no work at all earns nothing', () => {
+    expect(earnFromSet(london, r, freshDay(london, NOW), win(reps('pushup', 0, 0), 'a', 0), NOW).reason).toBe('nothing');
+  });
+
+  it('backflips never get a card’s top-up', () => {
+    const res = earnFromSet(london, r, freshDay(london, NOW), win(reps('backflip', 1, 1), 'a', 0), NOW);
+    expect(res.minutes).toBe(earnFromSet(london, r, freshDay(london, NOW), input(reps('backflip', 1, 1), 'b'), NOW).minutes);
+  });
+
+  it('a top-up over a part-done hour opens exactly that hour, never the next', () => {
+    // Half reps leave fractional work behind (flagged reps pay less than clean ones).
+    const part = earnFromSet(london, r, freshDay(london, NOW), input(reps('pushup', 7, 3), 'a'), NOW);
+    const won = earnFromSet(london, r, part.log, win(reps('pushup', 1, 1), 'b', 0), NOW + 1);
+    expect(won.minutes).toBe(r.earning.stepMin);
+    expect(won.ladder.steps).toBe(1);
+    expect(won.ladder.donePe).toBe(0);
+  });
+
+  it('a card never earns a demo set or past the day\'s most', () => {
+    expect(earnFromSet(london, r, freshDay(london, NOW), { ...input(reps('pushup', 5, 5), 'a', true), demo: true }, NOW).minutes).toBe(0);
+    const day = ladderFor(r, 1e6);
+    expect(day.full).toBe(true);
+  });
+});

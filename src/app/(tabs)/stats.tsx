@@ -23,6 +23,7 @@ import { font, space, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { AccentFill } from '@/ui/AccentFill';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
+import { haptic } from '@/ui/haptics';
 
 type Metric = 'reps' | 'plank' | 'sets' | 'kcal' | 'screen';
 
@@ -149,7 +150,10 @@ export default function StatsScreen() {
                     key={p}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: period === p }}
-                    onPress={() => pick(p)}
+                    onPress={() => {
+                      if (period !== p) haptic.select();
+                      pick(p);
+                    }}
                     style={[styles.segBtn, period === p && { backgroundColor: c.vial }]}
                   >
                     {period === p && <AccentFill />}
@@ -408,7 +412,10 @@ function Step({ label, hint, onPress, disabled }: { label: string; hint: string;
       accessibilityLabel={hint}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
       hitSlop={8}
       style={({ pressed }) => [
         styles.step,

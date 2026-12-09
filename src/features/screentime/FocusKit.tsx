@@ -4,6 +4,7 @@ import { Card, Icon, IconDisc, withAlpha, type IconName, type IconTone } from '@
 import { usePalette } from '@/ui/palette';
 import { Toggle } from '@/ui/Toggle';
 import { font, space, type } from '@/ui/theme';
+import { haptic } from '@/ui/haptics';
 
 /**
  * Small pieces the Focus tab and its rule editors share, in the card style of the kit: section
@@ -82,7 +83,10 @@ export function ChoicePill({
       accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: selected }}
       accessibilityLabel={accessibilityLabel ?? label}
-      onPress={onPress}
+      onPress={() => {
+        if (multi || !selected) haptic.select();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.choice,
         selected ? { backgroundColor: c.vial, borderColor: c.vial } : { borderColor: c.line },
@@ -112,7 +116,10 @@ export function SmallButton({ label, onPress, accessibilityLabel, accent = false
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       hitSlop={8}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.small,
         accent ? { borderColor: c.vialText, backgroundColor: withAlpha(c.vialText, 0.1) } : { borderColor: c.line },
@@ -159,7 +166,11 @@ export function SwitchCard({
         accessibilityHint={hint}
         accessibilityState={{ checked: value, disabled }}
         disabled={disabled}
-        onPress={() => onChange(!value)}
+        onPress={() => {
+          // The switch buzzes for itself when it's the part tapped; the rest of the card buzzes here.
+          haptic.toggle(!value);
+          onChange(!value);
+        }}
         style={({ pressed }) => [styles.switchRow, disabled && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
       >
         {icon ? <IconDisc icon={icon} tone={tone} size={46} /> : null}
@@ -188,7 +199,10 @@ export function AddCard({ label, hint, onPress, disabled = false }: { label: str
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.add,
         { borderColor: c.line },
@@ -220,7 +234,10 @@ export function DangerButton({ label, onPress, disabled = false }: { label: stri
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.danger,
         { borderColor: withAlpha(c.fault, 0.7), backgroundColor: withAlpha(c.fault, 0.08) },

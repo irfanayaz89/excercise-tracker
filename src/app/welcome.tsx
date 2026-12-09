@@ -60,6 +60,7 @@ import { BackPill, ProgressBar, useBottomPad, useTopPad } from '@/ui/StepChrome'
 import { AccentFill } from '@/ui/AccentFill';
 import { confirmRotationOff } from '@/session/rotationCheck';
 import { color, font, space, type } from '@/ui/theme';
+import { haptic } from '@/ui/haptics';
 
 type StepId = 'hook' | 'phone' | 'body' | 'tier' | 'you' | 'goal' | 'plan' | 'access' | 'rotation';
 /** Steps shown once, on first launch: "Your goal and plan" in Settings goes straight to the body question. */
@@ -1130,7 +1131,10 @@ function Segmented<T extends string>({
             key={v}
             accessibilityRole="radio"
             accessibilityState={{ checked: value === v }}
-            onPress={() => onChange(v)}
+            onPress={() => {
+              if (value !== v) haptic.select();
+              onChange(v);
+            }}
             style={({ pressed }) => [
               styles.choice,
               value === v ? { backgroundColor: c.vial, borderColor: c.vialText } : { backgroundColor: c.glass, borderColor: c.glassLine },

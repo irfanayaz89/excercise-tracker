@@ -1,5 +1,5 @@
-import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
+import { haptic } from '@/ui/haptics';
 import type { SpeechPriority } from './copy';
 
 /**
@@ -57,10 +57,11 @@ export class Coach {
   }
 }
 
+/** The app's own haptics (src/ui/haptics.ts), so the Haptics setting covers the set's setup too. */
 export function tapLight() {
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  haptic.tap();
 }
 
 export function tapSuccess() {
-  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  haptic.success();
 }

@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { fadeIn, riseIn } from '@/ui/Stagger';
-import * as Haptics from 'expo-haptics';
+import { haptic } from '@/ui/haptics';
+import { CardResult } from '@/features/challenges/CardResult';
 import { useBottomPad, useTopPad } from '@/ui/StepChrome';
 import { HINT_FAULTS, type MissReason, type RepFault, type RepRecord } from '@/engine/repCounter';
 import type { Exercise } from '@/engine/types';
@@ -52,7 +53,7 @@ function EarnedNote({
     if (!got) return;
     const t = setTimeout(() => {
       setPluck(1);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      haptic.success();
     }, 200);
     return () => clearTimeout(t);
   }, [got]);
@@ -226,6 +227,7 @@ export default function SummaryScreen() {
             earned: last.earned ?? null,
             focus: last.focus ?? null,
             skills: last.skills ?? [],
+            card: last.card ?? null,
             ghostNote: last.ghostNote ?? null,
             replay: (last.track?.frames.length ?? 0) > 0,
             savedId: last.savedId,
@@ -243,6 +245,7 @@ export default function SummaryScreen() {
           earned: null,
           focus: null,
           skills: [] as string[],
+          card: null as { unlocked: string[]; newLines: number } | null,
           ghostNote: null as string | null,
           replay: false,
           savedId: id,
@@ -357,6 +360,9 @@ export default function SummaryScreen() {
         )}
       </View>
 
+      {data.summary.challenge && (
+        <CardResult challenge={data.summary.challenge} fresh={fresh} played={data.card} paid={earned ? earned.minutes : null} />
+      )}
       <EarnedNote earned={earned} focus={focus} />
       <Highlights
         skillIds={skills}
@@ -764,7 +770,14 @@ function FixCount({ total, onFix, onClose }: { total: number; onFix: (n: number)
             else
               Alert.alert('Delete this set?', 'A count of 0 removes the set from your history. It can’t be undone.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: save },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: () => {
+                    haptic.warning();
+                    save();
+                  },
+                },
               ]);
           }}
         />
@@ -804,7 +817,7 @@ function RestTimer({ seconds = 75 }: { seconds?: number }) {
   const left = Math.max(0, Math.ceil((deadline - now) / 1000));
   useEffect(() => {
     if (left <= 0) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      haptic.success();
       return;
     }
     const t = setTimeout(() => setNow(Date.now()), 1000);
@@ -834,6 +847,7 @@ function DeleteSet({ id }: { id: string }) {
               text: 'Delete',
               style: 'destructive',
               onPress: () => {
+                haptic.warning();
                 deleteSession(id);
                 deletePhoto(id);
                 router.dismissTo('/');

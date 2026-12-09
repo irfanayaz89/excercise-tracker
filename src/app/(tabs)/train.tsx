@@ -1,7 +1,6 @@
 import { TAB_BAR_ROOM } from '@/ui/StepChrome';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { Stagger } from '@/ui/Stagger';
-import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EXERCISES, isTimed, offeredExercises } from '@/engine/exercises';
@@ -17,6 +16,7 @@ import { formatDuration } from '@/session/copy';
 import { dailyTotals, firstSessionAt, listSessions, listSessionsSince, sameRows, type SessionRow } from '@/storage/history';
 import { bodyOf, LIMITS, useProfile, withWeighIn, type Profile } from '@/storage/profile';
 import { useSettings } from '@/storage/settings';
+import { celebrate, haptic } from '@/ui/haptics';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { NumberField } from '@/ui/NumberField';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Strong } from '@/ui/primitives';
@@ -137,7 +137,7 @@ export default function Train() {
   useEffect(() => {
     // Only lasting goals are celebrated once; weekly ones (stay active, less phone time) just say the week is done.
     if (profile && progress?.met && (profile.aim === 'lose-fat' || profile.aim === 'get-stronger') && profile.goalMetAt === null) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      celebrate();
       setProfile({ ...profile, goalMetAt: Date.now() });
     }
   }, [profile, progress?.met, setProfile]);
@@ -210,7 +210,10 @@ export default function Train() {
                       key={e}
                       accessibilityRole="button"
                       accessibilityLabel={`${EXERCISES[e].label}. ${EXERCISES[e].tagline}. ${show(e, weekTotal(e))}${isTimed(e) ? '' : ` ${EXERCISES[e].unit}`} in the last 7 days`}
-                      onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: e } }))}
+                      onPress={guard(() => {
+                        haptic.tap();
+                        router.push({ pathname: '/exercise/[id]', params: { id: e } });
+                      })}
                       style={({ pressed }) => [
                         styles.tile,
                         // The last one fills the row when the count is odd.
@@ -341,7 +344,10 @@ function SkillsCard({ focus, backflipOn, onOpen }: { focus: Exercise; backflipOn
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Skills: ${done} of ${total} unlocked. ${text}`}
-        onPress={onOpen}
+        onPress={() => {
+          haptic.tap();
+          onOpen();
+        }}
         style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]}
       >
         <Glass style={{ gap: space.sm }}>
