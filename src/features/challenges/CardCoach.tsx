@@ -1,41 +1,43 @@
 import { useEffect, useRef } from 'react';
 import { useSnapshot } from '@/session/snapshotStore';
 import type { Controller } from '@/session/useSessionController';
-import { BEAT_MS, cardName, clockSeconds, SLOW_DOWN_MS, type CardId } from './cards';
+import { EXERCISES } from '@/engine/exercises';
+import { BEAT_MS, beatWord, cardName, clockSeconds, slowRule, type CardId } from './cards';
 import type { Armed } from './store';
 
 /** The card's rule in a few words, for the set screen's small line ("Slow 5: 3 s down"). */
 export function cardHudLine(a: Armed): string {
   const short: Record<CardId, string> = {
     basic: '',
-    slow: '3 s down',
+    slow: `${slowRule(a.exercise).ms / 1000} s ${a.exercise === 'crunch' || a.exercise === 'pullup' ? 'up' : 'down'}`,
     perfect: 'all clean',
-    deep: 'go deep',
-    clock: `${clockSeconds(a.n)} s`,
-    beat: 'down on the beat',
+    deep: a.exercise === 'squat' ? 'below level' : 'go deep',
+    clock: `${clockSeconds(a.n, a.exercise)} s`,
+    beat: `${beatWord(a.exercise).toLowerCase()} on the beat`,
     plank: 'straight line',
     night: 'calm and steady',
   };
   const s = short[a.card];
-  return s ? `${cardName(a.card, a.n)}: ${s}` : cardName(a.card, a.n);
+  const name = cardName(a.card, a.n, a.exercise);
+  return s ? `${name}: ${s}` : name;
 }
 
 /** What the voice says as counting starts: the rule, once, in plain words. */
 function openingLine(a: Armed): string {
   switch (a.card) {
     case 'slow':
-      return 'Take three seconds to go down on each one.';
+      return slowRule(a.exercise).voice;
     case 'perfect':
       return 'Every rep in good form.';
     case 'deep':
-      return 'Elbows past a right angle.';
+      return a.exercise === 'squat' ? 'Thighs below level.' : 'Elbows past a right angle.';
     case 'clock':
-      return `${a.n} push-ups in ${clockSeconds(a.n)} seconds. The clock starts with your first rep.`;
+      return `${a.n} ${EXERCISES[a.exercise].unit} in ${clockSeconds(a.n, a.exercise)} seconds. The clock starts with your first rep.`;
     case 'beat':
-      return 'Go down on each beat.';
+      return a.exercise === 'crunch' ? 'Curl up on each beat.' : 'Go down on each beat.';
     case 'plank':
     case 'night':
-      return 'Keep a straight line.';
+      return a.exercise === 'sidePlank' ? 'Keep a straight line, on each side.' : 'Keep a straight line.';
     default:
       return '';
   }
@@ -67,16 +69,19 @@ export function CardCoach({ ctrl, card }: { ctrl: Controller; card: Armed }) {
   useEffect(() => {
     if (reps <= lastRep.current || !rep) return;
     lastRep.current = reps;
-    if (card.card === 'slow' && reps < card.n && rep.bottomT - rep.startT < SLOW_DOWN_MS) say('Slower on the way down.');
+    const slow = slowRule(card.exercise);
+    if (card.card === 'slow' && reps < card.n && rep.bottomT - rep.startT < slow.ms)
+      say(card.exercise === 'crunch' || card.exercise === 'pullup' ? 'Slower on the way up.' : 'Slower on the way down.');
   }, [reps, rep, card, say]);
 
   // On the beat: a spoken beat while counting, until the card's reps are done.
   const beatOn = card.card === 'beat' && counting && reps < card.n;
   useEffect(() => {
     if (!beatOn) return;
-    const id = setInterval(() => say('Down'), BEAT_MS);
+    const word = beatWord(card.exercise);
+    const id = setInterval(() => say(word), BEAT_MS);
     return () => clearInterval(id);
-  }, [beatOn, say]);
+  }, [beatOn, say, card.exercise]);
 
   // Beat the clock: the clock starts with the first rep; the voice calls ten and five seconds left.
   // (Kept apart from the effect: a new rep must not cancel the calls already set.)
@@ -84,7 +89,7 @@ export function CardCoach({ ctrl, card }: { ctrl: Controller; card: Armed }) {
   useEffect(() => {
     if (card.card !== 'clock' || reps < 1 || clockStarted.current) return;
     clockStarted.current = true;
-    const total = clockSeconds(card.n) * 1000;
+    const total = clockSeconds(card.n, card.exercise) * 1000;
     const since = rep ? Math.max(0, rep.endT - rep.startT) : 0;
     for (const [left, line] of [
       [10_000, 'Ten seconds left.'],

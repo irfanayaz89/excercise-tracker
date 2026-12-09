@@ -181,7 +181,7 @@ describe('card size at the edges', () => {
 describe('judging at the edges', () => {
   it('an empty set misses every card, and says how far it got', () => {
     for (const id of CARD_IDS) {
-      const ex = CARDS[id].exercise === 'plank' ? plank(0) : set([]);
+      const ex = CARDS[id].exercises !== 'any' && CARDS[id].exercises.includes('plank') ? plank(0) : set([]);
       const v = judge(id, 5, ex);
       expect(v.won).toBe(false);
       expect(v.got).toBe(0);
@@ -288,10 +288,10 @@ describe('judging at the edges', () => {
     expect(judge('night', 15, plank(undefined))).toMatchObject({ won: false, got: 0 });
   });
 
-  it('a push-up card played with planks (or the other way) never wins', () => {
+  it('a rep card played with planks (or the other way) never wins; side planks play hold cards', () => {
     expect(judge('slow', 3, plank(60_000)).why).toBe('This set was a different exercise.');
     expect(judge('plank', 3, set(reps(10, 3000))).won).toBe(false);
-    expect(judge('plank', 3, plank(60_000, { exercise: 'sidePlank' })).won).toBe(false);
+    expect(judge('plank', 3, plank(60_000, { exercise: 'sidePlank' })).won).toBe(true);
   });
 
   it('a summary with no exercise is read as push-ups (older saved sets)', () => {
@@ -348,8 +348,8 @@ describe('dealing at the edges', () => {
     expect(canSwapHand(input)).toBe(false);
   });
 
-  it('nothing a card is played with: only the basic card', () => {
-    const input = at(12 * 60, ['squat'] as never[]);
+  it('nothing a card is played with (backflips only): only the basic card', () => {
+    const input = at(12 * 60, ['backflip'] as never[]);
     expect(drawable(input)).toEqual([]);
     expect(drawHand(input)).toEqual(['basic']);
     expect(canSwapHand(input)).toBe(false);

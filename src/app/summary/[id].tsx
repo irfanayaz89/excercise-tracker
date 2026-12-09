@@ -361,7 +361,13 @@ export default function SummaryScreen() {
       </View>
 
       {data.summary.challenge && (
-        <CardResult challenge={data.summary.challenge} fresh={fresh} played={data.card} paid={earned ? earned.minutes : null} />
+        <CardResult
+          challenge={data.summary.challenge}
+          exercise={data.summary.exercise}
+          fresh={fresh}
+          played={data.card}
+          paid={earned ? earned.minutes : null}
+        />
       )}
       <EarnedNote earned={earned} focus={focus} />
       <Highlights

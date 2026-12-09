@@ -11,8 +11,8 @@ import { deviceZone } from '@/screentime/time';
 import { Body, Button, Display, Label, LinkText } from '@/ui/primitives';
 import { space, type } from '@/ui/theme';
 import { haptic } from '@/ui/haptics';
-import { CARDS, cardName, cardSize, RARITY_NAME, unitsFor, type CardId } from './cards';
-import { canSwapHand, drawHand } from './draw';
+import { beatWord, CARDS, cardName, cardSize, clockSeconds, RARITY_NAME, slowRule, unitsFor, type CardId } from './cards';
+import { canSwapHand, cardExercise, drawHand } from './draw';
 import { CardHand, Deck, type HandCard } from './CardHand';
 import { arm, disarm, handKey, ownedCards, reveal, spendSwap, swapsFor, useChallenges } from './store';
 
@@ -45,19 +45,21 @@ export function CardsSection({ rules, skills, leftPe, pay, offered, day, step, n
   const [dealtNow, setDealtNow] = useState(false);
   const [picked, setPicked] = useState(1);
 
-  const hand: HandCard[] = ids.map((card) => {
-    const ex: Exercise = CARDS[card].exercise === 'any' ? pay : (CARDS[card].exercise as Exercise);
+  const hand: HandCard[] = ids.flatMap((card): HandCard[] => {
+    const ex = cardExercise(card, handInput, pay);
+    if (!ex) return [];
     const rate = boostedRate(rules.earning.rates[ex], ex, skills);
     const usual = unitsFor(rate, leftPe);
-    return card === 'basic'
-      ? { card, n: usual, usual: workText(rate, leftPe, EXERCISES[ex].unit) }
-      : { card, n: cardSize(card, Math.max(1, usual)) };
+    if (card === 'basic') return [{ card, n: usual, exercise: ex, usual: workText(rate, leftPe, EXERCISES[ex].unit) }];
+    const n = cardSize(card, Math.max(1, usual));
+    // A side plank's seconds are split over both sides: keep them even.
+    return [{ card, n: ex === 'sidePlank' ? Math.ceil(n / 2) * 2 : n, exercise: ex }];
   });
   // Nothing to draw (no earning exercise a card is played with): the usual price below is all there is.
   if (hand.length < 2) return null;
   const pick = Math.min(picked, hand.length - 1);
   const chosen = hand[pick];
-  const chosenEx: Exercise = CARDS[chosen.card].exercise === 'any' ? pay : (CARDS[chosen.card].exercise as Exercise);
+  const chosenEx = chosen.exercise;
 
   const play = () => {
     if (chosen.card === 'basic') disarm();
@@ -91,7 +93,7 @@ export function CardsSection({ rules, skills, leftPe, pay, offered, day, step, n
           <CardHand cards={hand} picked={pick} onPick={setPicked} dealt={!dealtNow} />
           <View accessibilityLiveRegion="polite" style={{ gap: space.xs }}>
             <View style={styles.row}>
-              <Display size={type.displayS}>{chosen.card === 'basic' ? 'The usual' : cardName(chosen.card, chosen.n)}</Display>
+              <Display size={type.displayS}>{chosen.card === 'basic' ? 'The usual' : cardName(chosen.card, chosen.n, chosenEx)}</Display>
               <Label>{`${RARITY_NAME[CARDS[chosen.card].rarity]} card`}</Label>
             </View>
             <Body tone="muted" size={type.note}>
@@ -115,7 +117,11 @@ export function CardsSection({ rules, skills, leftPe, pay, offered, day, step, n
             </Pressable>
           )}
           <Button
-            label={chosen.card === 'basic' ? `Start ${EXERCISES[chosenEx].label.toLowerCase()}` : `Play ${cardName(chosen.card, chosen.n)}`}
+            label={
+              chosen.card === 'basic'
+                ? `Start ${EXERCISES[chosenEx].label.toLowerCase()}`
+                : `Play ${cardName(chosen.card, chosen.n, chosenEx)}`
+            }
             size="lg"
             onPress={play}
           />
@@ -129,21 +135,27 @@ export function CardsSection({ rules, skills, leftPe, pay, offered, day, step, n
 }
 
 function whyText(card: CardId, h: HandCard): string {
+  const ex = h.exercise;
+  const slow = slowRule(ex);
   switch (card) {
     case 'basic':
       return `${h.usual ? h.usual[0].toUpperCase() + h.usual.slice(1) : 'The usual price'}, at any pace. Sloppy reps count half.`;
     case 'slow':
-      return 'Fewer reps, more control: every rep takes 3 seconds on the way down. The voice tells you if one was too quick.';
+      return `Fewer reps, more control: ${slow.part.toLowerCase()} takes ${slow.ms / 1000} seconds on every rep. The voice tells you if one was too quick.`;
     case 'perfect':
       return 'Fewer reps, but every one in good form. One sloppy rep and the card is missed (the reps still count).';
     case 'deep':
-      return 'Fewer reps, each one deep: elbows past a right angle at the bottom.';
+      return ex === 'squat'
+        ? 'Fewer squats, each one deep: thighs below level at the bottom.'
+        : 'Fewer reps, each one deep: elbows past a right angle at the bottom.';
     case 'clock':
-      return 'Quick and tense: the clock starts with your first rep. The voice calls 10 and 5 seconds left.';
+      return `Quick and tense: ${clockSeconds(h.n, ex)} seconds, starting with your first rep. The voice calls 10 and 5 seconds left.`;
     case 'beat':
-      return 'A rhythm game: the voice says "down" every 2.5 seconds. Reach the bottom on each beat.';
+      return `A rhythm game: the voice says "${beatWord(ex).toLowerCase()}" every 2.5 seconds. ${ex === 'crunch' ? 'Reach the top' : 'Reach the bottom'} on each beat.`;
     case 'plank':
-      return 'Not feeling push-ups? Hold a plank instead. Only straight-line time counts.';
+      return ex === 'sidePlank'
+        ? 'Hold a side plank, half the time on each side. Only straight-line time counts.'
+        : 'Hold a plank instead of reps. Only straight-line time counts.';
     case 'night':
       return 'A calm hold for late in the day, easy on your body before sleep.';
   }

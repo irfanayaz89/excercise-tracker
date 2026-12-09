@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { SessionSummary } from '@/engine/session';
+import type { Exercise } from '@/engine/types';
+import { EXERCISES } from '@/engine/exercises';
 import { Body, Button, Display, Label } from '@/ui/primitives';
 import { space, type } from '@/ui/theme';
 import { celebrate } from '@/ui/haptics';
-import { CARDS, cardName, isCardId } from './cards';
+import { cardName, isCardId } from './cards';
 import { CardFace, LandingCard } from './CardView';
 
 /**
@@ -14,11 +16,14 @@ import { CardFace, LandingCard } from './CardView';
  */
 export function CardResult({
   challenge,
+  exercise = 'pushup',
   fresh,
   played,
   paid,
 }: {
   challenge: NonNullable<SessionSummary['challenge']>;
+  /** The set's exercise (the card was played with it). */
+  exercise?: Exercise;
   /** Right after the set (animate); opened later from history, it just shows. */
   fresh: boolean;
   played?: { unlocked: string[]; newLines: number } | null;
@@ -35,13 +40,22 @@ export function CardResult({
     return () => clearTimeout(t);
   }, [fresh, won]);
   if (!id) return null;
-  const name = cardName(id, challenge.n);
-  const unit = CARDS[id].exercise === 'plank' ? 'seconds' : 'reps';
+  const name = cardName(id, challenge.n, exercise);
+  const unit = EXERCISES[exercise].kind === 'hold' ? 'seconds' : 'reps';
   const extras = [
     ...(played?.unlocked ?? []).filter(isCardId).map((u) => `New card for your collection: ${cardName(u, 10)}.`),
     ...(played && played.newLines > 0 ? ['Bingo! You finished a line on this week’s board.'] : []),
   ];
-  const card = <CardFace card={id} n={challenge.n} size="sm" stamp={won ? 'won' : 'missed'} stampDelayMs={fresh ? 900 : undefined} />;
+  const card = (
+    <CardFace
+      card={id}
+      n={challenge.n}
+      exercise={exercise}
+      size="sm"
+      stamp={won ? 'won' : 'missed'}
+      stampDelayMs={fresh ? 900 : undefined}
+    />
+  );
   return (
     <View style={styles.wrap}>
       <View style={styles.table}>{fresh ? <LandingCard kind={won ? 'won' : 'missed'}>{card}</LandingCard> : card}</View>
