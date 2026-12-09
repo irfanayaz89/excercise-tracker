@@ -4,9 +4,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } fr
 import type { SessionSnapshot } from '@/engine/session';
 import { Label, Strong } from '@/ui/primitives';
 import type { PreviewFit } from '@/ui/SkeletonOverlay';
-import { color, radius, space } from '@/ui/theme';
+import { move as color, radius, space, type } from '@/ui/theme';
 
-type Edge = 'left' | 'right';
+/** Lying-down exercises are cut off at the sides; a standing body (backflips) at the top or bottom. */
+type Edge = 'left' | 'right' | 'top' | 'bottom';
 
 interface Props {
   snap: SessionSnapshot;
@@ -53,7 +54,9 @@ export function AlignmentGuide({ snap, width, height, fit, insetTop, insetRight 
   };
   const X = (x: number) => Math.min(vis.right, Math.max(vis.left, fr.left + x * fr.width));
   const Y = (y: number) => Math.min(vis.bottom, Math.max(vis.top, fr.top + y * fr.height));
-  const zone = { x0: 0.04, x1: 0.96, y0: 0.3, y1: 0.96 };
+  // Standing to jump (backflips): a tall zone in the middle, with room above the head.
+  const standing = snap.exercise === 'backflip';
+  const zone = standing ? { x0: 0.2, x1: 0.8, y0: 0.14, y1: 0.97 } : { x0: 0.04, x1: 0.96, y0: 0.3, y1: 0.96 };
 
   const issue = f.ok ? null : f.issue;
   const soft = f.ok ? f.hint : null;
@@ -75,7 +78,12 @@ export function AlignmentGuide({ snap, width, height, fit, insetTop, insetRight 
       strong: true,
     };
   };
-  if (issue === 'show-feet' && feetEdge) edges = [slide(feetEdge, 'Feet')];
+  if (standing) {
+    // Standing: the feet leave the bottom of the picture, the head (or the jump's headroom) the top.
+    if (issue === 'show-feet') edges = [{ edge: 'bottom', label: 'Feet off this edge', action: 'Move further back', strong: true }];
+    else if (issue === 'show-head') edges = [{ edge: 'top', label: 'Head off this edge', action: 'Move further back', strong: true }];
+    else if (issue === 'move-back') edges = [{ edge: 'top', label: 'No room to jump', action: 'Move further back', strong: true }];
+  } else if (issue === 'show-feet' && feetEdge) edges = [slide(feetEdge, 'Feet')];
   else if (issue === 'show-head' && headEdge) edges = [slide(headEdge, 'Head')];
   else if (issue === 'move-back') {
     edges = [
@@ -142,16 +150,20 @@ function EdgeHint({
   const glow = useAnimatedStyle(() => ({ opacity: pulse.value }));
   const tint = strong ? color.cue : color.muted;
   // The glow sits on the visible frame edge (left of the HUD column on the right).
-  const glowLeft = edge === 'left' ? visible.left : visible.right - 16;
-  const chipStyle = edge === 'left' ? { left: visible.left + 24 } : { right: insetRight + 24 };
+  const across = edge === 'top' || edge === 'bottom';
+  const glowStyle = across
+    ? { left: visible.left, width: visible.right - visible.left, height: 16, top: edge === 'top' ? visible.top : visible.bottom - 16 }
+    : { left: edge === 'left' ? visible.left : visible.right - 16, width: 16, top: visible.top, height: visible.bottom - visible.top };
+  // Side edges: the chip on that side at the top. Top and bottom: centred near the top (the bottom
+  // of the screen is covered by the setup panel).
+  const chipStyle =
+    edge === 'left' ? { left: visible.left + 24 } : edge === 'right' ? { right: insetRight + 24 } : { left: visible.left + 24 };
   return (
     <>
-      <Animated.View
-        style={[styles.glow, { left: glowLeft, top: visible.top, height: visible.bottom - visible.top, backgroundColor: tint }, glow]}
-      />
-      <View style={[styles.chip, chipStyle, { top: insetTop, borderColor: tint }]}>
+      <Animated.View style={[styles.glow, glowStyle, { backgroundColor: tint }, glow]} />
+      <View style={[styles.chip, chipStyle, { top: insetTop + (edge === 'top' ? 24 : 0), borderColor: tint }]}>
         <Label tone={strong ? 'cue' : 'muted'}>{label}</Label>
-        <Strong size={17}>{action}</Strong>
+        <Strong size={type.callout}>{action}</Strong>
       </View>
     </>
   );
@@ -168,7 +180,7 @@ const styles = StyleSheet.create({
   },
   zoneLabel: { position: 'absolute', top: 8, left: 12 },
   body: { position: 'absolute', borderWidth: 2, borderRadius: radius.md, opacity: 0.9 },
-  glow: { position: 'absolute', width: 16, borderRadius: 8 },
+  glow: { position: 'absolute', borderRadius: 8 },
   chip: {
     position: 'absolute',
     gap: 2,

@@ -4,10 +4,66 @@ import type { BodyMetrics } from './types';
 
 export type RepPhase = 'top' | 'descending' | 'bottom' | 'ascending' | 'resting';
 
-export type RepFault = 'hips-sagging' | 'hips-piking' | 'rushed' | 'head-dropping';
+/**
+ * Push-ups: hips-sagging, hips-piking, rushed, head-dropping (hint).
+ * Crunches: sat-up (curled all the way up), feet-lifting, rushed, neck-pulling (hint).
+ */
+export type RepFault =
+  | 'hips-sagging'
+  | 'hips-piking'
+  | 'rushed'
+  | 'head-dropping'
+  | 'sat-up'
+  | 'feet-lifting'
+  | 'neck-pulling'
+  /** Front view: elbows flared out wide at the bottom. */
+  | 'elbows-flaring'
+  /** Front view: one side lower than the other. */
+  | 'uneven'
+  /** Push-ups: knees bent (dropped towards the floor) mid-set, when kneeling isn't allowed. */
+  | 'knees-bent'
+  /** Squats: the chest folded far forward at the bottom (the hips doing the work, not the legs). */
+  | 'leaning-forward'
+  /** Pull-ups: the body swung (hips travelling sideways or back and forth) during the pull. */
+  | 'swinging'
+  /** Pull-ups: dropped from the bar instead of lowering under control. */
+  | 'dropping'
+  /** Backflips: landed in a deep squat (hips below the knees) instead of absorbing and standing. */
+  | 'deep-landing'
+  /** Backflips: stepped or hopped after touching down instead of sticking the landing. */
+  | 'step-out';
 
-/** Why an attempt was not counted. */
-export type MissReason = 'not-deep-enough' | 'no-lockout' | 'too-slow';
+/** Small hints: they cost a few points but never make a rep unclean. */
+export const HINT_FAULTS: RepFault[] = ['head-dropping', 'neck-pulling'];
+
+/**
+ * Why an attempt was not counted. Push-ups: not-deep-enough, no-lockout.
+ * Crunches: not-high-enough, not-back-down. Both: too-slow.
+ */
+export type MissReason =
+  | 'not-deep-enough'
+  | 'no-lockout'
+  | 'too-slow'
+  | 'not-high-enough'
+  | 'not-back-down'
+  /** Pull-ups: the knees were driven up to swing the body over the bar (a kip), not a strict pull. */
+  | 'kipped'
+  /** Backflips: didn't turn far enough to land on the feet and stand. */
+  | 'under-rotated'
+  /** Backflips: hands went down to the floor on landing. */
+  | 'hands-down'
+  /** Backflips: landed on the knees. */
+  | 'knees-down'
+  /** Backflips: sat or fell down after landing (over- or under-rotated). */
+  | 'fell'
+  /** Backflips: turned forwards (a front flip), not backwards. */
+  | 'front-flip'
+  /** Backflips: hands touched the floor mid-flip (a back handspring or walkover). */
+  | 'handspring'
+  /** Backflips: turned sideways (a side flip, aerial or twist), not a straight back flip. */
+  | 'side-flip'
+  /** Backflips: far more time in the air than a standing flip: a raised take-off or a trampoline. */
+  | 'too-high';
 
 export interface RepRecord {
   index: number;
@@ -26,15 +82,36 @@ export interface RepRecord {
   score: number;
   /** True when the rep had no faults (hints like head position do not count). */
   clean: boolean;
+  /** Crunch: highest shoulder lift above rest, in degrees. */
+  peakLiftDeg?: number | null;
+  /** Squats: the deepest knee angle of the rep (degrees). */
+  minKneeDeg?: number | null;
+  /** Pull-ups: how far the mouth rose above the bar at the top, in shoulder widths (negative: below it). */
+  topClearance?: number | null;
+  /** Backflips: how far the body turned, take-off to the settled stand (degrees). */
+  rotationDeg?: number | null;
+  /** Backflips: take-off to touch-down (ms). */
+  flightMs?: number | null;
+  /** Backflips: highest hip rise above standing, in body lengths. */
+  jumpHeight?: number | null;
 }
 
 export interface MissRecord {
   t: number;
   reason: MissReason;
   minElbowDeg: number | null;
+  /** Backflips: how far the body turned (degrees). */
+  rotationDeg?: number | null;
+  /** Crunch: highest shoulder lift reached, in degrees. */
+  peakLiftDeg?: number | null;
 }
 
-export type RepEvent = { type: 'rep'; rep: RepRecord } | { type: 'miss'; miss: MissRecord } | { type: 'noise'; t: number };
+export type RepEvent =
+  | { type: 'rep'; rep: RepRecord }
+  | { type: 'miss'; miss: MissRecord }
+  | { type: 'noise'; t: number }
+  /** A fault seen after the rep was already counted (pull-ups: dropping on the way down). */
+  | { type: 'late-fault'; rep: RepRecord; fault: RepFault };
 
 export interface RepCalibration {
   topShoulderHeight: number | null;
@@ -51,6 +128,9 @@ interface Attempt {
   bodyLines: number[];
   hipOffsets: number[];
   necks: number[];
+  flares: number[];
+  tilts: number[];
+  knees: number[];
   lastDepthOk: boolean;
 }
 
@@ -78,6 +158,9 @@ const FORM_PCT = 0.15;
  * - elbow hidden → depth from shoulder drop alone, lockout from shoulder height
  * - shoulder drop unavailable (wrist hidden) → elbow angle alone
  */
+/** Least elbow travel (lockout to bottom) for a push-up to count. */
+const MIN_TRAVEL_DEG = 30;
+
 export class RepCounter {
   phase: RepPhase = 'top';
   count = 0;
@@ -141,7 +224,9 @@ export class RepCounter {
     const r = this.cfg.rep;
     const drop = this.dropRatio(m);
     if (m.elbowDeg !== null) {
-      if (m.elbowDeg > r.downElbowDeg) return false;
+      // Deep enough, and at least 30° of bend from the lockout in use: a
+      // bent-arm start can't turn small wiggles into reps.
+      if (m.elbowDeg > Math.min(r.downElbowDeg, this.upDeg - MIN_TRAVEL_DEG)) return false;
       // Elbow says deep; confirm with shoulder drop when we can measure it.
       return drop === null ? true : drop >= r.minDropRatio;
     }
@@ -265,6 +350,17 @@ export class RepCounter {
       faults.push('hips-piking');
     }
     if (f.enabled && durationMs < r.rushedRepMs) faults.push('rushed');
+    // Knees let down mid-set (a full start was straight-legged): the rep counts, flagged.
+    const knee = percentile(a.knees, FORM_PCT);
+    if (f.enabled && !this.cfg.allowKneeling && knee !== null && knee < this.cfg.plank.minKneeDeg - this.cfg.hold.kneeBendDeg)
+      faults.push('knees-bent');
+    // Front view: what head-on shows that side-on can't.
+    if (f.enabled && this.cfg.view === 'front') {
+      const flare = percentile(a.flares, 1 - FORM_PCT);
+      if (flare !== null && flare > this.cfg.front.flareFault) faults.push('elbows-flaring');
+      const tilt = percentile(a.tilts, 1 - FORM_PCT);
+      if (tilt !== null && tilt > this.cfg.front.tiltFault) faults.push('uneven');
+    }
     const hints: RepFault[] = f.enabled && minNeck !== null && minNeck < f.minNeckDeg ? ['head-dropping'] : [];
     const score = Math.max(0, 100 - faults.length * 30 - hints.length * 5);
 
@@ -298,6 +394,9 @@ export class RepCounter {
       bodyLines: [],
       hipOffsets: [],
       necks: [],
+      flares: [],
+      tilts: [],
+      knees: [],
       lastDepthOk: false,
     };
     this.track(a, m);
@@ -309,6 +408,9 @@ export class RepCounter {
     if (m.bodyLineDeg !== null) a.bodyLines.push(m.bodyLineDeg);
     if (m.hipOffset !== null) a.hipOffsets.push(m.hipOffset);
     if (m.neckDeg !== null) a.necks.push(m.neckDeg);
+    if (m.elbowFlare !== null && m.elbowFlare !== undefined) a.flares.push(m.elbowFlare);
+    if (m.shoulderTilt !== null && m.shoulderTilt !== undefined) a.tilts.push(m.shoulderTilt);
+    if (m.kneeDeg !== null) a.knees.push(m.kneeDeg);
   }
 }
 

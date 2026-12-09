@@ -6,20 +6,57 @@
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0C1A1D",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#120F1E",
     "ios": {
       "bundleIdentifier": "com.exercisetracker.trueline",
       "appleTeamId": "J26V956L84",
       "supportsTablet": false,
       "requireFullScreen": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
-        "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your push-ups. Video never leaves your phone.",
+        "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone. With proof photos turned on, one photo of each set is kept on your phone for a day.",
         "NSMotionUsageDescription": "Trueline uses motion sensors to check your phone is level before a set."
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1",
+              "1C8F.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "0A2A.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1",
+              "85F4.1"
+            ]
+          }
+        ]
       }
     },
     "android": {
       "package": "com.exercisetracker.trueline",
+      "allowBackup": false,
       "permissions": [
         "android.permission.CAMERA"
       ],
@@ -29,13 +66,25 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
+      "./plugins/withConfigChanges",
       "expo-router",
       "expo-font",
       "expo-sqlite",
       "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "enableRemoteNotifications": false
+        }
+      ],
       [
         "expo-screen-orientation",
         {
@@ -53,8 +102,17 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0C1A1D",
-          "imageWidth": 160
+          "backgroundColor": "#120F1E",
+          "imageWidth": 140
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone. With proof photos turned on, one photo of each set is kept on your phone for a day.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ]
     ],

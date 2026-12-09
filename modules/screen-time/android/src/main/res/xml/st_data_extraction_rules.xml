@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. Cloud backups: nothing at all. The app sets allowBackup="false" (app.json) so workout
+     history, body details and photos never go to Google Drive; excluding every folder here as well keeps
+     it that way whichever setting Android reads. Phone-to-phone transfers (cable or Wi-Fi, no server)
+     still move the history to a new phone, minus this module's prefs (blocking state is per phone). -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+    <exclude domain="device_root" path="." />
+    <exclude domain="device_file" path="." />
+    <exclude domain="device_database" path="." />
+    <exclude domain="device_sharedpref" path="." />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="sharedpref" path="trueline.screentime.xml" />
+  </device-transfer>
+</data-extraction-rules>

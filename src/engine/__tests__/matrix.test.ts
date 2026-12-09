@@ -249,7 +249,10 @@ describe('easy is forgiving', () => {
     const h = easy();
     h.segments([hold(3000, { bodyTiltDeg: 80 })]);
     expect(phase(h)).toBe('body-check');
-    expect(h.session.snapshot().plankIssues).toContain('get-down');
+    // Standing near a floor-level phone, the head is usually above the picture:
+    // either way the user is told to get down, not to show their head.
+    const s = h.session.snapshot();
+    expect(s.framing.issue === 'get-down' || s.plankIssues.includes('get-down')).toBe(true);
   });
 
   it('still does not count a quarter rep', () => {
@@ -306,6 +309,11 @@ describe('medium and hard keep their standards', () => {
       trunkTiltDeg: 15,
       shoulderHeight: 1.1,
       wristOffset: 0.7, // hands far in front of the shoulders
+      elbowStack: null,
+      forearmRise: null,
+      shoulderStack: null,
+      trunkLiftDeg: null,
+      footRise: null,
       torsoPx: 240,
       hipCenter: { x: 0.5, y: 0.6 },
     };
@@ -326,6 +334,11 @@ describe('medium and hard keep their standards', () => {
       trunkTiltDeg: 40,
       shoulderHeight: 1,
       wristOffset: 0.6,
+      elbowStack: null,
+      forearmRise: null,
+      shoulderStack: null,
+      trunkLiftDeg: null,
+      footRise: null,
       torsoPx: 240,
       hipCenter: { x: 0.5, y: 0.6 },
     };

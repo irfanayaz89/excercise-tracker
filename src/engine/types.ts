@@ -8,8 +8,12 @@
 /** BlazePose / MediaPipe Pose Landmarker indices (33 points). */
 export const LM = {
   nose: 0,
+  leftEye: 2,
+  rightEye: 5,
   leftEar: 7,
   rightEar: 8,
+  mouthLeft: 9,
+  mouthRight: 10,
   leftShoulder: 11,
   rightShoulder: 12,
   leftElbow: 13,
@@ -115,6 +119,31 @@ export interface BodyMetrics {
   shoulderHeight: number | null;
   /** Horizontal wrist offset from the shoulder, in torso lengths. */
   wristOffset: number | null;
+  /** Horizontal elbow offset from the shoulder, in torso lengths (forearm plank: elbows under shoulders). */
+  elbowStack: number | null;
+  /** Height difference between wrist and elbow, in torso lengths (≈ 0 when the forearm lies on the floor). */
+  forearmRise: number | null;
+  /**
+   * How far the other shoulder sits above this side's shoulder, in torso lengths.
+   * Side plank: the shoulders stack (about 0.6–0.8); rolling towards the floor or
+   * the ceiling shrinks it. Null when the other shoulder is not clearly visible.
+   */
+  shoulderStack: number | null;
+  /**
+   * Crunch: how far the shoulders are lifted, as the angle of the hip→shoulder
+   * line above horizontal (0 = lying flat, 90 = sitting up straight). Not roll
+   * corrected; the crunch counter measures it from the user's own resting angle.
+   */
+  trunkLiftDeg: number | null;
+  /** Ankle height above the hip, in torso lengths (crunch: feet lifting off the floor). */
+  footRise: number | null;
+  /**
+   * Front view only: how far the elbows stick out past the shoulders, in
+   * shoulder widths (push-ups: flaring elbows). Null side-on, where it can't be seen.
+   */
+  elbowFlare?: number | null;
+  /** Front view only: one shoulder lower than the other, in shoulder widths (an uneven rep). */
+  shoulderTilt?: number | null;
   /** Shoulder-to-hip distance in pixels. */
   torsoPx: number;
   /** Hip centre in normalized coordinates, for identity tracking. */
@@ -123,3 +152,16 @@ export interface BodyMetrics {
 
 /** How the phone stands during a set; picked by the user. */
 export type PhoneOrientation = 'landscape' | 'portrait';
+
+/**
+ * Where the camera sees you from. side: the phone beside you, seeing your
+ * profile (full form checks). front: the phone in front of you, facing you
+ * (counts reps and checks what can be seen head-on).
+ */
+export type CameraView = 'side' | 'front';
+
+/** What the set is: push-ups, crunches, pull-ups and backflips are counted, planks are timed. */
+export type Exercise = 'pushup' | 'squat' | 'crunch' | 'plank' | 'sidePlank' | 'pullup' | 'backflip';
+
+/** High plank on straight arms, or forearm plank with the forearms on the floor. */
+export type PlankVariant = 'high' | 'forearm';

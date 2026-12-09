@@ -4,6 +4,7 @@
 //
 
 import AVFoundation
+import CoreImage
 import Foundation
 import MediaPipeTasksVision
 import NitroModules
@@ -84,7 +85,13 @@ final class HybridPoseLandmarker: HybridPoseLandmarkerSpec {
     let ts = max(now, lastTimestampMs + 1)
     lastTimestampMs = ts
 
-    let orientation = Self.uiOrientation(frame.orientation)
+    // VisionCamera's left/right and UIImage's are opposite ways round. The front camera's frames are
+    // mirrored, and mirroring the landmarks afterwards (in JS) instead of before the turn turns them
+    // a further 180°, which happens to cancel that out, so the front camera has always come out
+    // upright. The back camera isn't mirrored: without the swap its picture reached the model, and
+    // the landmarks the app, upside down (found on an iPhone 13, iOS 27, with backflips).
+    let reported = Self.uiOrientation(frame.orientation)
+    let orientation = frame.isMirrored ? reported : Self.swapSides(reported)
     let rawW = Double(CVPixelBufferGetWidth(pixelBuffer))
     let rawH = Double(CVPixelBufferGetHeight(pixelBuffer))
     let rotated = orientation == .left || orientation == .right
@@ -126,6 +133,45 @@ final class HybridPoseLandmarker: HybridPoseLandmarkerSpec {
       return nil
     }
   }
+
+  func snapshot(frame: (any HybridFrameSpec), path: String, maxSide: Double, quality: Double) throws -> Bool {
+    guard frame.isValid,
+          let nativeFrame = frame as? any NativeFrame,
+          let sampleBuffer = nativeFrame.sampleBuffer,
+          let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return false }
+    // The same turn `detect` gives the model (see the note there), so the photo and the
+    // landmarks agree.
+    let reported = Self.uiOrientation(frame.orientation)
+    let orientation = frame.isMirrored ? reported : Self.swapSides(reported)
+    let ci = CIImage(cvPixelBuffer: pixelBuffer)
+    guard let cg = Self.ciContext.createCGImage(ci, from: ci.extent) else { return false }
+    let turned = UIImage(cgImage: cg, scale: 1, orientation: orientation)
+    let size = turned.size
+    let k = min(1, maxSide / max(size.width, size.height))
+    let out = CGSize(width: (size.width * k).rounded(), height: (size.height * k).rounded())
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let image = UIGraphicsImageRenderer(size: out, format: format).image { ctx in
+      if frame.isMirrored {
+        // JS mirrors the landmarks of a mirrored frame; mirror the photo the same way.
+        ctx.cgContext.translateBy(x: out.width, y: 0)
+        ctx.cgContext.scaleBy(x: -1, y: 1)
+      }
+      turned.draw(in: CGRect(origin: .zero, size: out))
+    }
+    guard let data = image.jpegData(compressionQuality: CGFloat(quality)) else { return false }
+    do {
+      try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+      return true
+    } catch {
+      setError("Snapshot failed: \(error.localizedDescription)")
+      return false
+    }
+  }
+
+  /// One Core Image context for snapshots (making one per photo is slow).
+  private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
   func close() throws {
     lock.lock()
@@ -173,6 +219,15 @@ final class HybridPoseLandmarker: HybridPoseLandmarkerSpec {
     case .left: return (y, 1 - x)
     case .down: return (1 - x, 1 - y)
     default: return (x, y)
+    }
+  }
+
+  /// Left for right and right for left; up and down stay.
+  private static func swapSides(_ o: UIImage.Orientation) -> UIImage.Orientation {
+    switch o {
+    case .left: return .right
+    case .right: return .left
+    default: return o
     }
   }
 
