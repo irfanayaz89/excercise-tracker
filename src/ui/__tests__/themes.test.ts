@@ -63,11 +63,14 @@ describe.each(versions)('%s', (_name, p) => {
 
 describe('saved theme names', () => {
   test('removed themes move to the closest one, anything unknown to the default', () => {
-    expect(toThemeName('classic')).toBe('amber');
-    expect(toThemeName('charge')).toBe('sage');
+    expect(toThemeName('classic')).toBe('living');
+    expect(toThemeName('charge')).toBe('living');
+    expect(toThemeName('sage')).toBe('living');
+    expect(toThemeName('amber')).toBe('living');
     expect(toThemeName('dusk')).toBe('lavender');
     expect(toThemeName('lavender')).toBe('lavender');
     expect(toThemeName(null)).toBe(DEFAULT_THEME);
-    expect(toThemeName('nope')).toBe('graphite');
+    expect(toThemeName('nope')).toBe(DEFAULT_THEME);
+    expect(DEFAULT_THEME).toBe('living');
   });
 });

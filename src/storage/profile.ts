@@ -23,11 +23,21 @@ export const BODY_TARGETS: BodyTarget[] = ['leaner', 'stronger', 'fitter', 'move
 export const aimFor = (t: BodyTarget | null): Aim =>
   t === 'leaner' ? 'lose-fat' : t === 'stronger' ? 'get-stronger' : t === 'fitter' ? 'stay-active' : 'less-screen';
 
-/** Strength goal: a number of strict reps in one set of push-ups or pull-ups. */
+/** The exercises a strength goal can be set for, in the order they are offered. */
+export const BIG_SET_EXERCISES = ['pushup', 'pullup', 'squat', 'crunch', 'plank', 'sidePlank'] as const;
+export type BigSetExercise = (typeof BIG_SET_EXERCISES)[number];
+
+/**
+ * Strength goal: strict reps in one set, or for a plank or side plank the seconds held in one go
+ * (each side, for a side plank).
+ */
 export interface RepGoal {
-  exercise: 'pushup' | 'pullup';
+  exercise: BigSetExercise;
   reps: number;
 }
+
+/** The highest goal each exercise allows: reps, or seconds for the holds. */
+export const BIG_SET_MAX: Record<BigSetExercise, number> = { pushup: 100, pullup: 50, squat: 200, crunch: 200, plank: 600, sidePlank: 300 };
 
 export interface WeighIn {
   at: number;
@@ -79,7 +89,7 @@ export const LIMITS = {
   heightCm: [120, 230],
   weightKg: [35, 250],
   days: [2, 7],
-  reps: [1, 100],
+  reps: [1, 600],
   waistCm: [50, 200],
   phoneHours: [0, 16],
 } as const;
@@ -143,8 +153,11 @@ export function normalizeProfile(raw: unknown): Profile | null {
     targetKg: typeof o.targetKg === 'number' && Number.isFinite(o.targetKg) ? clamp(o.targetKg, LIMITS.weightKg) : null,
     pace: PACES.includes(o.pace as Pace) ? (o.pace as Pace) : d.pace,
     repGoal:
-      rg && (rg.exercise === 'pushup' || rg.exercise === 'pullup') && typeof rg.reps === 'number'
-        ? { exercise: rg.exercise, reps: Math.round(clamp(rg.reps, LIMITS.reps)) }
+      rg && BIG_SET_EXERCISES.includes(rg.exercise as BigSetExercise) && typeof rg.reps === 'number' && Number.isFinite(rg.reps)
+        ? {
+            exercise: rg.exercise as BigSetExercise,
+            reps: Math.round(clamp(rg.reps, [1, BIG_SET_MAX[rg.exercise as BigSetExercise]])),
+          }
         : null,
     daysPerWeek: Math.round(num(o.daysPerWeek, d.daysPerWeek, LIMITS.days)),
     startedAt: d.startedAt,

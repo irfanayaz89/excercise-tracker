@@ -213,7 +213,7 @@ export const themeRestart: string | null = takeReload();
 /** The app's colours for this launch. */
 export const color: Palette = scheme === 'light' ? theme.light : theme.dark;
 
-export const font = {
+const ANYBODY_FONTS = {
   /** Anybody at fixed widths (made from the variable font in assets/fonts). */
   wide: 'AnybodyWideBlack',
   narrow: 'AnybodyNarrowBold',
@@ -229,7 +229,27 @@ export const font = {
   /** Figures that change (clocks, counts in rows): Archivo with tabular numbers, not a monospace face. */
   mono: 'Archivo_400Regular',
   monoMed: 'Archivo_600SemiBold',
-} as const;
+};
+
+/**
+ * Living light and Graphite set everything in Geist, like the intro: light for headlines and big numbers,
+ * regular for text, medium where Lavender uses semibold.
+ */
+const GEIST_FONTS: typeof ANYBODY_FONTS = {
+  wide: 'Geist_300Light',
+  narrow: 'Geist_300Light',
+  display: 'Geist_300Light',
+  displayBlack: 'Geist_300Light',
+  displayMed: 'Geist_400Regular',
+  body: 'Geist_400Regular',
+  bodyMed: 'Geist_400Regular',
+  bodySemi: 'Geist_500Medium',
+  bodyBold: 'Geist_500Medium',
+  mono: 'Geist_400Regular',
+  monoMed: 'Geist_500Medium',
+};
+
+export const font: Readonly<typeof ANYBODY_FONTS> = themeName === 'lavender' ? ANYBODY_FONTS : GEIST_FONTS;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, huge: 48 } as const;
 

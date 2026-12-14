@@ -55,7 +55,7 @@ import {
   useScreenTimeTick,
   type ScreenTimeState,
 } from '@/screentime/store';
-import { formatClock, formatMin, formatShort, nextLock, summarizeDays, workText } from '@/screentime/summary';
+import { formatClock, formatMin, formatShort, nextLock, stepWord, summarizeDays, workText } from '@/screentime/summary';
 import { maxSteps, priceAt, stepPrice } from '@/screentime/earn';
 import type { Suggestion } from '@/screentime/adapt';
 import { deviceZone } from '@/screentime/time';
@@ -80,8 +80,8 @@ const LIMITS: [number | null, string][] = [
   [120, '2 h'],
   [180, '3 h'],
 ];
-/** The day's most, in whole steps of the ladder. */
-const CAPS = [60, 120, 180, 240];
+/** The day's most, in whole steps of the ladder (15 or 30 min). */
+const CAPS = [30, 60, 90, 120];
 
 const STRICTNESS: Record<Strictness, { label: string; hint: string }> = {
   nudge: { label: 'Nudge', hint: 'Changes apply at once and the blocked screen offers "1 more minute" three times a day.' },
@@ -703,7 +703,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
       </View>
       {e.enabled && (
         <View style={styles.pad}>
-          <Strong size={type.note}>{firstNow === e.firstStepPe ? 'The first hour takes' : 'Today the first hour takes'}</Strong>
+          <Strong size={type.note}>{`${firstNow === e.firstStepPe ? 'The first' : 'Today the first'} ${stepWord(e.stepMin)} takes`}</Strong>
           {offeredExercises(settings.backflip).map((x) => (
             <View key={x} style={styles.rateRow}>
               <Body size={type.note}>{EXERCISES[x].label}</Body>
@@ -713,7 +713,7 @@ function EarningSection({ st, change }: { st: ScreenTimeState; change: (p: Parti
             </View>
           ))}
           <Body size={type.caption} tone="muted">
-            {`Each hour after takes twice the work of the one before (${Array.from({ length: maxSteps(st.rules) }, (_, i) => workText(st.rules.earning.rates.pushup, stepPrice(st.rules, i), 'push-ups').replace(' push-ups', '')).join(', ')} push-ups), and work carries over from set to set. Flagged reps count half.`}
+            {`Each ${stepWord(e.stepMin)} after takes twice the work of the one before (${Array.from({ length: maxSteps(st.rules) }, (_, i) => workText(st.rules.earning.rates.pushup, stepPrice(st.rules, i), 'push-ups').replace(' push-ups', '')).join(', ')} push-ups), and work carries over from set to set. Flagged reps count half.`}
           </Body>
           <Rule style={{ marginVertical: space.sm }} />
           <View style={styles.adaptRow}>

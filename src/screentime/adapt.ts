@@ -1,5 +1,5 @@
 import { effectiveStrictness } from './rules';
-import { workText } from './summary';
+import { stepWord, workText } from './summary';
 import type { Zone } from './time';
 import type { DayLog, ScreenTimeRules, Strictness } from './types';
 
@@ -99,6 +99,7 @@ export function adapt(
   const max = adaptMax(effectiveStrictness(rules, now));
   const e = rules.earning;
   const price = (offset: number) => workText(e.rates.pushup, e.firstStepPe * 2 ** offset, 'push-ups');
+  const first = `the first extra ${stepWord(e.stepMin)}`;
 
   const heavyDays = week.filter(heavy).length;
   const calm3 = [1, 2, 3].every((n) => {
@@ -121,11 +122,11 @@ export function adapt(
   if (good7) {
     offset = -1;
     raisedOn = null;
-    reasons.push(`A week inside your free time: today the first extra hour takes ${price(-1)}.`);
+    reasons.push(`A week inside your free time: today ${first} takes ${price(-1)}.`);
   } else if (calm3 && basis.offset > 0) {
     offset = basis.offset - 1;
     if (offset === 0) raisedOn = null;
-    reasons.push(`3 calm days: the first extra hour is down to ${price(Math.min(offset, max))}.`);
+    reasons.push(`3 calm days: ${first} is down to ${price(Math.min(offset, max))}.`);
   } else if (heavyDays >= 3) {
     if (basis.offset <= 0) {
       offset = 1;
@@ -140,7 +141,7 @@ export function adapt(
   offset = Math.max(-1, Math.min(max, offset));
   if (offset > 0 && !reasons.length) {
     reasons.push(
-      `You leaned on extra time on ${heavyDays} of the last 7 days${offset === 2 ? ', two weeks running' : ''}, so the first extra hour takes ${price(offset)}.`,
+      `You leaned on extra time on ${heavyDays} of the last 7 days${offset === 2 ? ', two weeks running' : ''}, so ${first} takes ${price(offset)}.`,
     );
   }
 

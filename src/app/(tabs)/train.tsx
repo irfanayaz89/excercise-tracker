@@ -11,7 +11,7 @@ import { unlockedSet, useSkills } from '@/features/skills/store';
 import { kgToLb, lbToKg, scaleKcal, weightPlan, workoutKcal } from '@/fitness/energy';
 import { ProjectionCard } from '@/features/energy/Projection';
 import { dayMonth, kcal, weight, WHY_LABELS } from '@/fitness/format';
-import { goalProgress, planWorkoutKcalPerDay, setsKcal } from '@/fitness/goal';
+import { goalProgress, planWorkoutKcalPerDay, repGoalText, setsKcal } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
 import { dailyTotals, firstSessionAt, listSessions, listSessionsSince, sameRows, type SessionRow } from '@/storage/history';
 import { bodyOf, LIMITS, useProfile, withWeighIn, type Profile } from '@/storage/profile';
@@ -389,8 +389,7 @@ function SkillsCard({ focus, backflipOn, onOpen }: { focus: Exercise; backflipOn
 
 function goalTitle(p: Profile): string {
   if (p.aim === 'lose-fat' && p.targetKg !== null) return `Get to ${weight(p.targetKg, p.units)}`;
-  if (p.aim === 'get-stronger' && p.repGoal)
-    return `${p.repGoal.reps} ${p.repGoal.exercise === 'pullup' ? 'pull-ups' : 'push-ups'} in one set`;
+  if (p.aim === 'get-stronger' && p.repGoal) return repGoalText(p.repGoal);
   if (p.aim === 'less-screen') return `${p.daysPerWeek} workout days a week, earning your screen time`;
   return `${p.daysPerWeek} workout days a week`;
 }

@@ -1,239 +1,282 @@
-import { useEffect } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  BlurMask,
+  Canvas,
+  Circle,
+  Group,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  usePathValue,
+  vec,
+  type SkPathBuilder,
+} from '@shopify/react-native-skia';
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
-  interpolate,
   runOnJS,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
-import { color, font } from '@/ui/theme';
+import { geist, orb } from '@/features/onboarding/orb/theme';
+import { BODY, MARK } from './mark';
 
 /**
- * The opening moment, picking up exactly where the phone's own splash leaves off (same mark, same
- * size, same place: keep MARK_WIDTH in step with `imageWidth` in app.json).
+ * The opening moment, picking up exactly where the phone's own launch screen leaves off: the same
+ * dotted body in a push-up, the same arc of earned time, the same true line (keep MARK_WIDTH in
+ * step with `imageWidth` in app.json; the dots come from the same drawing as assets/splash-icon.png).
  *
- * The mark is a "T" whose crossbar is a spirit level. It tips as if the phone were just set down,
- * the bubble runs to the high side, then everything settles dead level: Trueline's idea, a phone
- * standing true on the floor so every rep counts. The true line then draws out to both edges and
- * the name appears, before the app fades in underneath.
+ * Then it acts out the app: two push-ups, and each one lights more of the arc, the time you earn
+ * back. The true line runs out to both edges, the name appears, and it all fades into the app.
+ * Always on the Living light ground, like the launch screen, whatever the app's theme.
  */
-export const MARK_WIDTH = 140;
+export const MARK_WIDTH = 288;
 
-// Mark geometry, in the same unit box as the icon artwork (scratch render.swift): bounds x 0.06…0.94, y 0.205…0.94.
-const B = { x: 0.06, y: 0.205, w: 0.88, h: 0.735 };
+const DOWN = 0.2; // how far the body drops at the bottom of a rep, in radians about the feet
+const LAYER_ALPHA = [0.9, 0.68, 0.48] as const;
+const INK = '238, 245, 247';
+const ACC = '79, 216, 194';
+const GLOW = '42, 127, 134';
+const C = MARK.size / 2;
 
 export function AnimatedSplash({ onDone }: { onDone: () => void }) {
-  const { width: screenW } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const M = MARK_WIDTH / B.w;
-  const px = (v: number) => v * M;
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
-  const tilt = useSharedValue(0); // degrees
-  const line = useSharedValue(0); // 0…1, the true line drawing out
-  const word = useSharedValue(0); // 0…1, the name
-  const out = useSharedValue(0); // 0…1, fading away
-  const phone = useSharedValue(0); // 0…1, the phone and its apps appearing
-  const clear = useSharedValue(0); // 0…1, the apps drifting away
+  const theta = useSharedValue(0); // the push-up: 0 at the top, DOWN at the bottom
+  const lit = useSharedValue(0); // 0…1 of the arc in light
+  const pulse = useSharedValue(0); // the arc flaring when it fills
+  const ext = useSharedValue(0); // 0…1, the line running out to the edges
+  const word = useSharedValue(0);
+  const out = useSharedValue(0);
+  const still = useSharedValue(1); // the launch image, until the drawing has taken over
 
   useEffect(() => {
+    // The launch image covers the first frames while the canvas comes up, then steps aside.
+    still.value = withDelay(160, withTiming(0, { duration: 0 }));
     if (reduced) {
+      lit.value = 1;
       out.value = withDelay(
-        250,
+        350,
         withTiming(1, { duration: 250 }, (fin) => fin && runOnJS(onDone)()),
       );
       return;
     }
-    // A busy phone first: the apps, a few with badges, then they drift off as the level settles.
-    phone.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) });
-    clear.value = withDelay(420, withTiming(1, { duration: 760, easing: Easing.inOut(Easing.cubic) }));
-    // Set down a little crooked, rock once, then settle level.
-    tilt.value = withSequence(
-      withTiming(-7, { duration: 260, easing: Easing.out(Easing.cubic) }),
-      withSpring(0, { damping: 7, stiffness: 120, mass: 0.7 }),
-    );
-    line.value = withDelay(950, withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }));
-    word.value = withDelay(1100, withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }));
+    const down = { duration: 320, easing: Easing.inOut(Easing.cubic) };
+    const up = { duration: 280, easing: Easing.out(Easing.cubic) };
+    theta.value = withDelay(200, withSequence(withTiming(DOWN, down), withTiming(0, up), withTiming(DOWN, down), withTiming(0, up)));
+    // Each press up earns light: half the arc, then the rest.
+    lit.value = withDelay(520, withSequence(withTiming(0.5, up), withDelay(320, withTiming(1, up))));
+    pulse.value = withDelay(1420, withSequence(withTiming(1, { duration: 160 }), withTiming(0, { duration: 700 })));
+    ext.value = withDelay(1400, withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }));
+    word.value = withDelay(1600, withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }));
     out.value = withDelay(
-      1950,
+      2450,
       withTiming(1, { duration: 380, easing: Easing.in(Easing.quad) }, (fin) => fin && runOnJS(onDone)()),
     );
-  }, [reduced, tilt, line, word, out, phone, clear, onDone]);
+  }, [reduced, theta, lit, pulse, ext, word, out, still, onDone]);
 
-  const vialStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.value}deg` }] }));
-  // The bubble runs uphill: opposite the tilt, a little behind it.
-  // (A plain number: animated styles run on the UI thread and can't call back into JS helpers.)
-  const run = px(0.2);
-  const bubbleStyle = useAnimatedStyle(() => ({ transform: [{ translateX: interpolate(tilt.value, [-8, 0, 8], [run, 0, -run]) }] }));
-  const lineStyle = useAnimatedStyle(() => ({ opacity: line.value === 0 ? 0 : 1, transform: [{ scaleX: line.value }] }));
-  const wordStyle = useAnimatedStyle(() => ({ opacity: word.value, transform: [{ translateY: (1 - word.value) * 14 }] }));
+  const onLayout = (e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
+
   const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - out.value }));
-  const frameStyle = useAnimatedStyle(() => ({
-    opacity: phone.value * (1 - clear.value),
-    transform: [{ scale: 0.96 + phone.value * 0.04 + clear.value * 0.06 }],
-  }));
-  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 + out.value * 0.06 }] }));
-
-  // Vial pieces, relative to the mark's bounds.
-  const vial = { left: px(0.06 - B.x), top: px(0.205 - B.y), width: px(0.88), height: px(0.27) };
-  const vialCentreY = px(0.34 - B.y);
-  const bubble = { left: px(0.375 - B.x), top: px(0.2775 - B.y), width: px(0.25), height: px(0.125) };
+  const stillStyle = useAnimatedStyle(() => ({ opacity: still.value }));
+  const wordStyle = useAnimatedStyle(() => ({ opacity: word.value, transform: [{ translateY: (1 - word.value) * 12 }] }));
 
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.root, rootStyle]} accessibilityLabel="Trueline">
-      {/* The phone, busy with apps, around the mark. */}
-      <Animated.View style={[styles.phone, frameStyle]}>
-        <View style={styles.notch} />
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, styles.root, rootStyle]}
+      onLayout={onLayout}
+      accessibilityLabel="Trueline"
+    >
+      {size && <Mark w={size.w} theta={theta} lit={lit} pulse={pulse} ext={ext} out={out} />}
+      <Animated.View style={[styles.still, stillStyle]}>
+        <Image source={require('../../../assets/splash-icon.png')} style={{ width: MARK_WIDTH, height: MARK_WIDTH }} />
       </Animated.View>
-      {APPS.map((a, i) => (
-        <AppTile key={i} app={a} order={i} phone={phone} clear={clear} tilt={tilt} />
-      ))}
-      <View style={{ width: MARK_WIDTH, height: px(B.h) }}>
-        {/* The true line, behind the mark, through the vial's centre. */}
-        <Animated.View style={[styles.trueLine, { top: vialCentreY - 1, left: MARK_WIDTH / 2 - screenW / 2, width: screenW }, lineStyle]} />
-        <Animated.View style={[StyleSheet.absoluteFill, markStyle]}>
-          {/* Stem */}
-          <View
-            style={[styles.stem, { left: px(0.435 - B.x), top: px(0.5 - B.y), width: px(0.13), height: px(0.44), borderRadius: px(0.065) }]}
-          />
-          {/* Crossbar: the vial, which tips and settles */}
-          <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: MARK_WIDTH, height: px(0.27) + vial.top }, vialStyle]}>
-            <View style={[styles.vial, vial, { borderRadius: vial.height / 2, borderWidth: px(0.04) }]}>
-              <Animated.View
-                style={[
-                  {
-                    position: 'absolute',
-                    left: bubble.left - vial.left - px(0.2),
-                    top: -px(0.02),
-                    width: bubble.width + px(0.4),
-                    height: vial.height,
-                  },
-                  bubbleStyle,
-                ]}
-              >
-                <Svg width="100%" height="100%">
-                  <Defs>
-                    <RadialGradient id="glow" cx="50%" cy="50%" rx="50%" ry="50%">
-                      <Stop offset="0" stopColor={color.vial} stopOpacity={0.35} />
-                      <Stop offset="1" stopColor={color.vial} stopOpacity={0} />
-                    </RadialGradient>
-                  </Defs>
-                  <Ellipse cx="50%" cy="50%" rx="50%" ry="62%" fill="url(#glow)" />
-                </Svg>
-              </Animated.View>
-            </View>
-            {[-0.175, 0.175].map((dx) => (
-              <View
-                key={dx}
-                style={[
-                  styles.tick,
-                  { left: px(0.5 + dx - 0.013 - B.x), top: px(0.275 - B.y), width: px(0.026), height: px(0.13), borderRadius: px(0.013) },
-                ]}
-              />
-            ))}
-            <Animated.View style={[styles.bubble, bubble, { borderRadius: bubble.height / 2 }, bubbleStyle]}>
-              <View
-                style={[styles.glint, { left: px(0.035), top: px(0.022), width: px(0.1), height: px(0.034), borderRadius: px(0.017) }]}
-              />
-            </Animated.View>
-          </Animated.View>
-        </Animated.View>
-      </View>
       <Animated.View style={[styles.words, wordStyle]}>
-        <Animated.Text style={styles.name}>TRUELINE</Animated.Text>
-        <Animated.Text style={styles.tag}>Scroll less. Stay focused.</Animated.Text>
+        <View style={styles.nameRow}>
+          <View style={styles.nameDot} />
+          <Animated.Text style={styles.name}>Trueline</Animated.Text>
+        </View>
+        <Animated.Text style={styles.tag}>Scroll less. Earn it back.</Animated.Text>
       </Animated.View>
     </Animated.View>
   );
 }
 
-/** App tiles around the mark (offsets from the centre, in pt), a gap where the mark sits. */
-const TILE = 34;
-const APPS: { x: number; y: number; tint: string; badge?: boolean }[] = [
-  { x: -62, y: -150, tint: '#5B6CF0', badge: true },
-  { x: 0, y: -150, tint: '#E4572E' },
-  { x: 62, y: -150, tint: '#2BB3A3' },
-  { x: -62, y: -96, tint: '#B05FD8' },
-  { x: 0, y: -96, tint: '#3D8BFD', badge: true },
-  { x: 62, y: -96, tint: '#F2994A' },
-  { x: -62, y: 96, tint: '#27AE60' },
-  { x: 0, y: 96, tint: '#EB5A8C' },
-  { x: 62, y: 96, tint: '#5B6CF0', badge: true },
-  { x: -62, y: 150, tint: '#F2C94C' },
-  { x: 0, y: 150, tint: '#2D9CDB' },
-  { x: 62, y: 150, tint: '#E4572E' },
-];
+/** The arm, bending at the elbow as the shoulder drops: the same rows of dots the artwork draws. */
+function addArm(p: SkPathBuilder, layer: number, c: number, s: number) {
+  'worklet';
+  const [px, py] = MARK.pivot;
+  const { shoulder, hand, r, step, dr } = MARK.arm;
+  const sx = px + (shoulder[0] - px) * c - (shoulder[1] - py) * s;
+  const sy = py + (shoulder[0] - px) * s + (shoulder[1] - py) * c;
+  const [hx, hy] = hand;
+  const half = Math.hypot(shoulder[0] - hx, shoulder[1] - hy) / 2;
+  const d = Math.hypot(sx - hx, sy - hy);
+  let ex = (sx + hx) / 2;
+  let ey = (sy + hy) / 2;
+  if (d < half * 2) {
+    // The elbow bends back, toward the feet.
+    const lift = Math.sqrt(half * half - (d / 2) * (d / 2));
+    const nx = -(hy - sy) / d;
+    const ny = (hx - sx) / d;
+    const flip = ex + nx * lift < ex - nx * lift ? 1 : -1;
+    ex += nx * lift * flip;
+    ey += ny * lift * flip;
+  }
+  const segs = [
+    [sx, sy, ex, ey],
+    [ex, ey, hx, hy],
+  ];
+  for (const [ax, ay, bx, by] of segs) {
+    const L = Math.max(Math.hypot(bx - ax, by - ay), 1e-6);
+    const n = Math.max(1, Math.ceil(L / step));
+    const nx = -(by - ay) / L;
+    const ny = (bx - ax) / L;
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      for (const o of [-0.5, 0, 0.5]) {
+        if ((o === 0 ? 0 : 1) !== layer) continue;
+        p.addCircle(ax + (bx - ax) * t + nx * o * r * 1.4, ay + (by - ay) * t + ny * o * r * 1.4, dr);
+      }
+    }
+  }
+  if (layer === 0) p.addCircle(hx, hy, dr);
+}
 
-/** One app: jitters while the phone is crooked, then drifts outward and fades, one after another. */
-function AppTile({
-  app,
-  order,
-  phone,
-  clear,
-  tilt,
-}: {
-  app: (typeof APPS)[number];
-  order: number;
-  phone: SharedValue<number>;
-  clear: SharedValue<number>;
-  tilt: SharedValue<number>;
-}) {
-  const len = Math.hypot(app.x, app.y) || 1;
-  const style = useAnimatedStyle(() => {
-    const t = Math.min(1, Math.max(0, clear.value * 1.6 - order * 0.05));
-    return {
-      opacity: phone.value * (1 - t),
-      transform: [
-        { translateX: app.x + (app.x / len) * 46 * t },
-        { translateY: app.y + (app.y / len) * 46 * t },
-        { rotate: `${tilt.value * (order % 2 === 0 ? 0.8 : -0.8)}deg` },
-        { scale: 1 - t * 0.35 },
-      ],
-    };
+/** The body's dots on one brightness layer, turned about the feet by `theta` (the push-up). */
+function addBody(p: SkPathBuilder, layer: number, theta: number) {
+  'worklet';
+  const [px, py] = MARK.pivot;
+  const c = Math.cos(theta);
+  const s = Math.sin(theta);
+  for (const [x, y, r, l] of BODY) {
+    if (l !== layer) continue;
+    const dx = x - px;
+    const dy = y - py;
+    p.addCircle(px + dx * c - dy * s, py + dx * s + dy * c, r);
+  }
+  if (layer < 2) addArm(p, layer, c, s);
+}
+
+/** The arc's beads: those in light up to `lit` (on), or the dim rest. */
+function addArc(p: SkPathBuilder, lit: number, on: boolean) {
+  'worklet';
+  const { cx, cy, r, a0, a1, n, dr } = MARK.arc;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    if (t <= lit !== on) continue;
+    const a = a0 + (a1 - a0) * t;
+    p.addCircle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, on ? dr * 1.25 : dr);
+  }
+}
+
+type Props = {
+  w: number;
+  theta: SharedValue<number>;
+  lit: SharedValue<number>;
+  pulse: SharedValue<number>;
+  ext: SharedValue<number>;
+  out: SharedValue<number>;
+};
+
+/** The mark, drawn in the launch image's own pixels and placed exactly where the image sits. */
+function Mark({ w, theta, lit, pulse, ext, out }: Props) {
+  const k = MARK_WIDTH / MARK.size;
+  // The screen's edges, in the image's pixels.
+  const left = C - w / 2 / k;
+  const right = C + w / 2 / k;
+
+  const body0 = usePathValue((p) => {
+    'worklet';
+    addBody(p, 0, theta.value);
   });
+  const body1 = usePathValue((p) => {
+    'worklet';
+    addBody(p, 1, theta.value);
+  });
+  const body2 = usePathValue((p) => {
+    'worklet';
+    addBody(p, 2, theta.value);
+  });
+  const arcOn = usePathValue((p) => {
+    'worklet';
+    addArc(p, lit.value, true);
+  });
+  const arcOff = usePathValue((p) => {
+    'worklet';
+    addArc(p, lit.value, false);
+  });
+  const arcGlow = useDerivedValue(() => Math.min(1, lit.value * 3) * 0.4 + pulse.value * 0.6);
+
+  // The true line: the same dots, more of them as it runs out to the edges.
+  const ends = useDerivedValue(() => {
+    const { x0, x1 } = MARK.line;
+    return [x0 + (left - x0) * ext.value, x1 + (right - x1) * ext.value];
+  });
+  const line = usePathValue((p) => {
+    'worklet';
+    const { x0, y, gap, dr } = MARK.line;
+    const [l, r] = ends.value;
+    for (let i = Math.ceil((l - x0) / gap); x0 + i * gap <= r; i++) p.addCircle(x0 + i * gap, y, dr);
+  });
+  const lineStart = useDerivedValue(() => vec(ends.value[0], MARK.line.y));
+  const lineEnd = useDerivedValue(() => vec(ends.value[1], MARK.line.y));
+  // Centred like the launch image; it grows a touch as it leaves.
+  const transform = useDerivedValue(() => [
+    { translateX: w / 2 },
+    { translateY: 0 },
+    { scale: k * (1 + out.value * 0.06) },
+    { translateX: -C },
+    { translateY: 0 },
+  ]);
+
+  const [g0, g1] = MARK.glow;
   return (
-    <Animated.View style={[styles.app, { backgroundColor: app.tint }, style]}>{app.badge && <View style={styles.badge} />}</Animated.View>
+    <Canvas style={styles.canvas}>
+      <Group transform={transform}>
+        <Circle cx={g0.x} cy={g0.y} r={g0.r}>
+          <RadialGradient c={vec(g0.x, g0.y)} r={g0.r} colors={[`rgba(${GLOW}, ${g0.a})`, `rgba(${GLOW}, 0)`]} />
+        </Circle>
+        <Circle cx={g1.x} cy={g1.y} r={g1.r}>
+          <RadialGradient c={vec(g1.x, g1.y)} r={g1.r} colors={[`rgba(${ACC}, ${g1.a})`, `rgba(${ACC}, 0)`]} />
+        </Circle>
+        <Path path={arcOff} color={`rgba(${INK}, 0.28)`} />
+        <Path path={arcOn} color={`rgb(${ACC})`} opacity={arcGlow}>
+          <BlurMask blur={16} style="normal" />
+        </Path>
+        <Path path={arcOn} color={`rgba(${ACC}, 0.95)`} />
+        <Path path={line}>
+          <LinearGradient
+            start={lineStart}
+            end={lineEnd}
+            colors={[`rgba(${ACC}, 0.18)`, `rgb(${ACC})`, `rgba(${ACC}, 0.18)`]}
+            positions={[0, 0.5, 1]}
+          />
+        </Path>
+        <Path path={body2} color={`rgba(${INK}, ${LAYER_ALPHA[2]})`} />
+        <Path path={body1} color={`rgba(${INK}, ${LAYER_ALPHA[1]})`} />
+        <Path path={body0} color={`rgba(${INK}, ${LAYER_ALPHA[0]})`} />
+      </Group>
+    </Canvas>
   );
 }
 
 const styles = StyleSheet.create({
-  phone: {
-    position: 'absolute',
-    width: 214,
-    height: 400,
-    borderRadius: 44,
-    borderWidth: 2,
-    borderColor: color.muted,
-    alignItems: 'center',
-  },
-  notch: { marginTop: 12, width: 64, height: 18, borderRadius: 9, backgroundColor: color.line },
-  app: { position: 'absolute', width: TILE, height: TILE, borderRadius: 10, opacity: 0 },
-  badge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#FF3B30',
-    borderWidth: 2,
-    borderColor: color.ground,
-  },
-  root: { backgroundColor: color.ground, alignItems: 'center', justifyContent: 'center', zIndex: 100 },
-  trueLine: { position: 'absolute', height: 2, backgroundColor: color.vial, opacity: 0.85 },
-  stem: { position: 'absolute', backgroundColor: color.chalk },
-  vial: { position: 'absolute', backgroundColor: color.surface, borderColor: color.chalk, overflow: 'hidden' },
-  tick: { position: 'absolute', backgroundColor: color.chalk, opacity: 0.6 },
-  bubble: { position: 'absolute', backgroundColor: color.vial },
-  glint: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.7)' },
-  words: { position: 'absolute', bottom: '22%', alignItems: 'center', gap: 6 },
-  name: { fontFamily: font.display, fontSize: 34, letterSpacing: 8, color: color.chalk },
-  tag: { fontFamily: font.body, fontSize: 14, letterSpacing: 0.5, color: color.muted },
+  root: { backgroundColor: orb.ground, alignItems: 'center', justifyContent: 'center', zIndex: 100 },
+  // A square band through the middle, the same box the launch image fills (height = the image's).
+  canvas: { position: 'absolute', left: 0, right: 0, height: MARK_WIDTH },
+  still: { position: 'absolute' },
+  words: { position: 'absolute', bottom: '22%', alignItems: 'center', gap: 8 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  nameDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: orb.acc },
+  name: { fontFamily: geist.light, fontSize: 34, letterSpacing: 0.5, color: orb.ink },
+  tag: { fontFamily: geist.regular, fontSize: 14, letterSpacing: 0.2, color: orb.muted },
 });

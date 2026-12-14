@@ -1,5 +1,6 @@
+import { EXERCISES, isTimed } from '@/engine/exercises';
 import type { SessionRow } from '@/storage/history';
-import type { Profile } from '@/storage/profile';
+import type { Profile, RepGoal } from '@/storage/profile';
 import { addKcal, setKcal, workoutKcal, ZERO_KCAL, type ExerciseBody, type Kcal } from './energy';
 
 /** How far along the goal is: 0–1, and whether it is met. */
@@ -47,14 +48,23 @@ export function goalProgress(p: Profile, rows: SessionRow[], now = Date.now()): 
   }
   if (p.aim === 'get-stronger' && p.repGoal) {
     const g = p.repGoal;
-    // The goal is a set of strict reps: reps flagged for form don't count towards it.
-    const best = rows.filter((r) => r.exercise === g.exercise && r.startedAt >= p.startedAt).reduce((m, r) => Math.max(m, r.cleanReps), 0);
+    const hold = isTimed(g.exercise);
+    // The goal is a set of strict reps: reps flagged for form don't count towards it. A hold counts
+    // only the time in good form; a side plank's time covers both sides, so each side gets half.
+    const score = (r: SessionRow) => (hold ? Math.floor(r.holdMs / 1000 / (EXERCISES[g.exercise].perSide ? 2 : 1)) : r.cleanReps);
+    const best = rows.filter((r) => r.exercise === g.exercise && r.startedAt >= p.startedAt).reduce((m, r) => Math.max(m, score(r)), 0);
     return {
       fraction: Math.min(1, best / g.reps),
       met: best >= g.reps,
       value: String(best),
       // The title above already says what the goal is: this line says what the number is.
-      unit: best === 1 ? 'clean rep in your best set' : 'clean reps in your best set',
+      unit: hold
+        ? EXERCISES[g.exercise].perSide
+          ? 'seconds each side in your best hold'
+          : 'seconds in your best hold'
+        : best === 1
+          ? 'clean rep in your best set'
+          : 'clean reps in your best set',
       of: `of ${g.reps}`,
     };
   }
@@ -123,3 +133,14 @@ export function daysSinceLastSet(rows: SessionRow[], now = Date.now()): number |
 export function planWorkoutKcalPerDay(p: Pick<Profile, 'weightKg' | 'heightCm' | 'sex' | 'daysPerWeek'>): number {
   return (workoutKcal({ weightKg: p.weightKg, heightCm: p.heightCm, sex: p.sex }).kcal * p.daysPerWeek) / 7;
 }
+
+/** What a strength goal is after its number: "push-ups in one set", "seconds of plank in one hold". */
+export function repGoalUnit(g: RepGoal): string {
+  if (g.exercise === 'plank') return 'seconds of plank in one hold';
+  if (g.exercise === 'sidePlank') return 'seconds of side plank, each side';
+  const unit = EXERCISES[g.exercise].unit;
+  return `${g.reps === 1 ? unit.replace(/(ch)?es$|s$/, (m, ch) => (ch ? 'ch' : '')) : unit} in one set`;
+}
+
+/** A strength goal in words: "20 push-ups in one set", "60 seconds of plank in one hold". */
+export const repGoalText = (g: RepGoal) => `${g.reps} ${repGoalUnit(g)}`;

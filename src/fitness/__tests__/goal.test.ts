@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import type { SessionRow } from '@/storage/history';
 import { defaultProfile, normalizeProfile, startProfile, withWeighIn, type Profile } from '@/storage/profile';
-import { activeDaysThisWeek, daysSinceLastSet, goalProgress, setsKcal, weekStart, weekStreak } from '../goal';
+import { activeDaysThisWeek, daysSinceLastSet, goalProgress, repGoalText, setsKcal, weekStart, weekStreak } from '../goal';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: () => {} } }));
 
@@ -62,6 +62,32 @@ describe('goal progress', () => {
     expect(goalProgress(p, [...rows, row({ exercise: 'pullup', totalReps: 8, cleanReps: 8 })], NOW).met).toBe(true);
   });
 
+  test('get stronger with a hold: the longest hold in good form, in seconds (each side for a side plank)', () => {
+    const plank = base({ aim: 'get-stronger', repGoal: { exercise: 'plank', reps: 60 } });
+    const rows = [
+      row({ exercise: 'plank', totalReps: 0, cleanReps: 0, holdMs: 45_400 }),
+      row({ exercise: 'plank', totalReps: 0, cleanReps: 0, holdMs: 90_000, startedAt: plank.startedAt - DAY }), // before the goal
+    ];
+    expect(goalProgress(plank, rows, NOW)).toMatchObject({ value: '45', of: 'of 60', met: false, unit: 'seconds in your best hold' });
+    expect(goalProgress(plank, [...rows, row({ exercise: 'plank', holdMs: 61_000 })], NOW).met).toBe(true);
+    // A side plank's time covers both sides: 100 s in all is 50 s each side.
+    const side = base({ aim: 'get-stronger', repGoal: { exercise: 'sidePlank', reps: 45 } });
+    expect(goalProgress(side, [row({ exercise: 'sidePlank', holdMs: 100_000 })], NOW)).toMatchObject({
+      value: '50',
+      met: true,
+      unit: 'seconds each side in your best hold',
+    });
+  });
+
+  test('a strength goal reads as one set or one hold', () => {
+    expect(repGoalText({ exercise: 'pushup', reps: 20 })).toBe('20 push-ups in one set');
+    expect(repGoalText({ exercise: 'pullup', reps: 1 })).toBe('1 pull-up in one set');
+    expect(repGoalText({ exercise: 'crunch', reps: 1 })).toBe('1 crunch in one set');
+    expect(repGoalText({ exercise: 'squat', reps: 30 })).toBe('30 squats in one set');
+    expect(repGoalText({ exercise: 'plank', reps: 60 })).toBe('60 seconds of plank in one hold');
+    expect(repGoalText({ exercise: 'sidePlank', reps: 45 })).toBe('45 seconds of side plank, each side');
+  });
+
   test('stay active: distinct workout days this week', () => {
     const p = base({ aim: 'stay-active', daysPerWeek: 3 });
     const rows = [row({}), row({ startedAt: NOW - 3_600_000 }), row({ startedAt: NOW - DAY }), row({ startedAt: NOW - 5 * DAY })];
@@ -110,13 +136,22 @@ describe('weekly streaks', () => {
 describe('profile storage', () => {
   test('bad or missing fields fall back and stay in range', () => {
     expect(normalizeProfile(null)).toBeNull();
-    const p = normalizeProfile({ aim: 'fly', age: 4, heightCm: 999, weightKg: 'x', pace: 3, repGoal: { exercise: 'plank', reps: 5 } })!;
+    const p = normalizeProfile({ aim: 'fly', age: 4, heightCm: 999, weightKg: 'x', pace: 3, repGoal: { exercise: 'backflip', reps: 5 } })!;
     expect(p.aim).toBe('lose-fat');
     expect(p.age).toBe(16);
     expect(p.heightCm).toBe(230);
     expect(p.weightKg).toBe(75);
     expect(p.pace).toBe(0.5);
     expect(p.repGoal).toBeNull();
+  });
+
+  test('every big-set exercise is kept, within its own limit', () => {
+    expect(normalizeProfile({ repGoal: { exercise: 'plank', reps: 900 } })!.repGoal).toEqual({ exercise: 'plank', reps: 600 });
+    expect(normalizeProfile({ repGoal: { exercise: 'sidePlank', reps: 45 } })!.repGoal).toEqual({ exercise: 'sidePlank', reps: 45 });
+    expect(normalizeProfile({ repGoal: { exercise: 'squat', reps: 500 } })!.repGoal).toEqual({ exercise: 'squat', reps: 200 });
+    expect(normalizeProfile({ repGoal: { exercise: 'pushup', reps: 250 } })!.repGoal).toEqual({ exercise: 'pushup', reps: 100 });
+    expect(normalizeProfile({ repGoal: { exercise: 'crunch', reps: 0 } })!.repGoal).toEqual({ exercise: 'crunch', reps: 1 });
+    expect(normalizeProfile({ repGoal: { exercise: 'pullup', reps: Number.NaN } })!.repGoal).toBeNull();
   });
 
   test('one weigh-in per day; the latest becomes the current weight', () => {

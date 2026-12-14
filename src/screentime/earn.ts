@@ -19,14 +19,14 @@ export interface EarnInput {
    */
   boost?: number;
   /**
-   * The set won a challenge card (features/challenges): it pays the rest of the hour it was picked
+   * The set won a challenge card (features/challenges): it pays the rest of the step it was picked
    * for, however little work it took. Cards ask for less work done a harder way; a missed card earns
-   * like any set. Never more than one hour, and never past the day's most.
+   * like any set. Never more than one step, and never past the day's most.
    */
   cardWon?: boolean;
   /**
-   * The ladder step the card was picked for. A card sized for one hour never tops up a later, dearer
-   * one (another set may have opened the hour in between): then it earns like any set.
+   * The ladder step the card was picked for. A card sized for one step never tops up a later, dearer
+   * one (another set may have opened the step in between): then it earns like any set.
    */
   cardStep?: number;
 }
@@ -66,7 +66,7 @@ function flipRoom(rules: ScreenTimeRules, log: DayLog): number {
 
 /** Where the day stands on the ladder. */
 export interface Ladder {
-  /** Steps already opened today (hours earned, at the default step). */
+  /** Steps already opened today. */
   steps: number;
   /** Push-up equivalents done towards the next step, and what the next step costs in all. */
   donePe: number;
@@ -75,7 +75,7 @@ export interface Ladder {
   full: boolean;
 }
 
-/** What step `n` (0 = the first after the daily limit) costs on the plan: 10, 20, 40, 80… push-up equivalents. */
+/** What step `n` (0 = the first after the daily limit) costs on the plan: 15, 30, 60, 120… push-up equivalents at the default. */
 export function stepPrice(rules: ScreenTimeRules, n: number): number {
   return rules.earning.firstStepPe * 2 ** n;
 }
@@ -94,7 +94,7 @@ export function priceAt(rules: ScreenTimeRules, state: AdaptState | null, n: num
  * Climb the ladder with the day's work, set by set. Each step costs twice the one before, and work
  * left over after a step counts towards the next, so one big set and several small ones pay the
  * same. A step's price is fixed when work on it starts: a price that changes later in the day
- * (late at night) never applies to an hour already under way.
+ * (late at night) never applies to a step already under way.
  */
 function climb(rules: ScreenTimeRules, work: { pe: number; at: number }[], price: (n: number, at: number) => number, now: number): Ladder {
   const most = maxSteps(rules);
@@ -143,7 +143,7 @@ export type EarnResult = {
   log: DayLog;
   /** This set reached the day's most. */
   capped: boolean;
-  /** Where the ladder stands after this set: what the next hour costs and how much is done. */
+  /** Where the ladder stands after this set: what the next step costs and how much is done. */
   ladder: Ladder;
   reason: 'earned' | 'progress' | 'disabled' | 'demo' | 'duplicate' | 'nothing' | 'cap-reached' | 'flip-limit';
   /** Backflips only: some of this set's flips were past the day's earning limit. */
@@ -178,7 +178,7 @@ export function earnFromSet(
   const flipLimited = pe < full;
   if (pe <= 0) return { ...out('flip-limit'), flipLimited };
   if (before.full) return { ...out('cap-reached'), capped: true };
-  // A won card tops this set up to exactly what the current hour still needs (backflips never play cards).
+  // A won card tops this set up to exactly what the current step still needs (backflips never play cards).
   const cardHour = input.cardStep === undefined || input.cardStep === before.steps;
   if (input.cardWon && cardHour && input.summary.exercise !== 'backflip') pe = Math.max(pe, before.pricePe - before.donePe);
   const after = climb(rules, [...workOf(log), { pe, at: now }], price, now);
