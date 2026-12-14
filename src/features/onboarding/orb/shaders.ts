@@ -181,7 +181,7 @@ export const BOX_VS = `attribute vec2 a_q; uniform vec4 u_box; void main(){gl_Po
 
 /** A soft accent glow behind the dots, fading out before the top and bottom of the picture (no hard edge). */
 export const GLOW_FS = `
-precision mediump float;
+precision highp float;
 uniform vec2 u_res; uniform float u_dpr; uniform vec2 u_c; uniform float u_R; uniform float u_glow; uniform vec3 u_acc;
 void main(){
   vec2 fc=vec2(gl_FragCoord.x/u_dpr,u_res.y-gl_FragCoord.y/u_dpr);
@@ -212,9 +212,13 @@ void main(){
   gl_FragColor=v_c*mix(hard,soft,v_soft);
 }`;
 
-/** Living light: a slow aurora behind the whole screen that answers each step. */
+/**
+ * Living light: a slow aurora behind the whole screen that answers each step. Full precision: on a
+ * real iPhone mediump is 16-bit, which turns the noise blocky and rounds away the slow drift, so the
+ * field looks different and stands still (the Simulator runs mediump at full precision and hides it).
+ */
 export const LIGHT_FS = `
-precision mediump float;
+precision highp float;
 uniform vec2 uRes; uniform float uT, uPhase, uDark, uEnergy, uGlow, uGlowY, uGlowW, uSharp, uHor, uLine, uDawn, uCool;
 uniform vec3 uC0, uC1, uC2, uC3;
 float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
