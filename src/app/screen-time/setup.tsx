@@ -10,8 +10,6 @@ import { availability, getScreenTime, markSetUp, saveRules, screenTimeNow, syncS
 import { formatMin, ladderText } from '@/screentime/summary';
 import { applyTier, FEELS, TIERS, type Feel, type Tier } from '@/screentime/tiers';
 import type { LockTime, ScreenTimeRules, Strictness } from '@/screentime/types';
-import { EXERCISE_IDS } from '@/engine/exercises';
-import type { Exercise } from '@/engine/types';
 import { AccessArt } from '@/features/screentime/AccessArt';
 import { FixedHeader, Glass, Glow, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { usePalette } from '@/ui/palette';
@@ -52,11 +50,11 @@ export default function ScreenTimeSetup() {
   const guard = useTapGuard();
   const st = getScreenTime();
   const reconnect = st.meta.setUp;
-  // The intro's plan: how tough, what scrolling does to you, and the exercise to start with after.
-  const params = useLocalSearchParams<{ tier?: string; feel?: string; then?: string }>();
+  // The intro's plan: how tough and what scrolling does to you. Opened from the intro, setup returns to Today.
+  const params = useLocalSearchParams<{ tier?: string; feel?: string; intro?: string }>();
   const tier = !reconnect && TIERS.includes(params.tier as Tier) ? (params.tier as Tier) : null;
   const feel = (params.feel ?? '').split(',').filter((f): f is Feel => FEELS.includes(f as Feel));
-  const then = EXERCISE_IDS.includes(params.then as Exercise) ? (params.then as Exercise) : null;
+  const fromIntro = params.intro === '1';
   const STEPS = useMemo(() => (tier ? FROM_INTRO : ALL_STEPS), [tier]);
   const [step, setStep] = useState<Step>(reconnect ? 'access' : STEPS[0]);
   const [rules, setRules] = useState<ScreenTimeRules>(() =>
@@ -140,9 +138,11 @@ export default function ScreenTimeSetup() {
         markSetUp(pickedBlocked);
         // Screen time is on: the press buzzed when tapped, the win lands once it's set up.
         haptic.success();
-        // From the intro, the first set comes next: earning the first minutes is the point.
-        if (then) router.replace({ pathname: '/exercise/[id]', params: { id: then } });
-        else goToFocus();
+        // From the intro, back to Today underneath (the intro put it there); otherwise on to Focus.
+        if (fromIntro) {
+          if (router.canGoBack()) router.back();
+          else router.replace('/');
+        } else goToFocus();
       }, 0),
     );
   };
