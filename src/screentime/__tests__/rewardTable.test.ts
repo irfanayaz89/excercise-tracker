@@ -41,37 +41,38 @@ const r = rules();
 /** Minutes one set opens on a fresh day. */
 const first = (s: SessionSummary) => earnFromSet(london, r, freshDay(london, NOW), { summary: s, sessionId: 's', demo: false }, NOW).minutes;
 
-describe('the first hour, in each exercise', () => {
+describe('the first 30 min, in each exercise', () => {
   test.each([
-    ['9 push-ups (one short)', reps('pushup', 9), 0],
-    ['10 push-ups', reps('pushup', 10), 60],
-    ['12 push-ups, 4 flagged (10 PE)', reps('pushup', 12, 8), 60],
-    ['4 pull-ups', reps('pullup', 4), 60],
-    ['25 crunches', reps('crunch', 25), 60],
-    ['60 s plank', hold('plank', 60_000), 60],
-    ['30 s side plank (5 PE)', hold('sidePlank', 30_000), 0],
-    ['30 push-ups (the first two hours)', reps('pushup', 30), 120],
-  ])('%s: %i min', (_name, s, minutes) => {
+    ['14 push-ups (one short)', 0, reps('pushup', 14)],
+    ['15 push-ups', 30, reps('pushup', 15)],
+    ['18 push-ups, 6 flagged (15 PE)', 30, reps('pushup', 18, 12)],
+    ['6 pull-ups', 30, reps('pullup', 6)],
+    ['38 crunches', 30, reps('crunch', 38)],
+    ['90 s plank', 30, hold('plank', 90_000)],
+    ['60 s side plank (10 PE)', 0, hold('sidePlank', 60_000)],
+    ['45 push-ups (the first two steps)', 60, reps('pushup', 45)],
+  ])('%s: %i min', (_name, minutes, s) => {
     expect(first(s)).toBe(minutes);
   });
 });
 
 describe('a day of sets', () => {
-  test('sets of 20 push-ups: an hour, an hour, then three sets for the third, two more for the fourth', () => {
+  test('sets of 20 push-ups: 30 min, then two sets for the next 30, three for the last, then the day’s most', () => {
     let log: DayLog = freshDay(london, NOW);
     const earned: number[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 7; i++) {
       const res = earnFromSet(london, r, log, { summary: reps('pushup', 20), sessionId: `s${i}`, demo: false }, NOW + i * 60_000);
       earned.push(res.minutes);
       log = res.log;
     }
-    // Totals 20, 40, 60, 80, 100, 120, 140, 160: steps at 10, 30, 70 and 150 push-ups.
-    expect(earned).toEqual([60, 60, 0, 60, 0, 0, 0, 60, 0]);
-    expect(log.earnedMin).toBe(240);
+    // Totals 20, 40, 60, 80, 100, 120, 140: steps at 15, 45 and 105 push-ups, then the most (1 h 30 min).
+    expect(earned).toEqual([30, 0, 30, 0, 0, 30, 0]);
+    expect(log.earnedMin).toBe(90);
   });
 
   test('two sets of 10 pay the same as one of 20', () => {
     const one = first(reps('pushup', 20));
+    expect(one).toBe(30);
     const a = earnFromSet(london, r, freshDay(london, NOW), { summary: reps('pushup', 10), sessionId: 'a', demo: false }, NOW);
     const b = earnFromSet(london, r, a.log, { summary: reps('pushup', 10), sessionId: 'b', demo: false }, NOW);
     expect(a.minutes + b.minutes).toBe(one);

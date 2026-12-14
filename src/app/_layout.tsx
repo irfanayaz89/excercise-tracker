@@ -1,6 +1,7 @@
 import { Archivo_400Regular, Archivo_600SemiBold } from '@expo-google-fonts/archivo';
+import { Geist_200ExtraLight, Geist_300Light, Geist_400Regular, Geist_500Medium } from '@expo-google-fonts/geist';
 import { useFonts } from 'expo-font';
-import { router, Stack, useGlobalSearchParams, usePathname } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -67,6 +68,11 @@ export default function RootLayout() {
     AnybodyBlack130: require('../../assets/fonts/AnybodyBlack130.ttf'),
     Archivo_400Regular,
     Archivo_600SemiBold,
+    // The first-launch intro's face (src/features/onboarding/orb).
+    Geist_200ExtraLight,
+    Geist_300Light,
+    Geist_400Regular,
+    Geist_500Medium,
   });
 
   useScreenTimeSync();
@@ -104,16 +110,17 @@ function useReminders() {
 
 /**
  * The clock is light on the night screens (Focus and its parts, the Android app list, the live set) and over sheets
- * (Settings and what opens from it, over a dimmed screen, on iPhone); otherwise it follows the phone.
+ * (Settings and what opens from it, over a dimmed screen, on iPhone) and on the intro, which is always dark;
+ * otherwise it follows the phone.
  */
 function useClockStyle(): 'light' | 'dark' {
   const path = usePathname();
-  const { redo } = useGlobalSearchParams<{ redo?: string }>();
   const night = (path.startsWith('/screen-time') && path !== '/screen-time/setup') || path === '/pick-apps' || path === '/session';
   // Only iPhone shows these as a sheet over a dimmed screen; Android opens them full screen, where a
   // light clock vanished on the light themes.
-  const sheet = Platform.OS === 'ios' && (path === '/settings' || (path === '/welcome' && !!redo));
-  if (night || sheet) return 'light';
+  const sheet = Platform.OS === 'ios' && path === '/settings';
+  // The intro is always on its own dark ground (Living light), sheet or not.
+  if (night || sheet || path === '/welcome') return 'light';
   return scheme === 'light' ? 'dark' : 'light';
 }
 

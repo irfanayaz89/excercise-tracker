@@ -6,17 +6,16 @@ import type { Palette } from './theme';
  * and the blocked screen), which is always on its darker ground. Every pair of text and ground
  * is checked for contrast in src/ui/__tests__/themes.test.ts.
  *
- * Sage, Lavender and Amber are built from one tonal scale each (50 to 900, all at the same
- * lightness and chroma at 300). The 300 step is the accent on dark grounds, with the 900 end as
+ * Lavender is built from one tonal scale (50 to 900). The 300 step is the accent on dark grounds, with the 900 end as
  * the ink on it; light grounds use the 50 to 200 steps and a deeper accent for text.
  */
-export type ThemeName = 'graphite' | 'sage' | 'lavender' | 'amber';
-export const THEME_NAMES: ThemeName[] = ['graphite', 'lavender', 'sage', 'amber'];
+export type ThemeName = 'living' | 'graphite' | 'lavender';
+export const THEME_NAMES: ThemeName[] = ['living', 'graphite', 'lavender'];
 /** What a new install starts on (with dark). Existing users keep their own: see src/ui/theme.ts. */
-export const DEFAULT_THEME: ThemeName = 'graphite';
+export const DEFAULT_THEME: ThemeName = 'living';
 
 /** Themes that were removed, and the closest one now (so a saved choice still means something). */
-const RENAMED: Record<string, ThemeName> = { classic: 'amber', charge: 'sage', dusk: 'lavender' };
+const RENAMED: Record<string, ThemeName> = { classic: 'living', charge: 'living', sage: 'living', amber: 'living', dusk: 'lavender' };
 
 export interface Theme {
   title: string;
@@ -27,6 +26,74 @@ export interface Theme {
   /** What Still changes on top of `dark`. */
   still: Partial<Palette>;
 }
+
+/**
+ * Living light: the intro's look carried through the app. A near-black ground, pale ink and one
+ * teal that only shows up as light; Geist type (see `font` in src/ui/theme.ts).
+ */
+const LIVING_DARK: Palette = {
+  ground: '#05070E',
+  ground2: 'rgba(207, 230, 242, 0.03)',
+  surface: '#0B1018',
+  raised: '#121924',
+  line: '#26313C',
+  lineSoft: '#19212B',
+  chalk: '#EEF5F7',
+  chalk2: '#B3C3CB',
+  muted: '#81949E',
+  faint: '#5F707A',
+  vial: '#4FD8C2',
+  vialGradient: ['#86E9D9', '#3FC4AE'],
+  vialInk: '#03130F',
+  vialText: '#6FE0CD',
+  good: '#7ED98F',
+  goodSoft: '#7ED98F22',
+  cue: '#F2B45A',
+  cueSoft: '#F2B45A22',
+  fault: '#FF6B5B',
+  faultSoft: '#FF6B5B22',
+  scrim: 'rgba(3, 5, 10, 0.55)',
+  scrimStrong: 'rgba(3, 5, 10, 0.82)',
+  glow: ['rgba(79, 216, 194, 0.20)', 'rgba(52, 118, 168, 0.22)', 'rgba(32, 96, 110, 0.30)'],
+  glass: 'rgba(207, 230, 242, 0.055)',
+  glassLine: 'rgba(207, 230, 242, 0.11)',
+  feature: ['#0C2426', '#11584F'],
+  onFeature: '#F2FAF9',
+  onFeatureMuted: 'rgba(242, 250, 249, 0.74)',
+  dusk: '#9FC4E8',
+};
+
+const LIVING_LIGHT: Palette = {
+  ground: '#EEF4F4',
+  ground2: 'rgba(5, 19, 26, 0.04)',
+  surface: '#E2EBEB',
+  raised: '#D5E0E1',
+  line: '#AEBFC1',
+  lineSoft: '#C6D4D5',
+  chalk: '#06141A',
+  chalk2: '#22363E',
+  muted: '#475B63',
+  faint: '#627780',
+  vial: '#0E8070',
+  vialGradient: ['#0E7E6F', '#0A6357'],
+  vialInk: '#FFFFFF',
+  vialText: '#0A6A5D',
+  good: '#1C7A52',
+  goodSoft: '#1C7A5222',
+  cue: '#9A5600',
+  cueSoft: '#9A560022',
+  fault: '#B93224',
+  faultSoft: '#B9322422',
+  scrim: 'rgba(6, 20, 26, 0.35)',
+  scrimStrong: 'rgba(6, 20, 26, 0.72)',
+  glow: ['rgba(79, 216, 194, 0.40)', 'rgba(120, 180, 220, 0.38)', 'rgba(90, 170, 170, 0.36)'],
+  glass: 'rgba(255, 255, 255, 0.72)',
+  glassLine: 'rgba(255, 255, 255, 0.95)',
+  feature: ['#123A3A', '#0F6E62'],
+  onFeature: '#FFFFFF',
+  onFeatureMuted: 'rgba(255, 255, 255, 0.84)',
+  dusk: '#3E6A96',
+};
 
 /** Graphite: a neutral dark grey with one clear blue. Quiet, like a pro tool. */
 const GRAPHITE_DARK: Palette = {
@@ -91,71 +158,6 @@ const GRAPHITE_LIGHT: Palette = {
   onFeature: '#FFFFFF',
   onFeatureMuted: 'rgba(255, 255, 255, 0.82)',
   dusk: '#4B6FB8',
-};
-
-/** Sage: a soft green from the sage scale (300 #A8CBA0). Fresh air, a run in the park. */
-const SAGE_DARK: Palette = {
-  ground: '#0E1610',
-  ground2: 'rgba(238, 245, 236, 0.03)',
-  surface: '#142018',
-  raised: '#1B2A1F',
-  line: '#2B3F2F',
-  lineSoft: '#213226',
-  chalk: '#EEF5EC',
-  chalk2: '#CAD8C7',
-  muted: '#90A68D',
-  faint: '#637761',
-  vial: '#A8CBA0',
-  vialGradient: ['#BCDBB4', '#86B97D'],
-  vialInk: '#122612',
-  vialText: '#A8CBA0',
-  good: '#5FD3C0',
-  goodSoft: '#5FD3C022',
-  cue: '#F5B54B',
-  cueSoft: '#F5B54B22',
-  fault: '#FF7A6B',
-  faultSoft: '#FF7A6B22',
-  scrim: 'rgba(7, 12, 8, 0.55)',
-  scrimStrong: 'rgba(7, 12, 8, 0.82)',
-  glow: ['rgba(168, 203, 160, 0.26)', 'rgba(82, 146, 79, 0.24)', 'rgba(120, 190, 170, 0.20)'],
-  glass: 'rgba(238, 245, 236, 0.06)',
-  glassLine: 'rgba(238, 245, 236, 0.10)',
-  feature: ['#1F3A23', '#3F6B3C'],
-  onFeature: '#F4F9F2',
-  onFeatureMuted: 'rgba(244, 249, 242, 0.74)',
-  dusk: '#C6B3FF',
-};
-
-const SAGE_LIGHT: Palette = {
-  ground: '#F4FBF2',
-  ground2: 'rgba(20, 36, 20, 0.04)',
-  surface: '#E7F4E1',
-  raised: '#D2EAC9',
-  line: '#A8C2A2',
-  lineSoft: '#C6DDBE',
-  chalk: '#132213',
-  chalk2: '#2A3E2A',
-  muted: '#4A604A',
-  faint: '#667965',
-  vial: '#86B97D',
-  vialGradient: ['#A8CBA0', '#86B97D'],
-  vialInk: '#0F200F',
-  vialText: '#30612F',
-  good: '#1A6E5E',
-  goodSoft: '#1A6E5E22',
-  cue: '#945300',
-  cueSoft: '#94530022',
-  fault: '#B93224',
-  faultSoft: '#B9322422',
-  scrim: 'rgba(19, 34, 19, 0.35)',
-  scrimStrong: 'rgba(19, 34, 19, 0.72)',
-  glow: ['rgba(168, 203, 160, 0.60)', 'rgba(210, 234, 201, 0.70)', 'rgba(150, 200, 190, 0.40)'],
-  glass: 'rgba(255, 255, 255, 0.72)',
-  glassLine: 'rgba(255, 255, 255, 0.95)',
-  feature: ['#3F7A3D', '#214B21'],
-  onFeature: '#FFFFFF',
-  onFeatureMuted: 'rgba(255, 255, 255, 0.84)',
-  dusk: '#623FCA',
 };
 
 /** Lavender: the lavender scale (300 #D8C9FF). Calm, for focus and winding down. */
@@ -223,72 +225,21 @@ const LAVENDER_LIGHT: Palette = {
   dusk: '#9B5A0E',
 };
 
-/** Amber: the amber scale (300 #FFD28A). Warm and awake, morning light. */
-const AMBER_DARK: Palette = {
-  ground: '#17110A',
-  ground2: 'rgba(250, 243, 232, 0.03)',
-  surface: '#20180E',
-  raised: '#2A2014',
-  line: '#3F3120',
-  lineSoft: '#322718',
-  chalk: '#FAF3E8',
-  chalk2: '#DDD0BC',
-  muted: '#AA9A82',
-  faint: '#7A6B56',
-  vial: '#FFD28A',
-  vialGradient: ['#FFE7B8', '#FFB340'],
-  vialInk: '#2E1A04',
-  vialText: '#FFD28A',
-  good: '#6FD6A0',
-  goodSoft: '#6FD6A022',
-  cue: '#FF9E6B',
-  cueSoft: '#FF9E6B22',
-  fault: '#FF6E6E',
-  faultSoft: '#FF6E6E22',
-  scrim: 'rgba(14, 10, 5, 0.55)',
-  scrimStrong: 'rgba(14, 10, 5, 0.82)',
-  glow: ['rgba(255, 210, 138, 0.26)', 'rgba(230, 137, 29, 0.24)', 'rgba(255, 179, 64, 0.16)'],
-  glass: 'rgba(250, 243, 232, 0.06)',
-  glassLine: 'rgba(250, 243, 232, 0.10)',
-  feature: ['#3A2611', '#8A5512'],
-  onFeature: '#FFF8EE',
-  onFeatureMuted: 'rgba(255, 248, 238, 0.74)',
-  dusk: '#C6B3FF',
-};
-
-const AMBER_LIGHT: Palette = {
-  ground: '#FFF9EB',
-  ground2: 'rgba(46, 26, 4, 0.04)',
-  surface: '#FFF1D6',
-  raised: '#FFE7B8',
-  line: '#E0C69A',
-  lineSoft: '#F2DDB4',
-  chalk: '#2A1A06',
-  chalk2: '#45301A',
-  muted: '#6E5636',
-  faint: '#8A7150',
-  vial: '#FFC464',
-  vialGradient: ['#FFD28A', '#FFB340'],
-  vialInk: '#2E1A04',
-  vialText: '#8A4F0A',
-  good: '#1C7A52',
-  goodSoft: '#1C7A5222',
-  cue: '#A4421A',
-  cueSoft: '#A4421A22',
-  fault: '#B32424',
-  faultSoft: '#B3242422',
-  scrim: 'rgba(42, 26, 6, 0.35)',
-  scrimStrong: 'rgba(42, 26, 6, 0.72)',
-  glow: ['rgba(255, 210, 138, 0.70)', 'rgba(255, 179, 64, 0.40)', 'rgba(255, 231, 184, 0.80)'],
-  glass: 'rgba(255, 255, 255, 0.72)',
-  glassLine: 'rgba(255, 255, 255, 0.95)',
-  feature: ['#9B5A0E', '#6A3D08'],
-  onFeature: '#FFFFFF',
-  onFeatureMuted: 'rgba(255, 255, 255, 0.84)',
-  dusk: '#623FCA',
-};
-
 export const THEMES: Record<ThemeName, Theme> = {
+  living: {
+    title: 'Living light',
+    detail: 'Near-black with a teal light',
+    light: LIVING_LIGHT,
+    dark: LIVING_DARK,
+    still: {
+      ground: '#03050A',
+      surface: '#090D14',
+      raised: '#0F151E',
+      line: '#202A34',
+      lineSoft: '#151C25',
+      glow: ['rgba(79, 216, 194, 0.14)', 'rgba(52, 118, 168, 0.16)', 'rgba(32, 96, 110, 0.22)'],
+    },
+  },
   graphite: {
     title: 'Graphite',
     detail: 'Dark grey and a clear blue',
@@ -303,20 +254,6 @@ export const THEMES: Record<ThemeName, Theme> = {
       glow: ['rgba(64, 104, 200, 0.24)', 'rgba(120, 140, 170, 0.14)', 'rgba(91, 155, 255, 0.14)'],
     },
   },
-  sage: {
-    title: 'Sage',
-    detail: 'Soft green, like a walk outside',
-    light: SAGE_LIGHT,
-    dark: SAGE_DARK,
-    still: {
-      ground: '#09100B',
-      surface: '#101912',
-      raised: '#162219',
-      line: '#24352A',
-      lineSoft: '#1A281F',
-      glow: ['rgba(82, 146, 79, 0.20)', 'rgba(120, 190, 170, 0.14)', 'rgba(168, 203, 160, 0.10)'],
-    },
-  },
   lavender: {
     title: 'Lavender',
     detail: 'Calm violet for winding down',
@@ -329,20 +266,6 @@ export const THEMES: Record<ThemeName, Theme> = {
       line: '#2D2746',
       lineSoft: '#221E38',
       glow: ['rgba(125, 87, 227, 0.24)', 'rgba(150, 117, 244, 0.14)', 'rgba(216, 201, 255, 0.10)'],
-    },
-  },
-  amber: {
-    title: 'Amber',
-    detail: 'Warm, like morning light',
-    light: AMBER_LIGHT,
-    dark: AMBER_DARK,
-    still: {
-      ground: '#100B06',
-      surface: '#18120B',
-      raised: '#201810',
-      line: '#33281A',
-      lineSoft: '#271E13',
-      glow: ['rgba(230, 137, 29, 0.18)', 'rgba(255, 179, 64, 0.10)', 'rgba(125, 87, 227, 0.14)'],
     },
   },
 };

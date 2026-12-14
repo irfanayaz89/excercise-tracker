@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { font } from './theme';
 
 /**
  * Anybody Black at five widths, cut from the variable font (assets/fonts): the number squeezes
- * through them as you go down and spreads back as you press up.
+ * through them as you go down and spreads back as you press up. It stays Anybody in every theme:
+ * the live count is read from the floor.
  */
-const WIDTHS = ['AnybodyBlack55', 'AnybodyBlack80', 'AnybodyBlack105', 'AnybodyBlack130', font.wide] as const;
+const WIDTHS = ['AnybodyBlack55', 'AnybodyBlack80', 'AnybodyBlack105', 'AnybodyBlack130', 'AnybodyWideBlack'] as const;
 /** One rep: wide → narrow → wide, a frame every 45 ms (about a quarter of a second). */
 const REP = [3, 2, 0, 1, 2, 3, 4];
 const FRAME_MS = 45;

@@ -115,20 +115,17 @@ export function workText(r: { perCleanRep?: number; per10s?: number }, pe: numbe
   return `${n} ${n === 1 ? one : unit}`;
 }
 
-/** "1st", "2nd", "3rd", "4th". */
-const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+/** What one step of the ladder is called: "hour" for an hour, otherwise its length ("30 min"). */
+export const stepWord = (stepMin: number) => (stepMin === 60 ? 'hour' : formatMin(stepMin));
 
 /**
- * The ladder in push-ups, one line per step: "1st hour: 10 push-ups · 2nd hour: 20 push-ups · …".
+ * The ladder in one exercise, one entry per step: "+30 min: 25 squats · +30 min: 50 squats · …".
  * Joined with " · " so plan rows can put each on its own line.
  */
-export function ladderText(rules: ScreenTimeRules, steps = 3): string {
+export function ladderText(rules: ScreenTimeRules, steps = 3, ex: keyof ScreenTimeRules['earning']['rates'] = 'pushup', unit = 'push-ups'): string {
   const e = rules.earning;
   const most = Math.max(1, Math.min(steps, Math.floor(e.dailyCapMin / e.stepMin)));
-  const what = e.stepMin === 60 ? 'hour' : formatMin(e.stepMin);
-  return Array.from({ length: most }, (_, i) => `${ordinal(i + 1)} ${what}: ${workText(e.rates.pushup, e.firstStepPe * 2 ** i, 'push-ups')}`).join(
-    ' · ',
-  );
+  return Array.from({ length: most }, (_, i) => `+${formatMin(e.stepMin)}: ${workText(e.rates[ex], e.firstStepPe * 2 ** i, unit)}`).join(' · ');
 }
 
 /** "1h20", "45m", "2h": the big time-left figure on Home. */

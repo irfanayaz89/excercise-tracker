@@ -161,34 +161,34 @@ describe('screen time store', () => {
   it('a finished set earns minutes, once, and the phone is told at once', () => {
     const st = setUp();
     const res = st.creditSet(set('pushup', 20, 20), 'set-1', false);
-    // The first 10 open an hour; the other 10 count towards the next (20).
-    expect(res).toMatchObject({ minutes: 60, reason: 'earned' });
-    expect(res!.ladder).toMatchObject({ donePe: 10, pricePe: 20 });
-    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(60);
+    // The first 15 open 30 min; the other 5 count towards the next step (30).
+    expect(res).toMatchObject({ minutes: 30, reason: 'earned' });
+    expect(res!.ladder).toMatchObject({ donePe: 5, pricePe: 30 });
+    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(30);
     expect(st.creditSet(set('pushup', 20, 20), 'set-1', false)).toMatchObject({ minutes: 0, reason: 'duplicate' });
     expect(st.creditSet(set('pushup', 20, 20), 'demo', true)).toMatchObject({ minutes: 0, reason: 'demo' });
-    expect(st.getScreenTime().today.earnedMin).toBe(60);
+    expect(st.getScreenTime().today.earnedMin).toBe(30);
   });
 
-  it('a won challenge card opens the hour it was picked for, and only that one', () => {
+  it('a won challenge card opens the step it was picked for, and only that one', () => {
     const st = setUp();
-    // Picked for hour 0 and won with 4 push-ups: the hour opens and the phone is told.
-    expect(st.creditSet(set('pushup', 4, 4), 'card-1', false, 1, undefined, { step: 0 })).toMatchObject({ minutes: 60, reason: 'earned' });
-    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(60);
-    expect(st.currentLadder()).toMatchObject({ steps: 1, donePe: 0, pricePe: 20 });
-    // A card still held for hour 0 is now just a set.
+    // Picked for step 0 and won with 4 push-ups: the 30 min open and the phone is told.
+    expect(st.creditSet(set('pushup', 4, 4), 'card-1', false, 1, undefined, { step: 0 })).toMatchObject({ minutes: 30, reason: 'earned' });
+    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(30);
+    expect(st.currentLadder()).toMatchObject({ steps: 1, donePe: 0, pricePe: 30 });
+    // A card still held for step 0 is now just a set.
     expect(st.creditSet(set('pushup', 4, 4), 'card-2', false, 1, undefined, { step: 0 })).toMatchObject({ minutes: 0, reason: 'progress' });
     // A demo with a won card earns nothing.
     expect(st.creditSet(set('pushup', 4, 4), 'card-3', true, 1, undefined, { step: 1 })).toMatchObject({ minutes: 0, reason: 'demo' });
-    expect(st.getScreenTime().today.earnedMin).toBe(60);
+    expect(st.getScreenTime().today.earnedMin).toBe(30);
   });
 
-  it('a set that does not finish an hour is still saved: its work carries over, even after a restart', () => {
+  it('a set that does not finish a step is still saved: its work carries over, even after a restart', () => {
     const st = setUp();
     expect(st.creditSet(set('pushup', 6, 6), 'set-1', false)).toMatchObject({ minutes: 0, reason: 'progress' });
     const again = load();
-    expect(again.currentLadder()).toMatchObject({ steps: 0, donePe: 6, pricePe: 10 });
-    expect(again.creditSet(set('pushup', 4, 4), 'set-2', false)).toMatchObject({ minutes: 60, reason: 'earned' });
+    expect(again.currentLadder()).toMatchObject({ steps: 0, donePe: 6, pricePe: 15 });
+    expect(again.creditSet(set('pushup', 9, 9), 'set-2', false)).toMatchObject({ minutes: 30, reason: 'earned' });
   });
 
   it('the time the limit ran out and Earn taps on the blocked screen are kept for the pattern rules', () => {
@@ -208,12 +208,12 @@ describe('screen time store', () => {
 
   it('earned minutes spent on the phone come off what is left', () => {
     const st = setUp();
-    // 10 push-ups open an hour.
-    st.creditSet(set('pushup', 10, 10), 'set-1', false);
+    // 15 push-ups open 30 min.
+    st.creditSet(set('pushup', 15, 15), 'set-1', false);
     mockPhone.report = { ...emptyReport(Date.now()), earnedSpentMin: 10 };
     st.syncScreenTime();
-    expect(st.getScreenTime().decision.earnedLeftMin).toBe(50);
-    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(50);
+    expect(st.getScreenTime().decision.earnedLeftMin).toBe(20);
+    expect(mockPhone.plans.at(-1)!.earnedLeftMin).toBe(20);
   });
 
   it('"Earn time" tapped on the blocked screen opens the earn screen once', () => {
@@ -285,13 +285,13 @@ describe('screen time store', () => {
 
   it('everything survives a restart', () => {
     const st = setUp();
-    // 25 crunches are 10 push-ups' work: the first hour.
-    st.creditSet(set('crunch', 25, 25), 'set-1', false);
+    // 38 crunches are just over 15 push-ups' work: the first 30 min.
+    st.creditSet(set('crunch', 38, 38), 'set-1', false);
     const again = load();
     expect(again.getScreenTime()).toMatchObject({
       meta: { setUp: true },
       rules: { blocked: BLOCKED, dailyLimitMin: 60 },
-      today: { earnedMin: 60 },
+      today: { earnedMin: 30 },
     });
   });
 
@@ -515,11 +515,11 @@ describe('the price on the blocked screen', () => {
     st.setPriceSource(pushups);
     st.syncScreenTime();
     const before = price()!;
-    expect(before).toMatchObject({ opens: '1 h' });
+    expect(before).toMatchObject({ opens: '30 min' });
     expect(before.work).toBe(before.firstWork);
     const n = Number(/^(\d+) push-ups$/.exec(before.work)![1]);
     expect(n).toBeGreaterThan(4);
-    // A set short of the hour sends the lower price straight away (before: only a whole hour did).
+    // A set short of the step sends the lower price straight away (before: only a whole step did).
     st.creditSet(set('pushup', 4, 4), 'p1', false);
     expect(price()!.work).toBe(`${n - 4} push-ups`);
     expect(price()!.firstWork).toBe(before.firstWork);
