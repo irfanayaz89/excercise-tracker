@@ -7,7 +7,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#120F1E",
+    "backgroundColor": "#05070E",
     "ios": {
       "bundleIdentifier": "com.exercisetracker.trueline",
       "appleTeamId": "J26V956L84",
@@ -61,7 +61,7 @@
         "android.permission.CAMERA"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#0C1A1D",
+        "backgroundColor": "#05070E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -102,8 +102,8 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#120F1E",
-          "imageWidth": 140
+          "backgroundColor": "#05070E",
+          "imageWidth": 288
         }
       ],
       [
