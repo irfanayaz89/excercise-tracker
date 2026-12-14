@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime } from '../../../modules/screen-time/src';
+import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
+import type { Exercise } from '@/engine/types';
 import { countLabel, pickApps, selectionProblem } from '@/screentime/edit';
 import { DEFAULT_STRICT_DAYS, describeLock, LOCK_PRESETS, phoneOffSwitch, startStrict, STRICT_EARLY_TEXT } from '@/screentime/rules';
 import { availability, getScreenTime, markSetUp, saveRules, screenTimeNow, syncScreenTime } from '@/screentime/store';
@@ -50,8 +52,10 @@ export default function ScreenTimeSetup() {
   const guard = useTapGuard();
   const st = getScreenTime();
   const reconnect = st.meta.setUp;
-  // The intro's plan: how tough and what scrolling does to you. Opened from the intro, setup returns to Today.
-  const params = useLocalSearchParams<{ tier?: string; feel?: string; intro?: string }>();
+  // The intro's plan: how tough, what scrolling does to you, and the exercise its prices were shown
+  // in. Opened from the intro, setup returns to Today.
+  const params = useLocalSearchParams<{ tier?: string; feel?: string; ex?: string; intro?: string }>();
+  const ex: Exercise = EXERCISE_IDS.includes(params.ex as Exercise) ? (params.ex as Exercise) : 'pushup';
   const tier = !reconnect && TIERS.includes(params.tier as Tier) ? (params.tier as Tier) : null;
   const feel = (params.feel ?? '').split(',').filter((f): f is Feel => FEELS.includes(f as Feel));
   const fromIntro = params.intro === '1';
@@ -353,7 +357,7 @@ export default function ScreenTimeSetup() {
               <Summary label="Lock times" value={rules.lockTimes.length ? rules.lockTimes.map(describeLock).join('\n') : 'None'} />
               <Summary
                 label="Earning"
-                value={[...ladderText(rules).split(' · '), `Up to ${formatMin(rules.earning.dailyCapMin)} a day`].join('\n')}
+                value={[...ladderText(rules, 3, ex, EXERCISES[ex].unit).split(' · '), `Up to ${formatMin(rules.earning.dailyCapMin)} a day`].join('\n')}
               />
               <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
             </Glass>

@@ -1,10 +1,15 @@
+import { EXERCISES } from '@/engine/exercises';
+import type { Exercise } from '@/engine/types';
+import type { BodyNow, BodyTarget } from '@/storage/profile';
 import { DEFAULT_RATES, LOCK_PRESETS } from './rules';
+import { formatMin, workText } from './summary';
 import type { LockTime, ScreenTimeRules, Strictness } from './types';
 
 /**
- * How tough the plan is, picked in the intro. One choice sets the free daily allowance, what a rep
- * earns, the strictness and the lock times. Tougher halves the free time and what each rep earns:
- * Committed needs twice the push-ups of Steady for the same minutes.
+ * How tough the plan is, picked in the intro. One choice sets the free daily allowance, what
+ * exercise buys back, the strictness and the lock times. Exercise only ever buys a little back:
+ * 30 min at a time (15 on Committed), each step twice the work of the one before, up to a short
+ * most a day. Tougher plans ask more for less.
  */
 export type Tier = 'gentle' | 'steady' | 'committed';
 export const TIERS: Tier[] = ['gentle', 'steady', 'committed'];
@@ -15,12 +20,16 @@ export const FEELS: Feel[] = ['foggy', 'time', 'sleep', 'start'];
 
 export interface TierPlan {
   title: string;
-  /** One line under the title. */
-  detail: string;
+  /** The end of the line under the title, after the free time and the first step. */
+  tail: string;
   /** Free minutes a day in the blocked apps. */
   dailyLimitMin: number;
-  /** Minutes one clean push-up earns (other exercises scale the same way). */
-  minPerPushup: number;
+  /** Minutes each step of the ladder opens. */
+  stepMin: number;
+  /** What the first step costs, in push-up equivalents (each step after costs twice as much). */
+  firstStepPe: number;
+  /** The most exercise can earn a day. */
+  dailyCapMin: number;
   strictness: Strictness;
   /** Lock times turned on, by preset name; Work only when asked for, below Committed. */
   locks: ('Sleep' | 'Work')[];
@@ -29,30 +38,61 @@ export interface TierPlan {
 export const TIER_PLANS: Record<Tier, TierPlan> = {
   gentle: {
     title: 'Gentle',
-    detail: '1 h 30 min free a day, then 7 push-ups for an extra hour. Easy to keep up.',
+    tail: 'Easy to keep up.',
     dailyLimitMin: 90,
-    // 10/7, so the first hour is exactly 7 push-ups and the ladder doubles cleanly: 7, 14, 28.
-    minPerPushup: 10 / 7,
+    stepMin: 30,
+    firstStepPe: 10,
+    dailyCapMin: 90,
     strictness: 'nudge',
     locks: ['Sleep'],
   },
   steady: {
     title: 'Steady',
-    detail: '1 h free a day, then 10 push-ups for an extra hour. The usual pick.',
+    tail: 'The usual pick.',
     dailyLimitMin: 60,
-    minPerPushup: 1,
+    stepMin: 30,
+    firstStepPe: 15,
+    dailyCapMin: 90,
     strictness: 'standard',
     locks: ['Sleep'],
   },
   committed: {
     title: 'Committed',
-    detail: '30 min free a day, then 20 push-ups for an extra hour, and Strict for 7 days.',
+    tail: 'Strict for 7 days.',
     dailyLimitMin: 30,
-    minPerPushup: 0.5,
+    stepMin: 15,
+    firstStepPe: 15,
+    dailyCapMin: 60,
     strictness: 'strict',
     locks: ['Sleep', 'Work'],
   },
 };
+
+/**
+ * The exercise the plan's prices are shown in, from the intro's body answers: squats for a leaner
+ * body (the biggest muscles, kind to a larger frame), push-ups for strength, a plank for all-round
+ * fitness, and otherwise what suits the body now. Every exercise earns; this is only the one the
+ * numbers are said in, and the first one Home offers.
+ */
+export function earnExerciseFor(now: BodyNow | null, target: BodyTarget | null): Exercise {
+  if (target === 'leaner') return 'squat';
+  if (target === 'stronger') return 'pushup';
+  if (now === 'larger') return 'squat';
+  if (target === 'fitter') return 'plank';
+  if (now === 'athletic' || now === 'strong') return 'pushup';
+  return 'squat';
+}
+
+/** The work for one step of a plan in an exercise: "25 squats", "a 1 min 30 s plank". */
+export function stepWork(rates: ScreenTimeRules['earning']['rates'], ex: Exercise, pe: number): string {
+  return workText(rates[ex], pe, EXERCISES[ex].unit);
+}
+
+/** The line under a tier's title: "1 h free a day, then 25 squats for 30 more minutes. The usual pick." */
+export function tierDetail(tier: Tier, ex: Exercise): string {
+  const t = TIER_PLANS[tier];
+  return `${formatMin(t.dailyLimitMin)} free a day, then ${stepWork(DEFAULT_RATES, ex, t.firstStepPe)} for ${t.stepMin} more minutes. ${t.tail}`;
+}
 
 /** The lock times a tier starts with: hard to start work adds a Work lock at any tier. */
 export function tierLocks(tier: Tier, feel: Feel[]): LockTime[] {
@@ -62,23 +102,12 @@ export function tierLocks(tier: Tier, feel: Feel[]): LockTime[] {
 }
 
 /**
- * Rules for a tier, starting from `base` (the apps picked stay). Rates scale from the defaults, so
- * every exercise keeps the same effort balance. Strict is set as a level only: setup starts its
- * 7 days when Screen Time is turned on.
+ * Rules for a tier, starting from `base` (the apps picked stay). Every exercise keeps its default
+ * rate, so the effort balance between them never changes; the tier sets the steps. Strict is set
+ * as a level only: setup starts its 7 days when Screen Time is turned on.
  */
 export function applyTier(base: ScreenTimeRules, tier: Tier, feel: Feel[]): ScreenTimeRules {
   const t = TIER_PLANS[tier];
-  const k = t.minPerPushup;
-  const rates = Object.fromEntries(
-    Object.entries(DEFAULT_RATES).map(([ex, r]) => [
-      ex,
-      {
-        ...(r.perCleanRep !== undefined && { perCleanRep: r.perCleanRep * k }),
-        ...(r.perFlaggedRep !== undefined && { perFlaggedRep: r.perFlaggedRep * k }),
-        ...(r.per10s !== undefined && { per10s: r.per10s * k }),
-      },
-    ]),
-  ) as ScreenTimeRules['earning']['rates'];
   return {
     ...base,
     dailyLimitMin: t.dailyLimitMin,
@@ -86,7 +115,14 @@ export function applyTier(base: ScreenTimeRules, tier: Tier, feel: Feel[]): Scre
     strictness: t.strictness,
     strictUntil: null,
     pending: null,
-    earning: { ...base.earning, enabled: true, rates },
+    earning: {
+      ...base.earning,
+      enabled: true,
+      rates: DEFAULT_RATES,
+      stepMin: t.stepMin,
+      firstStepPe: t.firstStepPe,
+      dailyCapMin: t.dailyCapMin,
+    },
   };
 }
 

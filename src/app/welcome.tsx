@@ -54,8 +54,19 @@ import {
 import { rotationCopy } from '@/session/copy';
 import { DEFAULT_RULES, phoneOffSwitch, STRICT_EARLY_TEXT } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
-import { formatMin, ladderText, workText } from '@/screentime/summary';
-import { applyTier, FEELS, hoursBackPerWeek, TIER_PLANS, TIERS, wakingDaysPerYear, type Feel } from '@/screentime/tiers';
+import { formatMin, ladderText } from '@/screentime/summary';
+import {
+  applyTier,
+  earnExerciseFor,
+  FEELS,
+  hoursBackPerWeek,
+  stepWork,
+  tierDetail,
+  TIER_PLANS,
+  TIERS,
+  wakingDaysPerYear,
+  type Feel,
+} from '@/screentime/tiers';
 import {
   aimFor,
   BIG_SET_EXERCISES,
@@ -157,8 +168,10 @@ export default function Welcome() {
     // A heart condition or recent injury starts gently.
     const gentle = safety.includes('heart') || safety.includes('injury');
     // A strength goal starts with its own exercise (the big set's), then the rest.
+    // Otherwise, with Screen Time, the exercise the plan's prices were shown in comes first.
     const goalEx = p.aim === 'get-stronger' && p.repGoal ? p.repGoal.exercise : null;
-    const focus = goalEx ? [goalEx, ...FOCUS[p.aim].filter((e) => e !== goalEx)] : FOCUS[p.aim];
+    const lead = goalEx ?? (canBlock ? earnExerciseFor(p.bodyNow, p.bodyTarget) : null);
+    const focus = lead ? [lead, ...FOCUS[p.aim].filter((e) => e !== lead)] : FOCUS[p.aim];
     const first = skipped ? settings.exercise : focus[0];
     updateSettings({
       experience: settings.experience ?? 'guided',
@@ -175,7 +188,7 @@ export default function Welcome() {
     // chosen tier) and returns there; without Screen Time, or skipping the questions, Today straight away.
     router.replace('/');
     if (!skipped && canBlock && !screenTime.meta.setUp)
-      router.push({ pathname: '/screen-time/setup', params: { tier: p.tier, feel: p.feel.join(','), intro: '1' } });
+      router.push({ pathname: '/screen-time/setup', params: { tier: p.tier, feel: p.feel.join(','), ex: earnExerciseFor(p.bodyNow, p.bodyTarget), intro: '1' } });
   };
 
   const questions: StepId[] = steps.filter((s) => !NOT_QUESTIONS.includes(s));
@@ -313,7 +326,7 @@ function heroFor(at: StepId, p: Profile, safety: SafetyFlag[]): Hero {
       return { kind: 'body', now: p.bodyNow, target: p.bodyTarget };
     case 'tier': {
       const t = tierNumbers(p);
-      return { kind: 'tier', tier: p.tier, free: t.free, reps: t.first };
+      return { kind: 'tier', tier: p.tier, free: t.free, reps: t.beads };
     }
     case 'you':
       return { kind: 'you', stats: statsOf(p) };
@@ -333,11 +346,25 @@ function heroFor(at: StepId, p: Profile, safety: SafetyFlag[]): Hero {
   }
 }
 
-/** Push-ups for the first earned hour at a tier, and the free time before it. */
+/**
+ * The first step at a tier, in the exercise that suits the body answers: how many reps (or seconds
+ * held), how long it opens, and the free time before it. `beads` is what the clock counts out: one
+ * per rep, or one per 5 s of a hold.
+ */
 function tierNumbers(p: Profile) {
   const rules = applyTier(DEFAULT_RULES, p.tier, p.feel);
-  const per = rules.earning.rates.pushup.perCleanRep ?? 0;
-  return { first: per ? Math.ceil(rules.earning.firstStepPe / per - 1e-9) : 0, free: rules.dailyLimitMin ?? 0 };
+  const ex = earnExerciseFor(p.bodyNow, p.bodyTarget);
+  const e = rules.earning;
+  const r = e.rates[ex];
+  const hold = r.per10s !== undefined;
+  const first = hold
+    ? r.per10s! > 0
+      ? Math.ceil(Math.ceil((e.firstStepPe / r.per10s!) * 10 - 1e-9) / 5) * 5
+      : 0
+    : r.perCleanRep
+      ? Math.ceil(e.firstStepPe / r.perCleanRep - 1e-9)
+      : 0;
+  return { ex, hold, first, beads: hold ? Math.round(first / 5) : first, stepMin: e.stepMin, free: rules.dailyLimitMin ?? 0 };
 }
 
 function readoutFor(h: Hero, p: Profile): ReadoutValue | null {
@@ -347,7 +374,11 @@ function readoutFor(h: Hero, p: Profile): ReadoutValue | null {
       return h.days == null ? null : { v: h.days, l1: 'of 365 days a year', l2: 'awake, on your phone' };
     case 'tier': {
       const t = tierNumbers(p);
-      return { v: t.first, l1: 'push-ups an hour', l2: `after ${formatMin(t.free)} free` };
+      return {
+        v: t.first,
+        l1: t.hold ? `seconds of ${EXERCISES[t.ex].unit} for ${t.stepMin} min` : `${EXERCISES[t.ex].unit} for ${t.stepMin} min`,
+        l2: `after ${formatMin(t.free)} free`,
+      };
     }
     case 'you': {
       const { ft, inch } = cmToFtIn(p.heightCm);
@@ -530,17 +561,32 @@ function BodyStep({ p, set, next, dir, bottomInset }: StepProps) {
   );
 }
 
+/** Why the plan's numbers are in this exercise, said under the tier question. */
+const EARN_WHY: Record<Exercise, string> = {
+  squat: 'Shown in squats: big muscles, done anywhere.',
+  pushup: 'Shown in push-ups, for strength.',
+  plank: 'Shown in planks, for all-round fitness.',
+  pullup: 'Shown in pull-ups.',
+  crunch: 'Shown in crunches.',
+  sidePlank: 'Shown in side planks.',
+  backflip: 'Shown in backflips.',
+};
+
 function TierStep({ p, set, next, dir, bottomInset }: StepProps) {
   const rules = applyTier(DEFAULT_RULES, p.tier, p.feel);
   const locks = rules.lockTimes.map((l) => l.name).join(' and ');
   const strict = TIER_PLANS[p.tier].strictness;
+  const ex = earnExerciseFor(p.bodyNow, p.bodyTarget);
   return (
     <Page dir={dir} bottomInset={bottomInset} acts={[<Cta key="go" label="Continue" onPress={next} />]}>
-      <Title title="How tough should it be?" detail="You can change this later in Screen time." />
+      <Title
+        title="How tough should it be?"
+        detail={`${EARN_WHY[ex]} Every exercise earns time. You can change this later in Screen time.`}
+      />
       <Field>
         <Options
           label="How tough"
-          options={TIERS.map((t) => ({ v: t, title: TIER_PLANS[t].title, detail: TIER_PLANS[t].detail }))}
+          options={TIERS.map((t) => ({ v: t, title: TIER_PLANS[t].title, detail: tierDetail(t, ex) }))}
           value={p.tier}
           onChange={(tier) => set({ tier })}
         />
@@ -548,7 +594,8 @@ function TierStep({ p, set, next, dir, bottomInset }: StepProps) {
       <Rows
         rows={[
           ['Free each day', formatMin(rules.dailyLimitMin ?? 0)],
-          ['After that', ladderText(rules)],
+          ['After that', ladderText(rules, 3, ex, EXERCISES[ex].unit)],
+          ['Earn up to', `${formatMin(rules.earning.dailyCapMin)} a day`],
           ['Lock times', locks],
           ['Strictness', strict === 'nudge' ? 'Nudge' : strict === 'strict' ? 'Strict' : 'Standard'],
         ]}
@@ -875,6 +922,20 @@ function DaysPicker({ p, set, hideLabel }: Pick<StepProps, 'p' | 'set'> & { hide
   );
 }
 
+/** The other exercises that earn time, in words: "Push-ups, pull-ups, crunches and planks". */
+function alsoCount(shown: Exercise): string {
+  const words: [Exercise, string][] = [
+    ['pushup', 'push-ups'],
+    ['pullup', 'pull-ups'],
+    ['squat', 'squats'],
+    ['crunch', 'crunches'],
+    ['plank', 'planks'],
+  ];
+  const rest = words.filter(([e]) => e !== shown).map(([, w]) => w);
+  const text = `${rest.slice(0, -1).join(', ')} and ${rest[rest.length - 1]}`;
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 function PlanStep({ p, next, safety, canBlock, dir, bottomInset }: StepProps) {
   const st = applyTier(DEFAULT_RULES, p.tier, p.feel);
   const tierPlan = TIER_PLANS[p.tier];
@@ -915,12 +976,14 @@ function PlanStep({ p, next, safety, canBlock, dir, bottomInset }: StepProps) {
     const back = hoursBackPerWeek(p.phoneHours, tierPlan.dailyLimitMin);
     const sub = `a week, compared with ${p.phoneHours} h a day now`;
     head = <Big feature label="Your plan gives back" value={back} unit="h" sub={sub} a11y={`Your plan gives back ${back} hours ${sub}`} />;
-    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, squats, crunches and planks'], burn];
+    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', alsoCount(earnExerciseFor(p.bodyNow, p.bodyTarget))], burn];
   } else if (p.aim === 'less-screen') {
-    const n = tierNumbers(p).first;
-    const text = `An hour for ${workText(st.earning.rates.pushup, st.earning.firstStepPe, 'push-ups')}, then twice the work for each hour after`;
-    head = <Big feature label="Earn more screen time" value={n} unit="push-ups" sub="for an hour, then twice the work for each hour after" a11y={text} />;
-    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', 'Pull-ups, squats, crunches and planks'], burn];
+    const t = tierNumbers(p);
+    const step = formatMin(t.stepMin);
+    const sub = `${t.hold ? `seconds of ${EXERCISES[t.ex].unit} ` : ''}for ${step}, then twice the work for each ${step} after`;
+    const text = `${step} for ${stepWork(st.earning.rates, t.ex, st.earning.firstStepPe)}, then twice the work for each ${step} after`;
+    head = <Big feature label="Earn more screen time" value={t.first} unit={t.hold ? 's' : EXERCISES[t.ex].unit} sub={sub} a11y={text} />;
+    rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', alsoCount(earnExerciseFor(p.bodyNow, p.bodyTarget))], burn];
   } else {
     head = (
       <Big
@@ -944,7 +1007,7 @@ function PlanStep({ p, next, safety, canBlock, dir, bottomInset }: StepProps) {
           label="Your screen time"
           rows={[
             ['Free each day', formatMin(st.dailyLimitMin ?? 0)],
-            ['After that', ladderText(st)],
+            ['After that', ladderText(st, 3, earnExerciseFor(p.bodyNow, p.bodyTarget), EXERCISES[earnExerciseFor(p.bodyNow, p.bodyTarget)].unit)],
             ['Earn up to', `${formatMin(st.earning.dailyCapMin)} a day`],
             ['Lock times', st.lockTimes.map((l) => l.name).join(' and ')],
             ['How tough', tierPlan.title],

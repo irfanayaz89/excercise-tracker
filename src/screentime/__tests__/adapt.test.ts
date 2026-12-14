@@ -1,7 +1,8 @@
 /// <reference types="jest" />
 /**
  * Adaptive strictness (docs/ADAPTIVE_STRICTNESS.md): the last two weeks move the price of the
- * first extra hour, by small steps, with a reason, within what the level allows.
+ * first extra 30 min, by small steps, with a reason, within what the level allows. The first step
+ * costs 15 push-ups; each step of the price doubles it (30, 60) or halves it (8, rounded up).
  */
 import type { SessionSummary } from '@/engine/session';
 import { adapt, offsetAt, parseAdapt, type AdaptState } from '../adapt';
@@ -36,9 +37,9 @@ function day(n: number, o: DayOpts = {}): DayLog {
   return {
     day: key,
     usedMin: o.used ?? 30,
-    earnedMin: o.boughtAt !== undefined ? 60 : 0,
+    earnedMin: o.boughtAt !== undefined ? 30 : 0,
     earnedUsedMin: 0,
-    grants: o.boughtAt !== undefined ? [{ id: `g${n}`, at: at(o.boughtAt), minutes: 60, exercise: 'pushup', sessionId: `s${n}`, pe: 10 }] : [],
+    grants: o.boughtAt !== undefined ? [{ id: `g${n}`, at: at(o.boughtAt), minutes: 30, exercise: 'pushup', sessionId: `s${n}`, pe: 15 }] : [],
     unlocks: o.emergency ? [{ kind: 'emergency', from: at(13), until: at(13) + 600_000 }] : [],
     ...(o.asked ? { asks: [at(15)] } : {}),
     ...(o.limitAtHour !== undefined ? { limitAt: at(o.limitAtHour) } : {}),
@@ -63,11 +64,11 @@ describe('learning first', () => {
 });
 
 describe('heavy days raise the price', () => {
-  it('extra time on 3 of the last 7 days: the first extra hour takes 20, with the reason', () => {
+  it('extra time on 3 of the last 7 days: the first extra 30 min take 30, with the reason', () => {
     const s = run(standard, days(10, (i) => (i <= 3 ? { boughtAt: 15 } : {})));
     expect(s.offset).toBe(1);
     expect(s.raisedOn).toBe(TODAY);
-    expect(s.reasons[0]).toBe('You leaned on extra time on 3 of the last 7 days, so the first extra hour takes 20 push-ups.');
+    expect(s.reasons[0]).toBe('You leaned on extra time on 3 of the last 7 days, so the first extra 30 min takes 30 push-ups.');
   });
 
   it('2 days is not a pattern', () => {
@@ -78,13 +79,13 @@ describe('heavy days raise the price', () => {
     expect(run(standard, days(10, (i) => (i <= 3 ? { asked: true } : {}))).offset).toBe(1);
   });
 
-  it('a second heavy week reaches +2 on Strict (40), and stays at +1 on Standard', () => {
+  it('a second heavy week reaches +2 on Strict (60), and stays at +1 on Standard', () => {
     const heavy = days(14, () => ({ boughtAt: 15 }));
     const week1: AdaptState = { ...run(strict, heavy), day: before(7), raisedOn: before(7) };
     expect(week1.offset).toBe(1);
     const strictWeek2 = run(strict, heavy, week1);
     expect(strictWeek2.offset).toBe(2);
-    expect(strictWeek2.reasons[0]).toContain('two weeks running, so the first extra hour takes 40 push-ups');
+    expect(strictWeek2.reasons[0]).toContain('two weeks running, so the first extra 30 min takes 60 push-ups');
     expect(run(standard, heavy, week1).offset).toBe(1);
   });
 
@@ -105,13 +106,13 @@ describe('calm days bring it down, and a good week rewards', () => {
   it('3 calm days in a row: one step down, said so', () => {
     const s = run(strict, days(10, (i) => (i <= 3 ? {} : { boughtAt: 15 })), raised);
     expect(s.offset).toBe(1);
-    expect(s.reasons[0]).toBe('3 calm days: the first extra hour is down to 20 push-ups.');
+    expect(s.reasons[0]).toBe('3 calm days: the first extra 30 min is down to 30 push-ups.');
   });
 
-  it('a week inside the free time: tomorrow the first extra hour takes 5', () => {
+  it('a week inside the free time: tomorrow the first extra 30 min take 8 (half of 15, rounded up)', () => {
     const s = run(standard, days(10, (i) => (i <= 7 ? {} : { boughtAt: 15 })), raised);
     expect(s.offset).toBe(-1);
-    expect(s.reasons[0]).toBe('A week inside your free time: today the first extra hour takes 5 push-ups.');
+    expect(s.reasons[0]).toBe('A week inside your free time: today the first extra 30 min takes 8 push-ups.');
   });
 
   it('a reward lasts one day', () => {
@@ -137,7 +138,7 @@ describe('late nights', () => {
     const s = run(strict, late);
     expect(s.offset).toBe(1);
     expect(s.lateFrom).toBe(21 * 60);
-    expect(s.reasons[1]).toBe('After 9 pm it takes 40 push-ups: you bought late-night time on 3 of the last 7 nights.');
+    expect(s.reasons[1]).toBe('After 9 pm it takes 60 push-ups: you bought late-night time on 3 of the last 7 nights.');
   });
 
   it('the late step applies only from 9 pm (to 4 am), within the level', () => {
@@ -218,23 +219,23 @@ describe('the price on the ladder', () => {
     pauses: 0,
   });
 
-  it('a raised day needs 20 push-ups for the first hour, then 40', () => {
+  it('a raised day needs 30 push-ups for the first 30 min, then 60', () => {
     const s = run(standard, days(10, (i) => (i <= 3 ? { boughtAt: 15 } : {})));
-    expect([0, 1].map((n) => priceAt(standard, s, n, NOW, london))).toEqual([20, 40]);
-    const ten = earnFromSet(london, standard, freshDay(london, NOW), { summary: pushups(10), sessionId: 'a', demo: false }, NOW, s);
-    expect(ten).toMatchObject({ minutes: 0, reason: 'progress' });
-    expect(ten.ladder).toMatchObject({ donePe: 10, pricePe: 20 });
+    expect([0, 1].map((n) => priceAt(standard, s, n, NOW, london))).toEqual([30, 60]);
+    const fifteen = earnFromSet(london, standard, freshDay(london, NOW), { summary: pushups(15), sessionId: 'a', demo: false }, NOW, s);
+    expect(fifteen).toMatchObject({ minutes: 0, reason: 'progress' });
+    expect(fifteen.ladder).toMatchObject({ donePe: 15, pricePe: 30 });
   });
 
-  it('an hour started before 9 pm keeps its price after 9 pm', () => {
+  it('a step started before 9 pm keeps its price after 9 pm', () => {
     const s = run(strict, days(10, (i) => (i <= 3 ? { boughtAt: 22 } : {})));
     const evening = T(london, '2026-11-20 20:30');
-    const part = earnFromSet(london, strict, freshDay(london, evening), { summary: pushups(10), sessionId: 'a', demo: false }, evening, s);
-    expect(part.ladder).toMatchObject({ donePe: 10, pricePe: 20 });
+    const part = earnFromSet(london, strict, freshDay(london, evening), { summary: pushups(15), sessionId: 'a', demo: false }, evening, s);
+    expect(part.ladder).toMatchObject({ donePe: 15, pricePe: 30 });
     const night = T(london, '2026-11-20 21:30');
-    const rest = earnFromSet(london, strict, part.log, { summary: pushups(10), sessionId: 'b', demo: false }, night, s);
-    expect(rest.minutes).toBe(60);
-    // The next hour starts at night: 40 × 2 = 80 rather than 40.
-    expect(rest.ladder.pricePe).toBe(80);
+    const rest = earnFromSet(london, strict, part.log, { summary: pushups(15), sessionId: 'b', demo: false }, night, s);
+    expect(rest.minutes).toBe(30);
+    // The next step starts at night: 60 × 2 = 120 rather than 60.
+    expect(rest.ladder.pricePe).toBe(120);
   });
 });

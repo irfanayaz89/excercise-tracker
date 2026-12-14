@@ -15,11 +15,17 @@ export const MIN_LOCK_MIN = 15;
 export const MAX_APPS = 50;
 /** What a stored list keeps at most (Android has no 50-app limit, so this is only a sanity bound). */
 const MAX_STORED_APPS = 1000;
-/** Most earned time a day can be set to: four steps of an hour (10 + 20 + 40 + 80 = 150 push-ups). */
-export const MAX_DAILY_CAP_MIN = 240;
-/** What a step of the ladder opens, and what the first one costs. */
-export const STEP_MIN = 60;
-export const FIRST_STEP_PE = 10;
+/**
+ * Most earned time a day can be set to: four steps of 30 min (15 + 30 + 60 + 120 = 225 push-ups).
+ * Exercise buys some time back, never an afternoon of scrolling.
+ */
+export const MAX_DAILY_CAP_MIN = 120;
+/** What a step of the ladder opens (30 min, or 15 on the toughest plan), and what the first one costs. */
+export const STEP_MIN = 30;
+export const STEP_CHOICES = [15, 30] as const;
+export const FIRST_STEP_PE = 15;
+/** The day's most to start with: three steps of 30 min (15 + 30 + 60 = 105 push-ups). */
+export const DEFAULT_DAILY_CAP_MIN = 90;
 /** Strict: a loosening change waits this long. */
 export const STRICT_WAIT_MS = 24 * 60 * 60 * 1000;
 /** Strict: turning it off early costs this many verified push-ups (or the 24 h wait). */
@@ -72,8 +78,8 @@ export const DEFAULT_RATES: Record<Exercise, Rate> = {
   crunch: { perCleanRep: 0.4, perFlaggedRep: 0.2 },
   plank: { per10s: 10 / 6 },
   sidePlank: { per10s: 10 / 6 },
-  // A clean backflip is worth FLIP_PUSHUPS push-ups: one opens the first hour. Kept to the push-up
-  // rate (see `earning`), and only so many flips a day earn (FLIPS_EARNING_PER_DAY in earn.ts).
+  // A clean backflip is worth FLIP_PUSHUPS push-ups (one opens Gentle's first step, two Steady's). Kept
+  // to the push-up rate (see `earning`), and only so many flips a day earn (FLIPS_EARNING_PER_DAY in earn.ts).
   backflip: { perCleanRep: 10, perFlaggedRep: 5 },
 };
 
@@ -86,12 +92,12 @@ export const DEFAULT_RULES: ScreenTimeRules = {
   blockedCats: [],
   dailyLimitMin: 60,
   lockTimes: [],
-  // A 60 min base, then an hour at a time for exercise that doubles each hour: easy to earn some
-  // more, hard to earn a lot. The 4 h most is only a safety net (150 push-ups).
+  // A 60 min base, then 30 min at a time for exercise that doubles each step: easy to earn some
+  // more, hard to earn a lot. At most 1 h 30 min a day (105 push-ups).
   earning: {
     enabled: true,
     rates: DEFAULT_RATES,
-    dailyCapMin: MAX_DAILY_CAP_MIN,
+    dailyCapMin: DEFAULT_DAILY_CAP_MIN,
     firstStepPe: FIRST_STEP_PE,
     stepMin: STEP_MIN,
     adaptive: true,
@@ -200,23 +206,25 @@ function earning(v: unknown): EarningRules {
         ? { per10s: num(x.per10s, 0, 10) ?? d.per10s }
         : { perCleanRep: num(x.perCleanRep, 0, 10) ?? d.perCleanRep, perFlaggedRep: num(x.perFlaggedRep, 0, 10) ?? d.perFlaggedRep };
   }
-  // A backflip is always worth FLIP_PUSHUPS push-ups at the plan's own push-up rate (Committed's half
-  // rate halves it too), whatever an older build saved for it.
+  // A backflip is always worth FLIP_PUSHUPS push-ups at the plan's own push-up rate, whatever an
+  // older build saved for it.
   rates.backflip = {
     perCleanRep: (rates.pushup.perCleanRep ?? 0) * FLIP_PUSHUPS,
     perFlaggedRep: (rates.pushup.perFlaggedRep ?? 0) * FLIP_PUSHUPS,
   };
   // Rules saved before the ladder (they have no firstStepPe) had a 60 min most for minutes earned
-  // a few at a time: they start on the ladder's own most instead.
+  // a few at a time: they start on the ladder's own most instead. Steps of an hour (older builds)
+  // become steps of 30 min.
   const ladder = typeof o.firstStepPe === 'number';
-  const capRaw = ladder ? num(o.dailyCapMin, STEP_MIN, MAX_DAILY_CAP_MIN) : null;
+  const stepMin = (STEP_CHOICES as readonly unknown[]).includes(o.stepMin) ? (o.stepMin as number) : STEP_MIN;
+  const capRaw = ladder ? num(o.dailyCapMin, stepMin, MAX_DAILY_CAP_MIN) : null;
   return {
     enabled: o.enabled !== false,
     rates,
-    // Whole steps only: a most that isn't a multiple of a step would cut the last hour short.
-    dailyCapMin: capRaw === null ? DEFAULT_RULES.earning.dailyCapMin : Math.round(capRaw / STEP_MIN) * STEP_MIN,
+    // Whole steps only: a most that isn't a multiple of a step would cut the last step short.
+    dailyCapMin: capRaw === null ? DEFAULT_RULES.earning.dailyCapMin : Math.round(capRaw / stepMin) * stepMin,
     firstStepPe: num(o.firstStepPe, 1, 100) ?? FIRST_STEP_PE,
-    stepMin: STEP_MIN,
+    stepMin,
     adaptive: o.adaptive !== false,
   };
 }
