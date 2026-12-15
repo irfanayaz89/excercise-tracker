@@ -1,7 +1,6 @@
-import { Archivo_400Regular, Archivo_600SemiBold } from '@expo-google-fonts/archivo';
 import { Geist_200ExtraLight, Geist_300Light, Geist_400Regular, Geist_500Medium } from '@expo-google-fonts/geist';
 import { useFonts } from 'expo-font';
-import { router, Stack, usePathname } from 'expo-router';
+import { router, Stack, useGlobalSearchParams, usePathname } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -14,7 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimatedSplash } from '@/features/splash/AnimatedSplash';
 import { SheetInsets } from '@/ui/SheetInsets';
 import { useScreenTimeSync } from '@/screentime/useScreenTimeSync';
-import { color, phoneScheme, restartForTheme, savedThemePref, scheme, still, themeRestart } from '@/ui/theme';
+import { color, darkOnly, introReplay, phoneScheme, restartForTheme, savedThemePref, scheme, still, themeName, themeRestart } from '@/ui/theme';
 import { setNativeTheme, setPriceSource } from '@/screentime/store';
 import { priceSource } from '@/features/screentime/price';
 import { prunePhotos } from '@/features/proof/photoStore';
@@ -57,18 +56,14 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    // Anybody at fixed widths, made from its variable font (assets/fonts/Anybody-OFL.txt).
+    // The live rep count: Anybody at fixed widths, made from its variable font (assets/fonts/Anybody-OFL.txt),
+    // stepping through them on each rep (src/ui/StretchNumber.tsx).
     AnybodyWideBlack: require('../../assets/fonts/AnybodyWideBlack.ttf'),
-    AnybodyNarrowBold: require('../../assets/fonts/AnybodyNarrowBold.ttf'),
-    AnybodyBold: require('../../assets/fonts/AnybodyBold.ttf'),
-    // The live rep count steps through these widths on each rep (src/ui/StretchNumber.tsx).
     AnybodyBlack55: require('../../assets/fonts/AnybodyBlack55.ttf'),
     AnybodyBlack80: require('../../assets/fonts/AnybodyBlack80.ttf'),
     AnybodyBlack105: require('../../assets/fonts/AnybodyBlack105.ttf'),
     AnybodyBlack130: require('../../assets/fonts/AnybodyBlack130.ttf'),
-    Archivo_400Regular,
-    Archivo_600SemiBold,
-    // The first-launch intro's face (src/features/onboarding/orb).
+    // Everything else, in both themes (`font` in src/ui/theme.ts).
     Geist_200ExtraLight,
     Geist_300Light,
     Geist_400Regular,
@@ -78,8 +73,8 @@ export default function RootLayout() {
   useScreenTimeSync();
   useReminders();
   // The opening animation plays once per launch, over the first screen, after the phone's own splash.
-  // A restart for a new theme skips the opening animation: it should feel like a quick refresh.
-  const [intro, setIntro] = useState(themeRestart === null);
+  // A restart for light or dark skips it (a quick refresh); switching theme plays it, like a first launch.
+  const [intro, setIntro] = useState(themeRestart === null || introReplay);
   const endIntro = useCallback(() => setIntro(false), []);
 
   useEffect(() => {
@@ -118,14 +113,16 @@ function useClockStyle(): 'light' | 'dark' {
   const night = (path.startsWith('/screen-time') && path !== '/screen-time/setup') || path === '/pick-apps' || path === '/session';
   // Only iPhone shows these as a sheet over a dimmed screen; Android opens them full screen, where a
   // light clock vanished on the light themes.
-  const sheet = Platform.OS === 'ios' && path === '/settings';
-  // The intro is always on its own dark ground (Living light), sheet or not.
-  if (night || sheet || path === '/welcome') return 'light';
+  const { redo } = useGlobalSearchParams<{ redo?: string }>();
+  const sheet = Platform.OS === 'ios' && (path === '/settings' || (path === '/welcome' && !!redo));
+  // Living light's intro is always on its own dark ground, sheet or not. Graphite's follows the theme.
+  if (night || sheet || (path === '/welcome' && themeName === 'living')) return 'light';
   return scheme === 'light' ? 'dark' : 'light';
 }
 
 /**
- * After a restart for a new theme, reopen the screen it was changed on. With "Match phone", follow
+ * After a restart for light or dark, reopen the screen it was changed on; after a theme switch, open
+ * the intro. With "Match phone", follow
  * the phone when it switches between light and dark: checked when Trueline is in front, never
  * during a live set (it waits until the set is over).
  */
@@ -137,6 +134,14 @@ function useLiveTheme() {
   }, [path]);
 
   useEffect(() => {
+    // A theme switch starts over in the new theme's intro, whatever screen a link reopened.
+    if (introReplay) {
+      const t = setTimeout(() => {
+        if (router.canDismiss()) router.dismissAll();
+        if (pathRef.current !== '/welcome') router.replace('/welcome');
+      }, 0);
+      return () => clearTimeout(t);
+    }
     if (!themeRestart || themeRestart === '/') return;
     // A frame later, so the navigator is ready to take it. A link that opened the app is opened
     // again on a restart, so the screen may already be there: don't stack a second copy.
@@ -149,7 +154,8 @@ function useLiveTheme() {
   useEffect(() => {
     const check = () => {
       // Read each time: "Match phone" may have been picked since launch, without a restart.
-      if (savedThemePref() !== 'system') return;
+      // Living light is always dark, so the phone's setting never changes it.
+      if (darkOnly || savedThemePref() !== 'system') return;
       if (AppState.currentState !== 'active' || path === '/session') return;
       if (phoneScheme() !== scheme) void restartForTheme(path);
     };
@@ -197,6 +203,7 @@ function AppShell({ intro, endIntro }: { intro: boolean; endIntro: () => void })
           <Stack.Screen name="proof/[id]" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="replay" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="backflip-safety" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="reminders" options={{ presentation: 'fullScreenModal', animation: 'fade_from_bottom', gestureEnabled: false }} />
         </Stack>
         {intro && <AnimatedSplash onDone={endIntro} />}
       </SafeAreaProvider>

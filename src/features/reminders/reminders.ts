@@ -50,6 +50,20 @@ export async function allowReminders(): Promise<boolean> {
   }
 }
 
+/**
+ * Whether reminders can be shown: already allowed, not asked yet (the phone's prompt can still
+ * appear), or blocked (the prompt can't appear again; only the phone's Settings can change it).
+ */
+export async function reminderAccess(): Promise<'granted' | 'ask' | 'blocked'> {
+  try {
+    const now = await Notifications.getPermissionsAsync();
+    if (now.granted || now.ios?.status === IosAuthorizationStatus.PROVISIONAL) return 'granted';
+    return now.canAskAgain ? 'ask' : 'blocked';
+  } catch {
+    return 'blocked';
+  }
+}
+
 let running: Promise<void> | null = null;
 let again = false;
 

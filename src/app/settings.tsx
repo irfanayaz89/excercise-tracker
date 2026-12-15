@@ -18,11 +18,11 @@ import { Body, Display, Label, LinkText, Mono, Rule, Strong } from '@/ui/primiti
 import { ChoiceRow, LinkRow, Section, ToggleRow } from '@/ui/rows';
 import { haptic } from '@/ui/haptics';
 import { hourText, REMINDER_HOURS, useReminderSettings } from '@/features/reminders/useReminders';
-import { scheduledReminders, sendTestReminder } from '@/features/reminders/reminders';
+import { reminderAccess, scheduledReminders, sendTestReminder } from '@/features/reminders/reminders';
 import { FLIPS_EARNING_PER_DAY } from '@/screentime/earn';
 import { FLIP_PUSHUPS } from '@/screentime/rules';
 import { useScreenTime } from '@/screentime/store';
-import { applyTheme, applyThemeName, color, radius, scheme, space, themeName, themePref, type, type ThemePref } from '@/ui/theme';
+import { applyTheme, color, darkOnly, radius, scheme, space, switchTheme, themeName, themePref, type, type ThemePref } from '@/ui/theme';
 import { THEME_NAMES, THEMES, type ThemeName } from '@/ui/themes';
 import { Canvas, LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
 
@@ -120,8 +120,10 @@ export default function SettingsScreen() {
       <RemindersSection />
 
       <Section title="Look">
+        <ThemePicker />
+        {!darkOnly && (
         <ChoiceRow
-          label="Theme"
+          label="Light or dark"
           hint={`Now ${scheme === 'light' ? 'light' : 'dark'}. Workouts and focus keep their own look either way.`}
           value={theme}
           options={[
@@ -135,7 +137,7 @@ export default function SettingsScreen() {
             void applyTheme(v as ThemePref, '/settings');
           }}
         />
-        <ThemePicker />
+        )}
       </Section>
 
       <Section title="Camera">
@@ -433,30 +435,47 @@ function Swatch({ colors }: { colors: [string, string] }) {
 }
 
 /**
- * The colour theme: four tiles, each a small preview in its own colours (light or dark, as the
- * app is now). Picking one restarts the app into it, like the light and dark choice above.
+ * The two themes, each a small preview in its own colours. Each has its own intro, so switching
+ * asks first, then restarts the app into the new theme's intro with blank answers. Sets, history
+ * and screen time stay.
  */
 function ThemePicker() {
-  const [picked, setPicked] = useState<ThemeName>(themeName);
+  const [, update] = useSettings();
+  const pick = (name: ThemeName) => {
+    if (name === themeName) return;
+    haptic.select();
+    Alert.alert(
+      `Switch to ${THEMES[name].title}?`,
+      'Trueline restarts and plays the intro in the new theme, with fresh answers. Your sets, history and screen time stay.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Switch',
+          onPress: () => {
+            // No answers yet: Today sends the restarted app to the intro.
+            update({ experience: null });
+            void switchTheme(name);
+          },
+        },
+      ],
+    );
+  };
   return (
     <View style={styles.themes}>
-      <Strong size={type.note}>Colour theme</Strong>
-      <View style={styles.themeGrid} accessibilityRole="radiogroup" accessibilityLabel="Colour theme">
-        {THEME_NAMES.map((name, i) => {
+      <Strong size={type.note}>Theme</Strong>
+      <View style={styles.themeGrid} accessibilityRole="radiogroup" accessibilityLabel="Theme">
+        {THEME_NAMES.map((name) => {
           const t = THEMES[name];
           const p = scheme === 'light' ? t.light : t.dark;
-          const on = picked === name;
+          const on = themeName === name;
           return (
             <Pressable
               key={name}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
-              accessibilityLabel={`Theme ${i + 1}, ${t.title}: ${t.detail}`}
-              onPress={() => {
-                if (!on) haptic.select();
-                setPicked(name);
-                void applyThemeName(name, '/settings');
-              }}
+              accessibilityLabel={`${t.title}: ${t.detail}`}
+              accessibilityHint={on ? undefined : 'Restarts the app and plays the intro in this theme'}
+              onPress={() => pick(name)}
               style={({ pressed }) => [
                 styles.themeTile,
                 { backgroundColor: p.ground, borderColor: on ? color.vialText : p.line },
@@ -472,7 +491,7 @@ function ThemePicker() {
               <View style={styles.themeFoot}>
                 <View style={[styles.themeDot, { backgroundColor: p.vial }]} />
                 <Body size={type.note} style={{ color: p.chalk, flex: 1 }} numberOfLines={1}>
-                  {`${i + 1}  ${t.title}`}
+                  {t.title}
                 </Body>
               </View>
               <Body size={type.caption} style={{ color: p.muted }} numberOfLines={2}>
@@ -524,7 +543,14 @@ function RemindersSection() {
         label="Remind me to train"
         hint="One reminder a day at the time below, only on days without a set, and a word when your weekly streak needs a set. If you stop opening Trueline, they stop after three days."
         value={reminders.on}
-        onChange={(v) => void setOn(v)}
+        onChange={(v) => {
+          // The first time, the reminders screen explains them before the phone's prompt.
+          if (!v) return void setOn(false);
+          void reminderAccess().then((a) => {
+            if (a === 'granted') void setOn(true);
+            else router.push('/reminders');
+          });
+        }}
       />
       {reminders.on && (
         <ChoiceRow

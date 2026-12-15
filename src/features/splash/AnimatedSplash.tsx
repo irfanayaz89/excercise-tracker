@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { Image, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
+  interpolateColor,
   runOnJS,
   useAnimatedStyle,
   useDerivedValue,
@@ -25,6 +26,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { geist, orb } from '@/features/onboarding/orb/theme';
+import { color, themeName } from '@/ui/theme';
 import { BODY, MARK } from './mark';
 
 /**
@@ -34,15 +36,22 @@ import { BODY, MARK } from './mark';
  *
  * Then it acts out the app: two push-ups, and each one lights more of the arc, the time you earn
  * back. The true line runs out to both edges, the name appears, and it all fades into the app.
- * Always on the Living light ground, like the launch screen, whatever the app's theme.
+ * It starts on the launch screen's Living light ground and, in Graphite, eases into that theme's
+ * ground and colours as the drawing takes over from the launch image.
  */
 export const MARK_WIDTH = 288;
 
 const DOWN = 0.2; // how far the body drops at the bottom of a rep, in radians about the feet
 const LAYER_ALPHA = [0.9, 0.68, 0.48] as const;
-const INK = '238, 245, 247';
-const ACC = '79, 216, 194';
-const GLOW = '42, 127, 134';
+/** '#RRGGBB' as 'r, g, b', for the rgba() colours below. */
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
+const LIVING = themeName === 'living';
+const INK = LIVING ? '238, 245, 247' : rgb(color.chalk);
+const ACC = LIVING ? '79, 216, 194' : rgb(color.vial);
+const GLOW = LIVING ? '42, 127, 134' : rgb(color.vial);
+/** The theme's ground and text: the same as the launch screen's in Living light. */
+const GROUND = LIVING ? orb.ground : color.ground;
+const TEXT = LIVING ? { ink: orb.ink, muted: orb.muted, acc: orb.acc } : { ink: color.chalk, muted: color.muted, acc: color.vial };
 const C = MARK.size / 2;
 
 export function AnimatedSplash({ onDone }: { onDone: () => void }) {
@@ -56,10 +65,12 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
   const word = useSharedValue(0);
   const out = useSharedValue(0);
   const still = useSharedValue(1); // the launch image, until the drawing has taken over
+  const tint = useSharedValue(0); // 0: the launch screen's ground, 1: the theme's
 
   useEffect(() => {
     // The launch image covers the first frames while the canvas comes up, then steps aside.
     still.value = withDelay(160, withTiming(0, { duration: 0 }));
+    tint.value = withDelay(160, withTiming(1, { duration: reduced ? 0 : 420 }));
     if (reduced) {
       lit.value = 1;
       out.value = withDelay(
@@ -80,11 +91,14 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
       2450,
       withTiming(1, { duration: 380, easing: Easing.in(Easing.quad) }, (fin) => fin && runOnJS(onDone)()),
     );
-  }, [reduced, theta, lit, pulse, ext, word, out, still, onDone]);
+  }, [reduced, theta, lit, pulse, ext, word, out, still, tint, onDone]);
 
   const onLayout = (e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
 
-  const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - out.value }));
+  const rootStyle = useAnimatedStyle(() => ({
+    opacity: 1 - out.value,
+    backgroundColor: interpolateColor(tint.value, [0, 1], [orb.ground, GROUND]),
+  }));
   const stillStyle = useAnimatedStyle(() => ({ opacity: still.value }));
   const wordStyle = useAnimatedStyle(() => ({ opacity: word.value, transform: [{ translateY: (1 - word.value) * 12 }] }));
 
@@ -270,13 +284,13 @@ function Mark({ w, theta, lit, pulse, ext, out }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { backgroundColor: orb.ground, alignItems: 'center', justifyContent: 'center', zIndex: 100 },
+  root: { alignItems: 'center', justifyContent: 'center', zIndex: 100 },
   // A square band through the middle, the same box the launch image fills (height = the image's).
   canvas: { position: 'absolute', left: 0, right: 0, height: MARK_WIDTH },
   still: { position: 'absolute' },
   words: { position: 'absolute', bottom: '22%', alignItems: 'center', gap: 8 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  nameDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: orb.acc },
-  name: { fontFamily: geist.light, fontSize: 34, letterSpacing: 0.5, color: orb.ink },
-  tag: { fontFamily: geist.regular, fontSize: 14, letterSpacing: 0.2, color: orb.muted },
+  nameDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: TEXT.acc },
+  name: { fontFamily: geist.light, fontSize: 34, letterSpacing: 0.5, color: TEXT.ink },
+  tag: { fontFamily: geist.regular, fontSize: 14, letterSpacing: 0.2, color: TEXT.muted },
 });

@@ -37,9 +37,9 @@ interface TProps extends TextProps {
 }
 
 /**
- * Anybody for numbers and headlines. `fit` is for figures that can grow ("100", "12:30",
+ * The display face for numbers and headlines. `fit` is for figures that can grow ("100", "12:30",
  * "1 h 30 min"): they stay on one line and shrink to the room they have instead of wrapping or
- * being cut off. The wide face makes even three digits wider than a phone at hero sizes.
+ * being cut off at hero sizes.
  */
 export function Display({ tone = 'chalk', size = type.headline, style, fit = false, ...rest }: TProps & { fit?: boolean }) {
   const c = usePalette();

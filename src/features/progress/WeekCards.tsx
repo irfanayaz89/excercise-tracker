@@ -6,7 +6,9 @@ import { formatMin } from '@/screentime/summary';
 import { Glass } from '@/features/today/Surfaces';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Label, Mono, Strong } from '@/ui/primitives';
-import { space, type } from '@/ui/theme';
+import { space, themeName, type } from '@/ui/theme';
+import { DotWeek } from '@/features/living/dots';
+import { LivingCard, useInnerWidth } from '@/features/living/LivingHome';
 import { standingText, type WeekReview, type WeekStanding, type WeekTotals } from './weekly';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -36,20 +38,26 @@ export function WeekStrip({
     back && back.days > 0 && phoneHours !== null && back.backMin >= 30
       ? `About ${backText(back.backMin)} back ${back.days >= 7 ? 'in the last 7 days' : `over ${back.days} ${back.days === 1 ? 'day' : 'days'}`}, against the ${phoneHours} h a day you started with.`
       : null;
+  const trainedLabel = `Trained on ${w.dayFlags.map((on, i) => (on ? DAY_NAMES[i] : null)).filter(Boolean).join(', ') || 'no days yet'} this week`;
+  const Box = themeName === 'living' ? LivingCard : Glass;
   return (
-    <Glass style={{ gap: space.sm }}>
+    <Box style={{ gap: space.sm }}>
       <View style={styles.head}>
         <Label tone={w.atRisk ? 'cue' : 'vial'}>{label}</Label>
         <Mono tone="muted">{`${w.days} of ${w.target} days`}</Mono>
       </View>
-      <View style={styles.dots} accessible accessibilityLabel={`Trained on ${w.dayFlags.map((on, i) => (on ? DAY_NAMES[i] : null)).filter(Boolean).join(', ') || 'no days yet'} this week`}>
-        {w.dayFlags.map((on, i) => (
-          <View key={i} style={styles.day}>
-            <View style={[styles.dot, { backgroundColor: on ? c.vial : 'transparent', borderColor: on ? c.vial : c.line }]} />
-            <Label>{DAY_LETTERS[i]}</Label>
-          </View>
-        ))}
-      </View>
+      {themeName === 'living' ? (
+        <DottedDays flags={w.dayFlags} label={trainedLabel} />
+      ) : (
+        <View style={styles.dots} accessible accessibilityLabel={trainedLabel}>
+          {w.dayFlags.map((on, i) => (
+            <View key={i} style={styles.day}>
+              <View style={[styles.dot, { backgroundColor: on ? c.vial : 'transparent', borderColor: on ? c.vial : c.line }]} />
+              <Label>{DAY_LETTERS[i]}</Label>
+            </View>
+          ))}
+        </View>
+      )}
       <Body size={type.note} tone={w.atRisk ? 'chalk' : 'muted'}>
         {text}
       </Body>
@@ -58,7 +66,7 @@ export function WeekStrip({
           {backLine}
         </Body>
       )}
-    </Glass>
+    </Box>
   );
 }
 
@@ -131,6 +139,23 @@ export function WeekReviewCard({ review: r, back }: { review: WeekReview; back: 
         }}
       />
     </Glass>
+  );
+}
+
+/** Living light: the week as dotted rings, today's pulsing, the day letters under them. */
+function DottedDays({ flags, label }: { flags: boolean[]; label: string }) {
+  const [width, onLayout] = useInnerWidth();
+  return (
+    <View onLayout={onLayout} accessible accessibilityLabel={label}>
+      <DotWeek width={width} flags={flags} today={(new Date().getDay() + 6) % 7} />
+      <View style={{ flexDirection: 'row' }}>
+        {DAY_LETTERS.map((d, i) => (
+          <View key={i} style={{ flex: 1, alignItems: 'center' }}>
+            <Label>{d}</Label>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 

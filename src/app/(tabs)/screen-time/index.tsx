@@ -1,6 +1,6 @@
 import { TAB_BAR_ROOM, BackPill } from '@/ui/StepChrome';
 import { useSettings } from '@/storage/settings';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { Stagger } from '@/ui/Stagger';
 import { useCallback, useMemo, useState } from 'react';
@@ -55,7 +55,7 @@ import {
   useScreenTimeTick,
   type ScreenTimeState,
 } from '@/screentime/store';
-import { formatClock, formatMin, formatShort, nextLock, stepWord, summarizeDays, workText } from '@/screentime/summary';
+import { formatClock, formatMin, formatShort, nextLock, stepWord, summarizeDays, windowsToday, workText } from '@/screentime/summary';
 import { maxSteps, priceAt, stepPrice } from '@/screentime/earn';
 import type { Suggestion } from '@/screentime/adapt';
 import { deviceZone } from '@/screentime/time';
@@ -64,13 +64,21 @@ import type { RulesCore, Strictness } from '@/screentime/types';
 import { listSessionsSince } from '@/storage/history';
 import { Body, Button, Chip, Display, LinkText, Mono, Rule, Strong } from '@/ui/primitives';
 import { LinkRow, Section } from '@/ui/rows';
-import { still as color, font, space, type } from '@/ui/theme';
+import { still as color, font, space, themeName, type } from '@/ui/theme';
+import type { SharedValue } from 'react-native-reanimated';
+import { LightField } from '@/features/living/LightField';
+import { DotTime } from '@/features/living/dots';
+import { DayLine, EarnNote, LivingCard, living, useEarnMoment, useInnerWidth } from '@/features/living/LivingHome';
+import { DotGauge, DotPhone } from '@/features/living/focusDots';
+import { geist, orb } from '@/features/onboarding/orb/theme';
 import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, onFeaturePalette, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { ArcGauge, Card, IconCard } from '@/ui/kit';
 import { Atmosphere, usePalette } from '@/ui/palette';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
 import { haptic } from '@/ui/haptics';
+
+const LIVING = themeName === 'living';
 
 const LIMITS: [number | null, string][] = [
   [null, 'None'],
@@ -122,6 +130,9 @@ function ScreenTimeScreenBody() {
   const keyLockOn = st.focus?.kind === 'key' && focusActive(st.focus, now);
   const { show, preview } = useLocalSearchParams<{ show?: string; preview?: string }>();
   const pane: Pane = PANES.includes(show as Pane) ? (show as Pane) : 'main';
+  // Living light: time just earned warms the light and pours into the phone.
+  const focused = useIsFocused();
+  const earn = useEarnMoment(today.earnedMin, today.day, focused && LIVING && pane === 'main');
 
   const apply = useCallback((res: ChangeResult) => {
     const m = describeChange(res);
@@ -169,7 +180,7 @@ function ScreenTimeScreenBody() {
   const unsupported = st.meta.setUp && st.availability === 'unsupported';
 
   return (
-    <Page insets={insets} header={<Header pane={pane} />}>
+    <Page insets={insets} header={<Header pane={pane} />} warm={earn.warm} note={earn.note}>
       {pane === 'main' && unsupported && (
         <View style={styles.alert}>
           <Strong tone="fault">This version of Trueline can&apos;t block apps</Strong>
@@ -221,7 +232,7 @@ function ScreenTimeScreenBody() {
 
       {pane === 'main' && (
         <View style={{ gap: space.lg }}>
-          <TodayRing st={st} />
+          <TodayRing st={st} burst={earn.burst} />
           {d.focus && (
             <View style={styles.note}>
               <Body size={type.note}>
@@ -250,6 +261,14 @@ function ScreenTimeScreenBody() {
             </View>
           )}
           <EarnedBalance st={st} />
+          {LIVING ? (
+            <LivingCard>
+              <Text style={living.title} maxFontSizeMultiplier={1.4} accessibilityRole="header">
+                Lock times today
+              </Text>
+              <LockLine st={st} />
+            </LivingCard>
+          ) : (
           <FeatureCard>
             <Atmosphere palette={onFeaturePalette(color)}>
               <Body size={type.callout} style={{ fontFamily: font.bodySemi }}>
@@ -258,6 +277,7 @@ function ScreenTimeScreenBody() {
               <DayTimeline rules={rules} now={now} />
             </Atmosphere>
           </FeatureCard>
+          )}
           {rules.earning.enabled && (
             <Button label="Earn time" onPress={guard(() => router.push('/earn'))} disabled={today.earnedMin >= rules.earning.dailyCapMin} />
           )}
@@ -592,7 +612,7 @@ function ScreenTimeScreenBody() {
 /**
  * Where the day stands, in the orb, with earned, used, unlocks and the next lock around it.
  */
-function TodayRing({ st }: { st: ScreenTimeState }) {
+function TodayRing({ st, burst }: { st: ScreenTimeState; burst: SharedValue<number> }) {
   const { rules, decision: d, today, now } = st;
   const limit = rules.dailyLimitMin;
   const clock = (t: number) => formatClock(deviceZone, t, now);
@@ -634,6 +654,21 @@ function TodayRing({ st }: { st: ScreenTimeState }) {
       : null,
   ];
 
+  if (LIVING) {
+    const total = limit === null ? 0 : limit + today.earnedMin;
+    const left = (d.limitLeftMin ?? 0) + d.earnedLeftMin;
+    return (
+      <PhoneHero
+        status={status}
+        pills={pills}
+        leftF={total > 0 ? left / total : d.blocked ? 0 : 1}
+        earnedF={total > 0 ? d.earnedLeftMin / total : 0}
+        locked={d.blocked}
+        burst={burst}
+      />
+    );
+  }
+
   return (
     <FocusRing
       status={status}
@@ -652,6 +687,22 @@ function EarnedBalance({ st }: { st: ScreenTimeState }) {
   const { decision: d, today } = st;
   const spent = Math.max(0, today.earnedMin - d.earnedLeftMin);
   const balance = `${formatMin(today.earnedMin)} earned today, ${formatMin(d.earnedLeftMin)} left`;
+  if (LIVING)
+    return (
+      <LivingCard style={styles.balance}>
+        <Gauge left={today.earnedMin > 0 ? d.earnedLeftMin / today.earnedMin : 0} label={`Earned balance: ${balance}`}>
+          <Text style={styles.lGaugeNum} maxFontSizeMultiplier={1.1} numberOfLines={1}>
+            {formatShort(d.earnedLeftMin)}
+          </Text>
+          <Text style={styles.lGaugeUnit} maxFontSizeMultiplier={1.3}>
+            earned time left
+          </Text>
+        </Gauge>
+        <Text style={[living.sub, { textAlign: 'center' }]} maxFontSizeMultiplier={1.6}>
+          {balance}
+        </Text>
+      </LivingCard>
+    );
   return (
     <Card style={styles.balance}>
       <ArcGauge
@@ -958,7 +1009,7 @@ function Header({ pane = 'main' }: { pane?: Pane }) {
   const leave = () => (below ? router.back() : router.replace('/screen-time'));
   return (
     <View style={styles.header}>
-      <Display size={type.stat} accessibilityRole="header">
+      <Display size={type.stat} accessibilityRole="header" style={LIVING ? living.hello : undefined}>
         {pane === 'main' ? 'Focus' : TITLES[pane]}
       </Display>
       {pane !== 'main' ? <BackPill label="‹ Focus" onPress={leave} /> : <MenuButton onPress={() => router.push('/settings')} />}
@@ -967,11 +1018,26 @@ function Header({ pane = 'main' }: { pane?: Pane }) {
 }
 
 /** The Focus page: its title row pinned at the top while the rest scrolls under it. */
-function Page({ children, header }: { insets: { top: number; bottom: number }; children: React.ReactNode; header: React.ReactNode }) {
+function Page({
+  children,
+  header,
+  warm,
+  note = null,
+}: {
+  insets: { top: number; bottom: number };
+  children: React.ReactNode;
+  header: React.ReactNode;
+  /** Living light: the earn moment's warmth for the light, and its note. */
+  warm?: SharedValue<number>;
+  note?: { id: number; text: string } | null;
+}) {
   const [room, setRoom] = useHeaderSpace();
   const [raised, onRaise] = useRaised();
+  const focused = useIsFocused();
   return (
-    <View style={{ flex: 1, backgroundColor: color.ground }}>
+    <View style={{ flex: 1, backgroundColor: LIVING ? orb.bg : color.ground }}>
+      {LIVING && <LightField active={focused} spot={0.62} warm={warm} />}
+      <DotTime active={LIVING && focused} fps={30}>
       <TabScrollMarker>
         <ScrollView
           style={{ flex: 1 }}
@@ -981,18 +1047,128 @@ function Page({ children, header }: { insets: { top: number; bottom: number }; c
           scrollIndicatorInsets={{ top: room }}
           contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
         >
-          <Glow />
+          {!LIVING && <Glow />}
           <Stagger>{children}</Stagger>
         </ScrollView>
       </TabScrollMarker>
+      </DotTime>
       <FixedHeader onHeight={setRoom} raised={raised}>
         {header}
       </FixedHeader>
+      {LIVING && <EarnNote note={note} top={room + space.sm} />}
     </View>
   );
 }
 
+/** Living light's top of Focus: the dotted phone, today's time left under it, and the pills. */
+function PhoneHero({
+  status,
+  pills,
+  leftF,
+  earnedF,
+  locked,
+  burst,
+}: {
+  status: RingStatus;
+  pills: (RingPill | null)[];
+  leftF: number;
+  earnedF: number;
+  locked: boolean;
+  burst: SharedValue<number>;
+}) {
+  const { width } = useWindowDimensions();
+  const w = Math.min(340, Math.min(width, 560) - 48);
+  const shown = pills.filter((p): p is RingPill => p !== null);
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <View accessible accessibilityRole="image" accessibilityLabel={status.label}>
+        <DotPhone width={w} leftF={leftF} earnedF={earnedF} locked={locked} burst={burst} />
+      </View>
+      <View style={styles.lNumRow} accessible accessibilityLabel={status.label}>
+        {status.figure !== undefined ? (
+          <Text style={styles.lBig} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
+            {status.figure}
+          </Text>
+        ) : null}
+        <View style={[styles.lSide, status.figure === undefined && { maxWidth: '100%', alignItems: 'center' }]}>
+          {status.over ? (
+            <Text style={styles.lSideSub} maxFontSizeMultiplier={1.3}>
+              {status.over}
+            </Text>
+          ) : null}
+          {status.line ? (
+            <Text style={[styles.lSideMain, locked && { color: '#F2C88A' }]} maxFontSizeMultiplier={1.3}>
+              {status.line}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.lPills}>
+        {shown.map((p) => (
+          <View key={p.key} style={styles.lPill} accessible accessibilityLabel={`${p.label}: ${p.value}`}>
+            <View style={[styles.lPillDot, { backgroundColor: p.key === 'earned' ? '#D6FAF3' : p.key === 'lock' ? '#F2B45A' : p.key === 'used' ? '#81949E' : orb.acc }]} />
+            <Text style={styles.lPillText} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+              <Text style={{ color: orb.muted }}>{`${p.label} `}</Text>
+              {p.value}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** The earned balance's half circle of dots, with what's in it. */
+function Gauge({ left, label, children }: { left: number; label: string; children: React.ReactNode }) {
+  const [w, onLayout] = useInnerWidth();
+  const size = Math.min(260, w);
+  return (
+    <View onLayout={onLayout} style={{ alignSelf: 'stretch', alignItems: 'center' }} accessible accessibilityRole="image" accessibilityLabel={label}>
+      <DotGauge width={size} left={left} />
+      <View style={styles.lGaugeIn}>{children}</View>
+    </View>
+  );
+}
+
+/** Today's lock times as Home's dotted day line, with today's sets on it. */
+function LockLine({ st }: { st: ScreenTimeState }) {
+  const { dayStart, dayEnd, windows } = windowsToday(deviceZone, st.rules, st.now);
+  const minute = Math.floor(st.now / 60000);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sets = useMemo(() => listSessionsSince(dayStart).map((r) => r.startedAt), [dayStart, minute]);
+  const names = [...new Set(windows.map((w) => w.name))];
+  return (
+    <>
+      <DayLine
+        dayStart={dayStart}
+        dayEnd={dayEnd}
+        now={st.now}
+        sets={sets}
+        locks={windows.map((w) => [w.start, w.end] as [number, number])}
+        label={names.length ? `Lock times today: ${names.join(', ')}` : 'No lock times today'}
+      />
+      <Text style={[living.sub, { marginTop: space.sm }]} maxFontSizeMultiplier={1.4}>
+        {windows.length
+          ? windows.map((w) => `${w.name} ${formatClock(deviceZone, w.start, st.now)} to ${formatClock(deviceZone, w.end, st.now)}`).join(', ')
+          : 'No lock times today.'}
+      </Text>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  lNumRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 14, marginTop: 4, maxWidth: '100%' },
+  lBig: { fontFamily: geist.extraLight, fontSize: 76, lineHeight: 80, letterSpacing: -3, color: orb.ink, flexShrink: 1, fontVariant: ['tabular-nums'] },
+  lSide: { paddingBottom: 10, maxWidth: 170 },
+  lSideMain: { fontFamily: geist.medium, fontSize: 15, color: orb.ink },
+  lSideSub: { fontFamily: geist.regular, fontSize: 14, lineHeight: 19, color: orb.muted },
+  lPills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: space.md },
+  lPill: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: orb.line2, backgroundColor: 'rgba(10,16,24,0.5)' },
+  lPillDot: { width: 6, height: 6, borderRadius: 3 },
+  lPillText: { fontFamily: geist.regular, fontSize: 13, color: orb.ink },
+  lGaugeIn: { position: 'absolute', bottom: 4, alignItems: 'center' },
+  lGaugeNum: { fontFamily: geist.extraLight, fontSize: 44, lineHeight: 48, letterSpacing: -1.5, color: orb.ink },
+  lGaugeUnit: { fontFamily: geist.regular, fontSize: 13, color: orb.muted },
   page: { paddingHorizontal: space.xl, gap: space.xxl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: {
     flexDirection: 'row',

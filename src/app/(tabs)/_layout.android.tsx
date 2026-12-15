@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '@/ui/haptics';
 import { TabIcon, type TabIconName } from '@/ui/TabIcons';
 import { setTabBarMinimized, useTabBarMinimized } from '@/ui/tabBarState';
-import { color, font, still, type Palette } from '@/ui/theme';
+import { color, font, still, themeName, type Palette } from '@/ui/theme';
+
+const LIVING = themeName === 'living';
 
 /**
  * Android's tab bar, drawn to match iPhone's Liquid Glass one (src/app/(tabs)/_layout.tsx): a
@@ -33,9 +35,16 @@ export default function TabLayout() {
   const target = useRef<ComponentRef<typeof View>>(null);
   return (
     <Tabs>
-      <BlurTargetView ref={target} style={{ flex: 1 }}>
-        <TabSlot />
-      </BlurTargetView>
+      {/* Living light draws no blur under the bar, so its moving screens aren't captured for one. */}
+      {LIVING ? (
+        <View style={{ flex: 1 }}>
+          <TabSlot />
+        </View>
+      ) : (
+        <BlurTargetView ref={target} style={{ flex: 1 }}>
+          <TabSlot />
+        </BlurTargetView>
+      )}
       <TabList asChild>
         <GlassBar target={target}>
           {TABS.map((t) => (
@@ -146,15 +155,19 @@ function GlassBar({
           },
         ]}
       >
-        <BlurView
-          blurTarget={target}
-          blurMethod="dimezisBlurViewSdk31Plus"
-          intensity={60}
-          tint={dark ? 'dark' : 'light'}
-          style={StyleSheet.absoluteFill}
-        />
+        {/* Living light's pages move all the time, so frosting them would blur every frame; there the
+            bar is the dark glass alone, which looks the same over the night ground. */}
+        {!LIVING && (
+          <BlurView
+            blurTarget={target}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            intensity={60}
+            tint={dark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
         {/* The theme's own tint over the frost, so the bar belongs to the page under it. */}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(c.surface, dark ? 0.62 : 0.55) }]} pointerEvents="none" />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: LIVING ? 'rgba(12,18,26,0.9)' : alpha(c.surface, dark ? 0.62 : 0.55) }]} pointerEvents="none" />
         <Animated.View style={[styles.row, { width: full || '100%' }, row]} pointerEvents={minimized ? 'none' : 'auto'}>
           {tabW > 0 && (
             <Animated.View

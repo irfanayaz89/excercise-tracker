@@ -7,10 +7,10 @@ import { Appearance } from 'react-native';
 /**
  * Trueline design tokens: "Move and Still".
  *
- * Two atmospheres. Move is for effort: pool-tile teal, chalk and one spirit-level yellow, with
- * numbers in Anybody that are wide when you press and narrow when you lower, readable from the
- * floor two metres away. Still is for focus and locks: a night ground, thin wide type and slow
- * motion. Everywhere else follows the phone's light or dark setting.
+ * Two atmospheres. Move is for effort: the live rep count in Anybody, wide when you press and
+ * narrow when you lower, readable from the floor two metres away. Still is for focus and locks: a
+ * night ground and slow motion. Everywhere else follows the theme (Living light is always dark;
+ * Graphite follows the phone's light or dark setting, or a fixed choice).
  *
  * Token names are roles, kept from the first design: `chalk` is the main text colour (dark ink
  * in the light theme), `ground` the screen, `vial` the one accent.
@@ -136,15 +136,17 @@ function setWindowStyle(p: ThemePref): void {
 
 /** The theme picked in Settings. */
 export const themePref: ThemePref = readPref();
+/** Living light is always dark: Light, Dark and "Match phone" only apply to Graphite. */
+export const darkOnly: boolean = theme.darkOnly === true;
 // Before reading the phone's style below: an earlier fixed choice may still be set on the window.
-setWindowStyle(themePref);
+setWindowStyle(darkOnly ? 'dark' : themePref);
 /** The theme this launch uses. Read once at start: styles are built from it when screens load. */
-export const scheme: 'light' | 'dark' = themePref === 'system' ? systemScheme() : themePref;
+export const scheme: 'light' | 'dark' = darkOnly ? 'dark' : themePref === 'system' ? systemScheme() : themePref;
 
 /** Saved for the next launch. `applyTheme` saves it and restarts the app so it shows at once. */
 export function saveThemePref(p: ThemePref): void {
   try {
-    // "Match phone" is saved too: no saved choice means a fresh install (Lavender, dark).
+    // "Match phone" is saved too: no saved choice means a fresh install (Living light, dark).
     Storage.setItemSync(THEME_KEY, p);
   } catch {
     // Non-fatal: the theme stays as it is.
@@ -173,18 +175,26 @@ export async function restartForTheme(returnTo: string): Promise<void> {
 /** Saves the choice and, if it changes what's on screen, restarts into it. */
 export async function applyTheme(p: ThemePref, returnTo: string): Promise<void> {
   saveThemePref(p);
+  if (darkOnly) return;
   setWindowStyle(p);
   if (themeChanges(p, scheme, systemScheme())) await restartForTheme(returnTo);
 }
 
-/** Saves a colour theme and, if it isn't the one on screen, restarts the app into it. */
-export async function applyThemeName(name: ThemeName, returnTo: string): Promise<void> {
+const REPLAY_KEY = 'intro.replay';
+
+/**
+ * Switches to the other colour theme. Each theme has its own intro, so the app restarts and plays
+ * it from the start with fresh answers (the caller clears the old ones); sets and history stay.
+ */
+export async function switchTheme(name: ThemeName): Promise<void> {
+  if (name === themeName) return;
   try {
     Storage.setItemSync(THEME_NAME_KEY, name);
+    Storage.setItemSync(REPLAY_KEY, '1');
   } catch {
     return;
   }
-  if (name !== themeName) await restartForTheme(returnTo);
+  await restartForTheme('/');
 }
 
 /** The choice saved now (it can differ from `themePref`, which is what this launch started with). */
@@ -210,32 +220,25 @@ function takeReload(): string | null {
 /** Set when this launch is a restart for a new theme: the screen to go back to. Read once. */
 export const themeRestart: string | null = takeReload();
 
+/** This launch follows a theme switch: the intro plays again from the start, with blank answers. Read once. */
+export const introReplay: boolean = (() => {
+  try {
+    const v = Storage.getItemSync(REPLAY_KEY);
+    if (v !== null) Storage.removeItemSync(REPLAY_KEY);
+    return v === '1';
+  } catch {
+    return false;
+  }
+})();
+
 /** The app's colours for this launch. */
 export const color: Palette = scheme === 'light' ? theme.light : theme.dark;
 
-const ANYBODY_FONTS = {
-  /** Anybody at fixed widths (made from the variable font in assets/fonts). */
-  wide: 'AnybodyWideBlack',
-  narrow: 'AnybodyNarrowBold',
-  /** Headlines. */
-  display: 'AnybodyBold',
-  displayBlack: 'AnybodyWideBlack',
-  displayMed: 'AnybodyBold',
-  body: 'Archivo_400Regular',
-  // Medium and bold aren't loaded (unused, ~240 KB): they map to the weights that are.
-  bodyMed: 'Archivo_400Regular',
-  bodySemi: 'Archivo_600SemiBold',
-  bodyBold: 'Archivo_600SemiBold',
-  /** Figures that change (clocks, counts in rows): Archivo with tabular numbers, not a monospace face. */
-  mono: 'Archivo_400Regular',
-  monoMed: 'Archivo_600SemiBold',
-};
-
 /**
- * Living light and Graphite set everything in Geist, like the intro: light for headlines and big numbers,
- * regular for text, medium where Lavender uses semibold.
+ * Both themes set everything in Geist, like the intro: light for headlines and big numbers, regular
+ * for text, medium for emphasis. (The live rep count keeps Anybody, read from the floor.)
  */
-const GEIST_FONTS: typeof ANYBODY_FONTS = {
+export const font = {
   wide: 'Geist_300Light',
   narrow: 'Geist_300Light',
   display: 'Geist_300Light',
@@ -247,9 +250,9 @@ const GEIST_FONTS: typeof ANYBODY_FONTS = {
   bodyBold: 'Geist_500Medium',
   mono: 'Geist_400Regular',
   monoMed: 'Geist_500Medium',
-};
+} as const;
 
-export const font: Readonly<typeof ANYBODY_FONTS> = themeName === 'lavender' ? ANYBODY_FONTS : GEIST_FONTS;
+
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, huge: 48 } as const;
 
@@ -258,7 +261,7 @@ export const radius = { sm: 3, md: 5, lg: 8, pill: 999 } as const;
 
 /**
  * The type scale. Every size in the app comes from here, so screens agree.
- * Text: micro → lead. Display (Anybody, wider than the old condensed face): wordmark → hero.
+ * Text: micro → lead. Display (Geist light): wordmark → hero.
  */
 export const type = {
   micro: 12,

@@ -20,7 +20,12 @@ import { celebrate, haptic } from '@/ui/haptics';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { NumberField } from '@/ui/NumberField';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Strong } from '@/ui/primitives';
-import { color, font, radius, space, type } from '@/ui/theme';
+import { color, font, radius, space, themeName, type } from '@/ui/theme';
+import { LightField } from '@/features/living/LightField';
+import { DotTime } from '@/features/living/dots';
+import { LivingCard, living, useInnerWidth } from '@/features/living/LivingHome';
+import { DotFigure, GoalPath, SkillStars } from '@/features/living/trainDots';
+import { geist, orb } from '@/features/onboarding/orb/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import {
   CARD_RADIUS,
@@ -36,6 +41,8 @@ import {
 import { Atmosphere, usePalette } from '@/ui/palette';
 import { AccentFill } from '@/ui/AccentFill';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
+
+const LIVING = themeName === 'living';
 
 const show = (e: Exercise, v: number) => (isTimed(e) ? formatDuration(v) : String(v));
 
@@ -165,7 +172,9 @@ export default function Train() {
   const editGoal = guard(() => router.push({ pathname: '/welcome', params: { redo: '1' } }));
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.ground }}>
+    <View style={{ flex: 1, backgroundColor: LIVING ? orb.bg : color.ground }}>
+      {LIVING && <LightField active={focused} spot={0.84} />}
+      <DotTime active={LIVING && focused}>
       <TabScrollMarker>
         <ScrollView
           style={{ flex: 1 }}
@@ -176,9 +185,18 @@ export default function Train() {
           scrollIndicatorInsets={{ top: room }}
           contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
         >
-          <Glow />
+          {!LIVING && <Glow />}
           <Stagger>
-            {profile && progress ? (
+            {profile && progress && LIVING ? (
+              <LivingCard>
+                <GoalBlock
+                  profile={profile}
+                  progress={progress}
+                  onEdit={editGoal}
+                  onWeigh={(kg) => setProfile(withWeighIn(profile, kg))}
+                />
+              </LivingCard>
+            ) : profile && progress ? (
               // The goal on a gradient card, its text in white.
               <FeatureCard>
                 <Atmosphere palette={onFeaturePalette(c)}>
@@ -205,6 +223,20 @@ export default function Train() {
               <View style={styles.grid}>
                 {order.map((e, i) => {
                   const last = settings.exercise === e;
+                  if (LIVING)
+                    return (
+                      <LivingExerciseTile
+                        key={e}
+                        exercise={e}
+                        main={last}
+                        value={show(e, weekTotal(e))}
+                        wide={i === order.length - 1 && order.length % 2 === 1}
+                        onPress={guard(() => {
+                          haptic.tap();
+                          router.push({ pathname: '/exercise/[id]', params: { id: e } });
+                        })}
+                      />
+                    );
                   return (
                     <Pressable
                       key={e}
@@ -328,15 +360,57 @@ export default function Train() {
           </Stagger>
         </ScrollView>
       </TabScrollMarker>
+      </DotTime>
       <FixedHeader onHeight={setRoom} raised={raised}>
         <View style={styles.header}>
-          <Display size={type.pageHero} accessibilityRole="header">
+          <Display size={type.pageHero} accessibilityRole="header" style={LIVING ? living.hello : undefined}>
             Train
           </Display>
           <MenuButton onPress={guard(() => router.push('/settings'))} />
         </View>
       </FixedHeader>
     </View>
+  );
+}
+
+/** The skills' stars, as wide as the card. */
+function Stars({ lit, next }: { lit: boolean[]; next: number }) {
+  const [w, onLayout] = useInnerWidth();
+  return (
+    <View onLayout={onLayout} accessible={false}>
+      <SkillStars width={w} lit={lit} next={next} />
+    </View>
+  );
+}
+
+/** An exercise in Living light: its figure in dots, the last 7 days' total, its name. The one you
+ * last picked is the pale lit tile, and its figure does the movement. */
+function LivingExerciseTile({ exercise: e, main, value, wide, onPress }: { exercise: Exercise; main: boolean; value: string; wide: boolean; onPress: () => void }) {
+  const ink = main ? orb.bg : orb.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${EXERCISES[e].label}. ${EXERCISES[e].tagline}. ${value}${isTimed(e) ? '' : ` ${EXERCISES[e].unit}`} in the last 7 days`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, styles.lTile, main ? styles.lTileMain : styles.livingGlass, wide && { flexBasis: '100%' }, pressed && { transform: [{ scale: 0.98 }] }]}
+    >
+      <View style={styles.tileTop}>
+        <DotFigure exercise={e} main={main} />
+        <View style={[styles.lBadge, main && { backgroundColor: 'rgba(5,7,14,0.08)' }]}>
+          <Text style={[styles.lBadgeText, { color: ink }]} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {value}
+          </Text>
+        </View>
+      </View>
+      <View style={{ gap: 2 }}>
+        <Text style={[styles.lTitle, { color: ink }]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          {EXERCISES[e].label}
+        </Text>
+        <Text style={[styles.lSub, { color: main ? 'rgba(5,7,14,0.62)' : orb.muted }]} maxFontSizeMultiplier={1.4}>
+          {EXERCISES[e].tagline}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -353,6 +427,7 @@ function SkillsCard({ focus, backflipOn, onOpen }: { focus: Exercise; backflipOn
   const path = own && nextSkill(own, have) ? own : paths.find((p) => nextSkill(p, have));
   const next = path ? nextSkill(path, have) : null;
   const text = next ? `Next: ${next.title}. ${next.detail}` : 'Every skill unlocked.';
+  const all = paths.flatMap((p) => p.skills);
   return (
     <View style={{ gap: space.md }}>
       <Label>Skills</Label>
@@ -372,17 +447,32 @@ function SkillsCard({ focus, backflipOn, onOpen }: { focus: Exercise; backflipOn
               See all ›
             </Text>
           </View>
-          {/* One segment per skill, filled when unlocked. */}
-          <View style={styles.skillsBar}>
-            {paths.flatMap((p) => p.skills).map((k) => (
-              <View key={k.id} style={[styles.skillsSeg, { backgroundColor: have.has(k.id) ? c.vial : c.glassLine }]} />
-            ))}
-          </View>
+          {LIVING ? (
+            // A line of stars, one per skill: lit when unlocked, the next one pulsing.
+            <Stars lit={all.map((k) => have.has(k.id))} next={next ? all.findIndex((k) => k.id === next.id) : -1} />
+          ) : (
+            // One segment per skill, filled when unlocked.
+            <View style={styles.skillsBar}>
+              {all.map((k) => (
+                <View key={k.id} style={[styles.skillsSeg, { backgroundColor: have.has(k.id) ? c.vial : c.glassLine }]} />
+              ))}
+            </View>
+          )}
           <Body tone="muted" size={type.note}>
             {text}
           </Body>
         </Glass>
       </Pressable>
+    </View>
+  );
+}
+
+/** The goal's dotted path, as wide as the card. */
+function GoalLine({ fraction, met }: { fraction: number; met: boolean }) {
+  const [w, onLayout] = useInnerWidth();
+  return (
+    <View onLayout={onLayout} accessible={false}>
+      <GoalPath width={w} fraction={fraction} met={met} />
     </View>
   );
 }
@@ -453,11 +543,24 @@ function GoalBlock({
           {`${unit}, ${of}`}
         </Mono>
       </View>
-      <View style={[styles.track, { backgroundColor: pal.line }]}>
-        <View
-          style={[styles.fill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: progress.met ? pal.good : pal.vial }]}
-        />
-      </View>
+      {LIVING ? (
+        <View style={{ gap: space.xs }}>
+          <GoalLine fraction={progress.fraction} met={progress.met} />
+          {lose && (
+            <View style={styles.goalEnds} accessible={false}>
+              <Text style={styles.goalEnd} maxFontSizeMultiplier={1.3}>{`${weight(p.startKg, p.units)} start`}</Text>
+              <Text style={[styles.goalEnd, { color: orb.ink }]} maxFontSizeMultiplier={1.3}>{`${weight(p.weightKg, p.units)} now`}</Text>
+              <Text style={styles.goalEnd} maxFontSizeMultiplier={1.3}>{`${weight(p.targetKg!, p.units)} goal`}</Text>
+            </View>
+          )}
+        </View>
+      ) : (
+        <View style={[styles.track, { backgroundColor: pal.line }]}>
+          <View
+            style={[styles.fill, { width: `${Math.round(progress.fraction * 100)}%`, backgroundColor: progress.met ? pal.good : pal.vial }]}
+          />
+        </View>
+      )}
 
       {reached ? (
         <View style={styles.won}>
@@ -526,6 +629,15 @@ const styles = StyleSheet.create({
   skillsBar: { flexDirection: 'row', gap: 3 },
   skillsSeg: { flex: 1, height: 6, borderRadius: 3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  livingGlass: { borderWidth: 1, borderColor: orb.line2, backgroundColor: 'rgba(10,16,24,0.42)', borderRadius: 28 },
+  lTile: { minHeight: 172, borderRadius: 26, padding: 16 },
+  lTileMain: { backgroundColor: '#E6F0F2', shadowColor: orb.acc, shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
+  lBadge: { borderRadius: 999, paddingHorizontal: 9, height: 26, justifyContent: 'center', backgroundColor: 'rgba(207,230,242,0.1)', flexShrink: 1 },
+  lBadgeText: { fontFamily: geist.medium, fontSize: type.caption },
+  lTitle: { fontFamily: geist.regular, fontSize: 20, letterSpacing: -0.2 },
+  lSub: { fontFamily: geist.regular, fontSize: type.caption },
+  goalEnds: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
+  goalEnd: { fontFamily: geist.regular, fontSize: 13, color: orb.muted },
   tile: {
     flexBasis: '47%',
     flexGrow: 1,
