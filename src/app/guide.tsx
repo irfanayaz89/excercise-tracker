@@ -5,9 +5,10 @@ import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { TECHNIQUE } from '@/features/exercise/technique';
 import { TechniqueSteps } from '@/features/exercise/TechniqueList';
-import { PLACEMENT, rotationCopy } from '@/session/copy';
+import { rotationCopy } from '@/session/copy';
+import { countsText, placementText } from '@/features/exercise/guideText';
 import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotationCheck';
-import { targetFor, useSettings, type Settings } from '@/storage/settings';
+import { useSettings, type Settings } from '@/storage/settings';
 import { HoldDiagram, RepDiagram } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
@@ -15,7 +16,8 @@ import { Glow } from '@/features/today/Surfaces';
 import { Body, Button, Display, Label, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
 import { BackPill, ProgressBar, useBottomPad, useTopPad } from '@/ui/StepChrome';
-import { color, space, type } from '@/ui/theme';
+import { color, space, themeName, type } from '@/ui/theme';
+import { LivingGuide } from '@/features/howto/LivingGuide';
 import { useTapGuard } from '@/ui/useTapGuard';
 
 /**
@@ -28,6 +30,10 @@ import { useTapGuard } from '@/ui/useTapGuard';
  * the last page closes instead of starting a set.
  */
 export default function Guide() {
+  return themeName === 'living' ? <LivingGuide /> : <ClassicGuide />;
+}
+
+function ClassicGuide() {
   const bottomPad = useBottomPad();
   const topPad = useTopPad();
   const guard = useTapGuard();
@@ -160,30 +166,6 @@ function guidePages(exercise: Exercise, s: Settings, art: number, update: (p: Pa
   return [setup, how];
 }
 
-/** Where the phone goes and what must be in view, in two short sentences. */
-function placementText(exercise: Exercise, s: Settings): string {
-  const place = PLACEMENT[s.orientation];
-  const easy = s.difficulty === 'easy';
-  if (exercise === 'backflip') {
-    return 'Portrait, on a tripod or propped up at hip height, 3–5 m away, side-on to you. Keep your whole body in view with room above your head for the jump.';
-  }
-  if (exercise === 'squat') {
-    return `Portrait, upright on the floor or a low shelf, 2–3 m away, side-on to you. ${
-      easy ? 'Hips, knees and feet in view is enough.' : 'Keep head to feet in view.'
-    }`;
-  }
-  if (exercise === 'pullup') {
-    return 'Portrait, 2–2.5 m from the bar, about waist high (or on the floor, leaning back). Keep the bar, your hands, face and hips in view.';
-  }
-  if (viewFor(exercise, s.views) === 'front') {
-    return 'Upright on the floor 1.2–2 m beyond your hands, facing you. Keep your face, shoulders and both hands in view.';
-  }
-  const where = exercise === 'sidePlank' ? 'facing you' : 'side-on to you';
-  return `${place.how} About ${place.distance} away, ${where}, level with your hips. ${
-    easy ? 'Shoulders and hips in view is enough.' : 'Keep head to feet in view.'
-  }`;
-}
-
 /** Landscape: Rotation Lock must be off, or the picture can reach the tracker upside down. */
 function RotationNote() {
   const c = rotationCopy(Platform.OS);
@@ -193,56 +175,6 @@ function RotationNote() {
       <Body size={type.detail}>{c.body}</Body>
     </View>
   );
-}
-
-/** What counts (or how the clock runs), in a couple of short sentences. */
-function countsText(exercise: Exercise, s: Settings): string {
-  const easy = s.difficulty === 'easy';
-  const test = s.plankTestMode && isTimed(exercise) ? ' Test mode: the hold ends at the first real form break.' : '';
-  const rest = ' Rest any time; your count is kept.';
-  switch (exercise) {
-    case 'pushup':
-      return (
-        (easy
-          ? 'Get into position and counting starts. Easy mode just counts.'
-          : 'Hold a plank to start. Down to about 90°, then all the way up. Half reps don’t count; form slips are flagged.') + rest
-      );
-    case 'squat':
-      return (
-        (easy
-          ? 'Stand still, side-on, to start. Bend your knees and stand back up. Easy mode just counts.'
-          : 'Stand still, side-on, to start. Down until your thighs are about level, then all the way up. Half squats don’t count; folding forward or bouncing is flagged.') +
-        rest
-      );
-    case 'pullup':
-      return (
-        (easy
-          ? 'Hang still to start. Chin over the bar counts. Easy mode just counts.'
-          : 'Hang still to start. Chin over the bar, then back to straight arms. Kips and half reps don’t count; swinging or dropping is flagged.') +
-        rest
-      );
-    case 'crunch':
-      return (
-        (easy
-          ? 'Lie still to start. Curl up a little, then lower. Easy mode just counts.'
-          : 'Lie still to start. Curl until your shoulder blades leave the floor, then lower. Half crunches don’t count.') + rest
-      );
-    case 'backflip':
-      return (
-        (easy
-          ? 'Stand still side-on to start. Flip back and land on your feet. Easy mode just counts landings.'
-          : 'Stand still side-on to start. Flip back, land on your feet and stand. Hands or knees down, front flips and handsprings don’t count; deep or stepped landings are flagged.') +
-        rest
-      );
-    case 'plank':
-      return 'Get into your plank and the clock starts. It runs while your body stays in one straight line.' + test;
-    case 'sidePlank':
-      return (
-        `Lift your hips facing the phone and the clock starts. Each side is timed on its own${
-          targetFor(s, 'sidePlank') > 0 ? `; at ${targetFor(s, 'sidePlank')} s you’ll hear “switch sides”` : ''
-        }.` + test
-      );
-  }
 }
 
 const styles = StyleSheet.create({
