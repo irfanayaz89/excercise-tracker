@@ -1,6 +1,6 @@
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { DIFFICULTIES } from '@/engine/difficulty';
 import { EXERCISES, isExercise, isTimed, viewFor } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
@@ -11,14 +11,12 @@ import { AddWeightForCalories, CaloriesHow, useEnergyBody } from '@/features/ene
 import { TYPICAL_SET, typicalSetKcal } from '@/fitness/energy';
 import { kcalText } from '@/fitness/format';
 import { setsKcal } from '@/fitness/goal';
-import { FOCUS_CHOICES, type FocusChoice } from '@/screentime/focus';
-import { effectiveStrictness } from '@/screentime/rules';
-import { setFocusBlockAll, setFocusChoice, useScreenTime } from '@/screentime/store';
-import { difficultyCopy, formatDuration, rotationCopy } from '@/session/copy';
+import { useScreenTime } from '@/screentime/store';
+import { FocusChooser } from '@/features/exercise/FocusChooser';
+import { difficultyCopy, formatDuration } from '@/session/copy';
 import { bestFor, dailyTotals, listSessionsFor, listSessionsSince, type SessionRow } from '@/storage/history';
 import { HOLD_TARGETS, repTargets, REST_CHOICES, SET_CHOICES, targetFor, useSettings } from '@/storage/settings';
 import { ProgramCards } from '@/features/workouts/ProgramCard';
-import { beginWorkout, clearWorkout, type WorkoutPlan } from '@/features/workouts/workout';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { ExerciseAnimation } from '@/ui/ExerciseAnimation';
 import { OrientationPicker } from '@/ui/OrientationPicker';
@@ -27,9 +25,10 @@ import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
 import { BackPill, useBottomPad } from '@/ui/StepChrome';
-import { confirmRotationOff, rotationRecentlyConfirmed } from '@/session/rotationCheck';
-import { color, space, type } from '@/ui/theme';
+import { color, space, themeName, type } from '@/ui/theme';
+import { LivingExercise } from '@/features/howto/LivingExercise';
 import { useTapGuard } from '@/ui/useTapGuard';
+import { useStartSet } from '@/features/exercise/useStartSet';
 import { WeekBars } from '@/ui/WeekBars';
 import { haptic } from '@/ui/haptics';
 
@@ -43,7 +42,8 @@ function targetChips(exercise: Exercise, current: number): number[] {
 export default function ExerciseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   if (!isExercise(id)) return <Redirect href="/" />;
-  return <ExerciseDetail exercise={id} />;
+  // Living light shows the set-up as an animation; Graphite keeps its full page.
+  return themeName === 'living' ? <LivingExercise key={id} exercise={id} /> : <ExerciseDetail exercise={id} />;
 }
 
 function ExerciseDetail({ exercise }: { exercise: Exercise }) {
@@ -94,59 +94,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
   const art = Math.min(width, 560) - space.xl * 4;
   const view = viewFor(exercise, settings.views);
   const notes = safetyNotes(settings.safety, exercise);
-
-  // More than one set (never for backflips) is a workout: each set at the target, with a rest between.
-  const sets = exercise === 'backflip' ? 1 : settings.sets;
-  const plan: WorkoutPlan | null =
-    sets > 1 ? { exercise, targets: Array.from({ length: sets }, () => targetFor(settings, exercise)), restSec: settings.restSec } : null;
-
-  const go = (demo: boolean, workout: WorkoutPlan | null) => {
-    // The set runs with this exercise; the choice is remembered for next time.
-    update({ exercise });
-    // A new start always replaces a workout left unfinished.
-    if (!demo && workout) beginWorkout(workout);
-    else clearWorkout();
-    if (demo) router.push({ pathname: '/session', params: { demo: '1', ex: exercise } });
-    // The step-by-step guide comes first in guided mode, and before anyone's first set of an exercise.
-    else if (guided || rows.length === 0) router.push({ pathname: '/guide', params: { ex: exercise } });
-    else router.push('/session');
-  };
-
-  const start = (demo = false, workout: WorkoutPlan | null = plan) =>
-    guard(() => {
-      // Landscape only tracks well when the picture turns with the phone: ask first.
-      // Pull-ups always run in portrait (the phone stands facing the bar).
-      if (
-        demo ||
-        exercise === 'pullup' ||
-        EXERCISES[exercise].portraitOnly ||
-        settings.orientation !== 'landscape' ||
-        !settings.rotationReminder ||
-        rotationRecentlyConfirmed()
-      ) {
-        go(demo, workout);
-        return;
-      }
-      const c = rotationCopy(Platform.OS);
-      Alert.alert(c.title, c.body, [
-        {
-          text: "Don't remind me",
-          onPress: () => {
-            update({ rotationReminder: false });
-            go(false, workout);
-          },
-        },
-        {
-          text: c.ok,
-          style: 'default',
-          isPreferred: true,
-          onPress: () => {
-            confirmRotationOff();
-            go(false, workout);
-          },
-        },
-      ]);
-    });
+  const { plan, start } = useStartSet(exercise, rows.length === 0);
 
   return (
     <View style={{ flex: 1, backgroundColor: pal.ground }}>
@@ -374,46 +322,6 @@ function SetOptions({ exercise, view }: { exercise: Exercise; view: ReturnType<t
           <FocusChooser />
         </>
       )}
-    </View>
-  );
-}
-
-/**
- * Workout focus: block the Screen Time apps while this set runs (research guide §10.4).
- * Only shown once screen time is set up on a phone that supports it.
- */
-function FocusChooser() {
-  const st = useScreenTime();
-  if (!st.meta.setUp || st.availability === 'unsupported') return null;
-  const choice = st.meta.focusChoice;
-  const strict = effectiveStrictness(st.rules, st.now) === 'strict';
-  const options: [FocusChoice | null, string][] = [
-    [null, 'Off'],
-    ['set', 'This set'],
-    ...FOCUS_CHOICES.map((m) => [m, `${m} min`] as [FocusChoice, string]),
-  ];
-  const what = st.meta.focusBlockAll ? 'All apps except your always-allowed ones' : 'Your blocked apps';
-  return (
-    <View style={{ gap: space.sm }}>
-      <Label>Focus</Label>
-      <View style={styles.chips}>
-        {options.map(([v, l]) => (
-          <Chip key={l} label={l} selected={choice === v} onPress={() => setFocusChoice(v)} />
-        ))}
-      </View>
-      {choice !== null && (
-        <View style={styles.chips}>
-          <Chip label="My blocked apps" selected={!st.meta.focusBlockAll} onPress={() => setFocusBlockAll(false)} />
-          <Chip label="Everything" selected={st.meta.focusBlockAll} onPress={() => setFocusBlockAll(true)} />
-        </View>
-      )}
-      <Body tone="muted" size={type.caption}>
-        {choice === null
-          ? 'Block your Screen Time apps while you train.'
-          : choice === 'set'
-            ? `${what} stay closed until the set ends (at most 1 hour)${strict ? '. Strict: leaving early doesn\u2019t end it' : ''}.`
-            : `${what} stay closed for ${choice} minutes, even after the set${strict ? '. Strict: it can\u2019t be ended early' : ''}.`}
-      </Body>
     </View>
   );
 }

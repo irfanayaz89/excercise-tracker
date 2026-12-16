@@ -1,13 +1,17 @@
-import { BlurStyle, Canvas, createPicture, PaintStyle, Picture, PointMode, Skia, StrokeCap, type SkCanvas, type SkColor, type SkMaskFilter, type SkPaint, type SkPicture } from '@shopify/react-native-skia';
+import { BlendMode, BlurStyle, Canvas, createPicture, PaintStyle, Picture, PointMode, Skia, StrokeCap, type SkCanvas, type SkColor, type SkMaskFilter, type SkPaint, type SkPicture } from '@shopify/react-native-skia';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
+import { put, STEPS, type Batch } from './batch';
+import { newPace, paceFrame } from './pace';
 import Animated, { measure, runOnUI, useAnimatedRef, useDerivedValue, useFrameCallback, useReducedMotion, useSharedValue, withTiming, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 
 /**
  * Living light's dotted pictures, drawn on the UI thread with Skia: each one is a single picture
- * rebuilt every frame from one shared clock, so the dots breathe at 60 fps without touching React.
+ * rebuilt as its shared clock ticks (up to every frame the screen shows), without touching React.
  * Colours follow the intro: teal light, pale ink, amber for locks.
  */
+
+export { beatOf } from './pace';
 
 export const TEAL = '79,216,194';
 export const MINT = '111,224,205';
@@ -60,70 +64,47 @@ function handOut(clock: number, now: number, look: boolean, height: number) {
 }
 
 /**
- * The beat a frame falls on, for clocks that tick `perSecond` times a second: frames are grouped
- * by their own timestamp, so every clock on the same beat (the light, the dots) ticks on the same
- * frames and the screen is put together once per beat rather than once per clock.
- */
-export function beatOf(timestamp: number, perSecond: number): number {
-  'worklet';
-  return Math.floor((timestamp * perSecond) / 1000);
-}
-
-/**
  * One clock for every dotted picture on a screen; it only runs while `active` (and motion is on).
- * The pictures are rebuilt when it ticks: `fps` 60 for screens whose dots move quickly, 30 for big
- * slow-breathing pictures (each rebuild is JS on the UI thread, shared with touches and scrolling).
- * Ticks fall on the shared beat, so on 90 and 120 Hz screens it still ticks at most 60 times a
- * second, and at 30 it ticks on the frames the light redraws on. Bursts and glides run on their own
- * timing, so they stay at full rate either way. At 60, a phone that can't keep up (frames arriving
- * late) ticks 30 times a second instead, and tries 60 again once frames have been on time a while.
+ * The pictures are rebuilt when it ticks: `fps` 120 for pictures that are the whole screen's point
+ * (the how-to scenes: every frame the screen shows, so 120 on ProMotion iPhones and fast Android
+ * screens), 60 for screens whose dots move quickly, 30 for big slow-breathing pictures (each
+ * rebuild is JS on the UI thread, shared with touches and scrolling). At 60 and 30 ticks fall on the
+ * shared beat, so on 90 and 120 Hz screens it ticks at most 60 times a second, and at 30 on the
+ * frames the light redraws on. Bursts and glides run on their own timing, so they stay at full rate
+ * either way. A phone that can't keep up (frames arriving late) steps down a rate, and tries the
+ * faster one again once frames have been on time a while.
  */
-export function DotTime({ active, fps = 60, children }: { active: boolean; fps?: 30 | 60; children: ReactNode }) {
+export function DotTime({ active, fps = 60, children }: { active: boolean; fps?: 30 | 60 | 120; children: ReactNode }) {
   const reduce = useReducedMotion();
   const t = useSharedValue(0);
   const [clock] = useState(() => nextId++);
   const { height } = useWindowDimensions();
   // When the pictures were last checked; the first check waits a little, until they have been laid out.
   const looked = useSharedValue(0);
-  // Pacing, on the UI thread: time not yet handed out, the rate in use, the last beat, and how frames have gone.
+  // Time not yet handed out; the pacing itself lives on the UI thread, by clock (see paceFrame).
   const pending = useSharedValue(0);
-  const rate = useSharedValue<number>(fps);
-  const last = useSharedValue(-1);
-  const frames = useSharedValue(0);
-  const late = useSharedValue(0);
-  const calm = useSharedValue(0);
-  const patience = useSharedValue(2);
   const frame = useFrameCallback((info) => {
     'worklet';
     const ms = info.timeSincePreviousFrame ?? 16.7;
     pending.value += Math.min(0.05, ms / 1000);
-    frames.value++;
-    if (ms > 24) late.value++;
-    if (frames.value >= 90) {
-      if (late.value > 12 && rate.value === 60) {
-        // Each time it has to slow down again, it waits longer before trying 60 once more.
-        rate.value = 30;
-        calm.value = 0;
-        patience.value = Math.min(patience.value * 2, 32);
-      } else if (late.value < 3 && rate.value < fps && ++calm.value >= patience.value) rate.value = fps;
-      frames.value = 0;
-      late.value = 0;
-    }
-    // At 60 on a 60 Hz screen every frame is a tick; otherwise only the first frame of each beat.
-    if (!(rate.value === 60 && ms > 12)) {
-      const beat = beatOf(info.timestamp, rate.value);
-      if (beat === last.value) return;
-      last.value = beat;
-    }
+    const all = (globalThis.__dotPace ??= {});
+    const pace = (all[clock] ??= newPace(fps));
+    if (!paceFrame(pace, ms, info.timestamp, fps)) return;
     t.value += Math.min(0.05, pending.value);
     pending.value = 0;
     const look = t.value - looked.value >= LOOK;
     if (look) looked.value = t.value;
     handOut(clock, t.value, look, height);
   }, false);
+  // A new rate starts its pacing afresh, and the pacing goes with the clock.
   useEffect(() => {
-    rate.set(fps);
-  }, [fps, rate]);
+    return () => {
+      runOnUI((c: number) => {
+        'worklet';
+        if (globalThis.__dotPace) delete globalThis.__dotPace[c];
+      })(clock);
+    };
+  }, [fps, clock]);
   useEffect(() => {
     frame.setActive(active && !reduce);
   }, [active, reduce, frame]);
@@ -191,26 +172,7 @@ export function onScreen<P extends object>(Picture: (props: P) => ReactNode): (p
 
 // ─── drawing helpers ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Dots sorted by colour, then by strength and size, so a frame is a few dozen draw calls, not
- * thousands. Keys are numbers (no strings built per dot) and strength has 32 steps, fine enough that
- * a breathing dot glides instead of ticking from one step to the next.
- */
-export type Batch = Record<string, Record<number, number[]>>;
-
-const STEPS = 32;
-
-export function put(b: Batch, rgb: string, a: number, d: number, x: number, y: number) {
-  'worklet';
-  const q = Math.round(Math.min(1, Math.max(0, a)) * STEPS);
-  if (q <= 0) return;
-  const key = q * 1024 + Math.min(1023, Math.round(d * 8));
-  let byColor = b[rgb];
-  if (!byColor) byColor = b[rgb] = {};
-  const list = byColor[key];
-  if (list) list.push(x, y);
-  else byColor[key] = [x, y];
-}
+export { put, type Batch };
 
 /**
  * What every picture reuses on the UI thread instead of making it again each frame: paints, blur
@@ -256,7 +218,8 @@ export function rgba(rgb: string, a: number): SkColor {
   return c;
 }
 
-export function flush(canvas: SkCanvas, b: Batch, blur = 0) {
+/** Draws a batch: one call per colour, strength and size. `add` lets overlapping dots add up to light. */
+export function flush(canvas: SkCanvas, b: Batch, blur = 0, add = false) {
   'worklet';
   const k = kit();
   const pool = k.pts;
@@ -265,7 +228,7 @@ export function flush(canvas: SkCanvas, b: Batch, blur = 0) {
     for (const id in byColor) {
       const key = Number(id);
       // One ready paint per colour, strength, size and blur, so a batch is a single call to Skia.
-      const pid = rgb + '|' + id + '|' + blur;
+      const pid = rgb + '|' + id + '|' + blur + (add ? '+' : '');
       let paint = k.paints[pid];
       if (!paint) {
         paint = Skia.Paint();
@@ -275,6 +238,7 @@ export function flush(canvas: SkCanvas, b: Batch, blur = 0) {
         paint.setColor(rgba(rgb, Math.floor(key / 1024) / STEPS));
         paint.setStrokeWidth((key % 1024) / 8);
         if (blur > 0) paint.setMaskFilter(blurOf(blur));
+        if (add) paint.setBlendMode(BlendMode.Plus);
         k.paints[pid] = paint;
       }
       const xy = byColor[key];
