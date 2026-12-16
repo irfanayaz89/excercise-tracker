@@ -1,6 +1,13 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
+import { LightField } from '@/features/living/LightField';
+import { DotTime } from '@/features/living/dots';
+import { LivingCard, LivingStat, living, useInnerWidth } from '@/features/living/LivingHome';
+import { DotDays, DotShare, ScreenColumns } from '@/features/living/statsDots';
+import { DotFigure } from '@/features/living/trainDots';
+import { geist, orb } from '@/features/onboarding/orb/theme';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import { barsFor, StatBars } from '@/features/stats/StatBars';
 import { DayDetail, setsOn } from '@/features/stats/DayDetail';
@@ -19,11 +26,13 @@ import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
 import { Stagger } from '@/ui/Stagger';
 import { TAB_BAR_ROOM } from '@/ui/StepChrome';
-import { font, space, type } from '@/ui/theme';
+import { font, space, themeName, type } from '@/ui/theme';
 import { useTapGuard } from '@/ui/useTapGuard';
 import { AccentFill } from '@/ui/AccentFill';
 import { TabScrollMarker } from '@/ui/TabScrollMarker';
 import { haptic } from '@/ui/haptics';
+
+const LIVING = themeName === 'living';
 
 type Metric = 'reps' | 'plank' | 'sets' | 'kcal' | 'screen';
 
@@ -61,6 +70,7 @@ const METRICS: Record<Metric, MetricDef> = {
 export default function StatsScreen() {
   const c = usePalette();
   const guard = useTapGuard();
+  const focused = useIsFocused();
   const [room, setRoom] = useHeaderSpace();
   const [raised, onRaise] = useRaised();
   const st = useScreenTimeTick();
@@ -130,7 +140,9 @@ export default function StatsScreen() {
   const dayNames = useMemo(() => stats.byDay.map((d) => d.day.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })), [stats.byDay]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.ground }}>
+    <View style={{ flex: 1, backgroundColor: LIVING ? orb.bg : c.ground }}>
+      {LIVING && <LightField active={focused} spot={0.74} />}
+      <DotTime active={LIVING && focused}>
       <TabScrollMarker>
         <ScrollView
           style={{ flex: 1 }}
@@ -140,10 +152,19 @@ export default function StatsScreen() {
           scrollIndicatorInsets={{ top: room }}
           contentContainerStyle={[styles.page, { paddingTop: room + space.lg, paddingBottom: TAB_BAR_ROOM }]}
         >
-          <Glow />
+          {!LIVING && <Glow />}
           <Stagger>
             {/* Week or month, and which one. */}
             <View style={{ gap: space.md }}>
+              {LIVING ? (
+                <PeriodSwitch
+                  value={period}
+                  onChange={(p) => {
+                    if (period !== p) haptic.select();
+                    pick(p);
+                  }}
+                />
+              ) : (
               <View style={[styles.segment, { backgroundColor: c.glass, borderColor: c.glassLine }]} accessibilityRole="radiogroup">
                 {(['week', 'month'] as const).map((p) => (
                   <Pressable
@@ -163,6 +184,7 @@ export default function StatsScreen() {
                   </Pressable>
                 ))}
               </View>
+              )}
               <View style={styles.nav}>
                 <Step
                   label="‹"
@@ -184,9 +206,9 @@ export default function StatsScreen() {
               ))}
             </ScrollView>
 
-            <Card raised style={{ gap: space.lg }}>
+            <HeroCard>
               <View style={styles.hero} accessible accessibilityLabel={`${m.show(total)} ${m.unit}, ${when}`}>
-                <Text style={[styles.heroNum, { color: c.chalk }]} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
+                <Text style={[styles.heroNum, { color: c.chalk }, LIVING && styles.heroThin]} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
                   {m.show(total)}
                 </Text>
                 <View style={styles.heroSide}>
@@ -203,14 +225,26 @@ export default function StatsScreen() {
                   <Pill label={`${Math.abs(delta)}% ${delta > 0 ? 'more' : 'less'} than the ${word} before`} accent={better} />
                 </View>
               )}
-              <StatBars
-                bars={barsFor(stats.byDay, m.day)}
-                playKey={`${period}${offset}${metric}`}
-                format={m.show}
-                selected={shownDay}
-                names={dayNames}
-                onSelect={(i) => setPicked(stats.byDay[i].day.toDateString())}
-              />
+              {LIVING ? (
+                <Days
+                  days={barsFor(stats.byDay, m.day)}
+                  playKey={`${period}${offset}${metric}`}
+                  format={m.show}
+                  selected={shownDay}
+                  names={dayNames}
+                  firstWeekday={stats.byDay.length ? (stats.byDay[0].day.getDay() + 6) % 7 : 0}
+                  onSelect={(i) => setPicked(stats.byDay[i].day.toDateString())}
+                />
+              ) : (
+                <StatBars
+                  bars={barsFor(stats.byDay, m.day)}
+                  playKey={`${period}${offset}${metric}`}
+                  format={m.show}
+                  selected={shownDay}
+                  names={dayNames}
+                  onSelect={(i) => setPicked(stats.byDay[i].day.toDateString())}
+                />
+              )}
               <Text style={[styles.tapHint, { color: c.muted }]} maxFontSizeMultiplier={1.4} accessible={false}>
                 Tap a day to see it in full.
               </Text>
@@ -219,7 +253,7 @@ export default function StatsScreen() {
                   {`${formatMin(stats.screen.avgUsedMin)} a day on average, ${formatMin(stats.screen.earnedMin)} earned with exercise`}
                 </Text>
               )}
-            </Card>
+            </HeroCard>
 
             {dayStat && <DayDetail stat={dayStat} sets={daySets} guard={guard} showKcal={body !== null} now={now} />}
 
@@ -276,15 +310,25 @@ export default function StatsScreen() {
                           accessible
                           accessibilityLabel={`${EXERCISES[e.exercise].label}: ${timed ? formatDuration(e.amount) : `${e.amount} reps`}, ${e.sets} ${e.sets === 1 ? 'set' : 'sets'}, best ${timed ? formatDuration(e.best) : e.best}`}
                         >
-                          <ExerciseGlyph exercise={e.exercise} size={34} />
+                          {LIVING ? (
+                            <View style={styles.figBox}>
+                              <DotFigure exercise={e.exercise} main={false} width={46} height={38} />
+                            </View>
+                          ) : (
+                            <ExerciseGlyph exercise={e.exercise} size={34} />
+                          )}
                           <View style={{ flex: 1, gap: 4 }}>
                             <View style={styles.exHead}>
                               <Strong size={type.detail}>{EXERCISES[e.exercise].label}</Strong>
                               <Strong size={type.detail}>{timed ? formatDuration(e.amount) : `${e.amount} reps`}</Strong>
                             </View>
-                            <View style={[styles.track, { backgroundColor: c.line }]}>
-                              <View style={[styles.fill, { backgroundColor: c.vial, width: `${Math.max(4, share * 100)}%` }]} />
-                            </View>
+                            {LIVING ? (
+                              <ShareRow share={share} />
+                            ) : (
+                              <View style={[styles.track, { backgroundColor: c.line }]}>
+                                <View style={[styles.fill, { backgroundColor: c.vial, width: `${Math.max(4, share * 100)}%` }]} />
+                              </View>
+                            )}
                             <Body tone="muted" size={type.caption}>
                               {`${e.sets} ${e.sets === 1 ? 'set' : 'sets'}, best ${timed ? formatDuration(e.best) : `${e.best} in one set`}`}
                             </Body>
@@ -311,14 +355,15 @@ export default function StatsScreen() {
             )}
 
             {screenOn && stats.screen && (
-              <ScreenSection stats={stats} last={last} yesterday={offset === 0 ? yesterday : null} word={word} />
+              <ScreenSection stats={stats} last={last} yesterday={offset === 0 ? yesterday : null} word={word} limit={limit} />
             )}
           </Stagger>
         </ScrollView>
       </TabScrollMarker>
+      </DotTime>
       <FixedHeader onHeight={setRoom} raised={raised}>
         <View style={styles.header}>
-          <Display size={type.pageHero} accessibilityRole="header">
+          <Display size={type.pageHero} accessibilityRole="header" style={LIVING ? living.hello : undefined}>
             Stats
           </Display>
           <MenuButton onPress={guard(() => router.push('/settings'))} />
@@ -337,11 +382,14 @@ function ScreenSection({
   last,
   yesterday,
   word,
+  limit = null,
 }: {
   stats: PeriodStats;
   last: PeriodStats;
   yesterday: PeriodStats | null;
   word: string;
+  /** The daily limit in minutes, for the Living chart. */
+  limit?: number | null;
 }) {
   const sc = stats.screen!;
   // A day on average, against the period before: fair even while this one isn't over yet.
@@ -379,6 +427,16 @@ function ScreenSection({
           <Tile label="Days" value={String(sc.days)} note="with screen time" />
         )}
       </View>
+
+      {LIVING && limit !== null && (
+        <Glass style={{ gap: space.sm }}>
+          <Strong>{`By day, this ${word}`}</Strong>
+          <ScreenChart days={stats.byDay.map((d) => ({ used: d.usedMin, earned: d.earnedMin, future: d.future }))} limit={limit} />
+          <Body tone="muted" size={type.caption}>
+            {`Grey is time within your ${formatMin(limit)} limit, teal is time you earned, amber is past both. The amber dots are the limit.`}
+          </Body>
+        </Glass>
+      )}
 
       {sc.lightest && sc.heaviest && (
         <Glass style={{ gap: space.sm }}>
@@ -431,6 +489,12 @@ function Step({ label, hint, onPress, disabled }: { label: string; hint: string;
 }
 
 function Tile({ label, value, note }: { label: string; value: string; note: string }) {
+  if (LIVING)
+    return (
+      <View style={styles.tile}>
+        <LivingStat label={label} value={value} note={note} accent={label === 'Hours back'} />
+      </View>
+    );
   return (
     <Glass style={styles.tile}>
       <Label>{label}</Label>
@@ -444,7 +508,74 @@ function Tile({ label, value, note }: { label: string; value: string; note: stri
   );
 }
 
+/** The hero card: dark glass in Living light, the raised card otherwise. */
+function HeroCard({ children }: { children: React.ReactNode }) {
+  if (LIVING) return <LivingCard style={{ gap: space.lg }}>{children}</LivingCard>;
+  return (
+    <Card raised style={{ gap: space.lg }}>
+      {children}
+    </Card>
+  );
+}
+
+/** Week or month as a glass track with a pale thumb that slides to the picked one. */
+function PeriodSwitch({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+  const reduce = useReducedMotion();
+  const [w, setW] = useState(0);
+  const half = Math.max(0, (w - 8) / 2);
+  const thumb = useAnimatedStyle(() => ({
+    transform: [{ translateX: reduce ? (value === 'week' ? 0 : half) : withTiming(value === 'week' ? 0 : half, { duration: 260 }) }],
+  }));
+  return (
+    <View style={styles.lTrack} accessibilityRole="radiogroup" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
+      {w > 0 && <Animated.View style={[styles.lThumb, { width: half }, thumb]} />}
+      {(['week', 'month'] as const).map((p) => (
+        <Pressable key={p} accessibilityRole="radio" accessibilityState={{ checked: value === p }} onPress={() => onChange(p)} style={styles.segBtn}>
+          <Text style={[styles.lSegText, { color: value === p ? orb.bg : orb.ink }]} maxFontSizeMultiplier={1.4}>
+            {p === 'week' ? 'Week' : 'Month'}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** The period's days in dots, as wide as the card. */
+function Days(props: Omit<Parameters<typeof DotDays>[0], 'width'>) {
+  const [w, onLayout] = useInnerWidth();
+  return (
+    <View onLayout={onLayout}>
+      <DotDays width={w} {...props} />
+    </View>
+  );
+}
+
+/** An exercise's share of the sets as a row of dots. */
+function ShareRow({ share }: { share: number }) {
+  const [w, setW] = useState(0);
+  return (
+    <View onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={{ height: 10 }} accessible={false}>
+      {w > 0 && <DotShare width={w} share={share} />}
+    </View>
+  );
+}
+
+/** Screen time by day in dot columns, as wide as the card. */
+function ScreenChart({ days, limit }: { days: Parameters<typeof ScreenColumns>[0]['days']; limit: number }) {
+  const [w, onLayout] = useInnerWidth();
+  return (
+    <View onLayout={onLayout} accessible={false} style={{ marginTop: space.sm }}>
+      <ScreenColumns width={w} days={days} limit={limit} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  lTrack: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, padding: 4, borderColor: orb.line2, backgroundColor: 'rgba(10,16,24,0.5)' },
+  lThumb: { position: 'absolute', left: 4, top: 4, bottom: 4, borderRadius: 999, backgroundColor: '#E6F0F2' },
+  lSegText: { fontFamily: geist.medium, fontSize: type.detail },
+  heroThin: { fontFamily: geist.extraLight, letterSpacing: -2.5 },
+  figBox: { width: 46, height: 38, alignItems: 'center', justifyContent: 'center' },
   page: { paddingHorizontal: space.xl, gap: space.xl, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   segment: { flexDirection: 'row', borderRadius: 999, borderWidth: 1, padding: 4 },

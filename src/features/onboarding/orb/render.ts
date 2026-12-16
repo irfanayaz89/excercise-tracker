@@ -223,6 +223,9 @@ export function createOrbRenderer(gl: GL, hookShapes: { phone: Float32Array; clo
   };
 }
 
+/** What the light field reads from a scene: its settings, the clock and how far it has drifted. */
+export type LightState = { r: Pick<Scene['r'], 'light' | 'clock' | 'lightPhase'> };
+
 /** The Living light field, drawn small and scaled up by its view (it is soft, so this costs nothing to the eye). */
 export function createLightRenderer(gl: GL) {
   const names = ['uRes', 'uT', 'uPhase', 'uDark', 'uEnergy', 'uGlow', 'uGlowY', 'uGlowW', 'uSharp', 'uHor', 'uLine', 'uDawn', 'uCool', 'uC0', 'uC1', 'uC2', 'uC3'];
@@ -233,7 +236,7 @@ export function createLightRenderer(gl: GL) {
   const aL = gl.getAttribLocation(pr.p, 'a_q');
   return {
     gl,
-    draw(s: Scene) {
+    draw(s: LightState) {
       const r = s.r;
       const L = r.light;
       const U = pr.U;

@@ -197,23 +197,10 @@ export const onCard = (hex: string, t = 0.45) => {
   return `rgb(${m(n(1))}, ${m(n(3))}, ${m(n(5))})`;
 };
 
-/** Is this colour violet (hue 240–300)? Then a lilac ring would look like the accent's. */
-const isViolet = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b);
-  const d = max - Math.min(r, g, b);
-  if (d < 0.08) return false;
-  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return h * 60 >= 240 && h * 60 <= 300;
-};
-
-/** A warm amber for the third ring when the accent is already violet (Lavender). */
-const RING_AMBER = '#FFD28A';
-
 export const ringColors = (c: { vial: string; onFeature: string; dusk: string }) => [
   onCard(c.vial),
   c.onFeature,
-  isViolet(c.vial) ? RING_AMBER : RING_LILAC,
+  RING_LILAC,
   'rgba(255,255,255,0.55)',
   'rgba(255,255,255,0.35)',
 ];

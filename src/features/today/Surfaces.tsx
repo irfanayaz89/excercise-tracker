@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from '@/ui/palette';
 import { Stagger } from '@/ui/Stagger';
 import { useTopPad } from '@/ui/StepChrome';
-import { space } from '@/ui/theme';
+import { space, themeName } from '@/ui/theme';
 import { haptic } from '@/ui/haptics';
 
 export const CARD_RADIUS = 26;
@@ -221,10 +221,14 @@ export function GlowScroll({ children, header, ...rest }: ScrollViewProps & { ch
   );
 }
 
+const LIVING = themeName === 'living';
+
 /** A frosted tile over the glow: translucent, a bright hairline edge, big corners. */
 export function Glass({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = usePalette();
-  return <View style={[styles.glass, { backgroundColor: c.glass, borderColor: c.glassLine }, style]}>{children}</View>;
+  // Living light: a pane of dark glass the moving light shows through.
+  const look = LIVING ? styles.livingGlass : { backgroundColor: c.glass, borderColor: c.glassLine };
+  return <View style={[styles.glass, look, style]}>{children}</View>;
 }
 
 /** A gradient card (teal to dusk violet) for the charts. Text on it uses `onFeature`. */
@@ -246,7 +250,7 @@ export function FeatureCard({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-/** The round button top-right of each tab: four dots, opens Settings. */
+/** The round button top-right of each tab: four dots, opens Settings (dark glass in Living light). */
 export function MenuButton({ onPress }: { onPress: () => void }) {
   const c = usePalette();
   return (
@@ -257,11 +261,11 @@ export function MenuButton({ onPress }: { onPress: () => void }) {
         haptic.tap();
         onPress();
       }}
-      style={[styles.round, { backgroundColor: c.chalk }]}
+      style={[styles.round, LIVING ? styles.roundGlass : { backgroundColor: c.chalk }]}
     >
       <View style={styles.dots}>
         {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={[styles.dot, { backgroundColor: c.ground }]} />
+          <View key={i} style={[styles.dot, { backgroundColor: LIVING ? c.chalk2 : c.ground }]} />
         ))}
       </View>
     </Pressable>
@@ -296,6 +300,8 @@ export function onFeaturePalette<P extends { onFeature: string; onFeatureMuted: 
 
 const styles = StyleSheet.create({
   round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  livingGlass: { backgroundColor: 'rgba(10,16,24,0.42)', borderColor: 'rgba(207,230,242,0.16)', borderRadius: 28 },
+  roundGlass: { borderWidth: 1, borderColor: 'rgba(207,230,242,0.16)', backgroundColor: 'rgba(10,16,24,0.5)' },
   dots: { width: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dot: { width: 5, height: 5, borderRadius: 3 },
   glow: { position: 'absolute', top: -120, left: 0 },

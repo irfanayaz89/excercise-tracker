@@ -6,7 +6,9 @@ import { deviceZone } from '@/screentime/time';
 import { ActionButton, Card, IconDisc, useMark, withAlpha } from '@/ui/kit';
 import { usePalette } from '@/ui/palette';
 import { Body, Strong } from '@/ui/primitives';
-import { font, space, type } from '@/ui/theme';
+import { font, space, themeName, type } from '@/ui/theme';
+import type { SharedValue } from 'react-native-reanimated';
+import { ClockHero } from '@/features/living/LivingHome';
 
 type Guard = (fn: () => void) => () => void;
 
@@ -14,10 +16,11 @@ const TICKS = 45;
 
 /**
  * The top of Today: time left as one huge number with what it means beside it, and the day's
- * minutes as a barcode strip (used, free, earned). Not set up: an invitation. Access lost: a
+ * minutes as a barcode strip (used, free, earned). In Living light, a dotted clock of the same
+ * minutes with the number under it (`burst` is its earn moment). Not set up: an invitation. Access lost: a
  * warning, since nothing is blocked until it's fixed. Null where the phone can't block apps.
  */
-export function TodayHero({ guard }: { guard: Guard }) {
+export function TodayHero({ guard, burst }: { guard: Guard; burst?: SharedValue<number> }) {
   const st = useScreenTimeTick();
   const c = usePalette();
   if (st.availability === 'unsupported' && !st.meta.setUp) return null;
@@ -68,11 +71,15 @@ export function TodayHero({ guard }: { guard: Guard }) {
   const nextLine = next && !next.running ? `${next.name} lock at ${formatClock(deviceZone, next.start, now)}` : null;
   const big = budget ? formatShort(budget.left) : formatShort(st.today.usedMin);
   const side = budget ? 'left today' : 'used today';
-  const under = [d.usingEarned ? 'On earned time now' : null, locked ? null : nextLine, budget ? null : 'No daily limit'].filter(Boolean).join('. ');
+  const under = [d.usingEarned ? 'On earned time now' : null, locked ? null : nextLine, budget ? null : 'No daily limit']
+    .filter(Boolean)
+    .join('. ');
   const label =
     `Screen time: ${locked ? `${locked}. ` : ''}${budget ? formatMin(budget.left) : formatMin(st.today.usedMin)} ${side}.` +
     (under ? ` ${under}.` : '') +
-    (budget ? ` ${formatMin(budget.used)} used, ${formatMin(budget.total - budget.used)} free${budget.earned > 0 ? `, ${formatMin(budget.earned)} earned today` : ''}.` : '');
+    (budget
+      ? ` ${formatMin(budget.used)} used, ${formatMin(budget.total - budget.used)} free${budget.earned > 0 ? `, ${formatMin(budget.earned)} earned today` : ''}.`
+      : '');
 
   return (
     <Pressable
@@ -95,22 +102,28 @@ export function TodayHero({ guard }: { guard: Guard }) {
           </View>
         )}
       </View>
-      <View style={styles.numberRow}>
-        <Text style={[styles.big, { color: c.chalk }]} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
-          {big}
-        </Text>
-        <View style={styles.side}>
-          <Text style={[styles.sideMain, { color: c.chalk }]} maxFontSizeMultiplier={1.3}>
-            {side}
-          </Text>
-          {under ? (
-            <Text style={[styles.sideSub, { color: c.muted }]} maxFontSizeMultiplier={1.3}>
-              {under}
+      {themeName === 'living' && burst && budget && budget.total > 0 ? (
+        <ClockHero budget={budget} side={side} under={under} burst={burst} />
+      ) : (
+        <>
+          <View style={styles.numberRow}>
+            <Text style={[styles.big, { color: c.chalk }]} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
+              {big}
             </Text>
-          ) : null}
-        </View>
-      </View>
-      {budget && budget.total > 0 && <MinuteStrip budget={budget} />}
+            <View style={styles.side}>
+              <Text style={[styles.sideMain, { color: c.chalk }]} maxFontSizeMultiplier={1.3}>
+                {side}
+              </Text>
+              {under ? (
+                <Text style={[styles.sideSub, { color: c.muted }]} maxFontSizeMultiplier={1.3}>
+                  {under}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          {budget && budget.total > 0 && <MinuteStrip budget={budget} />}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -163,7 +176,16 @@ const styles = StyleSheet.create({
   inviteTitle: { fontFamily: font.display, fontSize: type.displayS, flex: 1 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 30 },
   kicker: { fontFamily: font.bodySemi, fontSize: type.caption },
-  lockPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 5, flexShrink: 1 },
+  lockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    flexShrink: 1,
+  },
   lockDot: { width: 6, height: 6, borderRadius: 3 },
   lockText: { fontFamily: font.bodySemi, fontSize: type.small, flexShrink: 1 },
   numberRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md },

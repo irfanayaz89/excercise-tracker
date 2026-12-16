@@ -67,10 +67,17 @@ describe('saved theme names', () => {
     expect(toThemeName('charge')).toBe('living');
     expect(toThemeName('sage')).toBe('living');
     expect(toThemeName('amber')).toBe('living');
-    expect(toThemeName('dusk')).toBe('lavender');
-    expect(toThemeName('lavender')).toBe('lavender');
+    expect(toThemeName('dusk')).toBe('graphite');
+    expect(toThemeName('lavender')).toBe('graphite');
+    expect(toThemeName('graphite')).toBe('graphite');
     expect(toThemeName(null)).toBe(DEFAULT_THEME);
     expect(toThemeName('nope')).toBe(DEFAULT_THEME);
     expect(DEFAULT_THEME).toBe('living');
+  });
+
+  test('two themes: Living light (dark only) and Graphite', () => {
+    expect(THEME_NAMES).toEqual(['living', 'graphite']);
+    expect(THEMES.living.darkOnly).toBe(true);
+    expect(THEMES.graphite.darkOnly).toBeFalsy();
   });
 });
