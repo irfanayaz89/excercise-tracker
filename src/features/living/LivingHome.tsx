@@ -5,10 +5,11 @@ import { EXERCISES } from '@/engine/exercises';
 import type { WeekPoint, Share } from '@/features/today/todayStats';
 import { geist, orb } from '@/features/onboarding/orb/theme';
 import type { DayBudget } from '@/screentime/summary';
+import type { DayDial } from '@/features/today/dayDial';
 import { formatMin } from '@/screentime/summary';
 import { haptic } from '@/ui/haptics';
 import { space, type } from '@/ui/theme';
-import { DotClock, DotFlow, DotMatrix, DotRing, RING_COLORS } from './dots';
+import { DotDial, DotFlow, dialLabelR, DotMatrix, DotRing, RING_COLORS } from './dots';
 
 /**
  * Living light's pieces of Today. The data and wording are Today's own (src/app/(tabs)/index.tsx);
@@ -37,36 +38,74 @@ function hm(min: number): { n: string; u: string }[] {
   return m % 60 ? [{ n: String(h), u: 'h' }, { n: String(m % 60), u: 'm' }] : [{ n: String(h), u: 'h' }];
 }
 
-/** Today's screen time as the dotted clock, the time left under it, and what that means. */
-export function ClockHero({ budget, side, under, burst }: { budget: DayBudget; side: string; under: string; burst: SharedValue<number> }) {
+/** The hours written round the dial, at midnight, 06, noon and 18. */
+const HOURS = [
+  { t: '00', a: 0 },
+  { t: '06', a: 0.25 },
+  { t: '12', a: 0.5 },
+  { t: '18', a: 0.75 },
+];
+
+/**
+ * Today's screen time on a 24-hour dial: lock times amber round it, a hand at now, the minutes
+ * left in the middle, a key under it, and a line on when the apps open or lock next.
+ */
+export function ClockHero({ budget, dial, burst }: { budget: DayBudget; dial: DayDial; burst: SharedValue<number> }) {
   const { width } = useWindowDimensions();
   const size = Math.min(300, width - 2 * space.xl);
-  const usedF = budget.total > 0 ? Math.min(1, budget.used / budget.total) : 0;
-  const freeF = budget.total > 0 ? Math.min(1, budget.free / budget.total) : 0;
+  const lr = dialLabelR(size);
+  const inner = size * 0.52;
   return (
     <View style={{ alignItems: 'center' }}>
-      <DotClock size={size} usedF={usedF} freeF={freeF} burst={burst} />
-      <View style={styles.numRow}>
-        <Text style={styles.big} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
-          {hm(budget.left).map((p, i) => (
-            <Text key={i}>
-              {i > 0 ? ' ' : ''}
-              {p.n}
-              <Text style={styles.unit}>{p.u}</Text>
+      <View style={{ width: size, height: size }}>
+        <DotDial size={size} nowF={dial.nowF} locks={dial.locks} burst={burst} />
+        {HOURS.map((h) => {
+          const a = -Math.PI / 2 + h.a * Math.PI * 2;
+          return (
+            <Text
+              key={h.t}
+              style={[styles.hour, { left: size / 2 + Math.cos(a) * lr - 14, top: size / 2 + Math.sin(a) * lr - 8 }]}
+              maxFontSizeMultiplier={1}
+            >
+              {h.t}
             </Text>
-          ))}
-        </Text>
-        <View style={styles.what}>
-          <Text style={styles.whatMain} maxFontSizeMultiplier={1.3}>
-            {side}
+          );
+        })}
+        <View style={[styles.mid, { left: (size - inner) / 2, top: (size - inner) / 2, width: inner, height: inner }]} pointerEvents="none">
+          <Text style={styles.big} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>
+            {hm(budget.left).map((p, i) => (
+              <Text key={i}>
+                {i > 0 ? ' ' : ''}
+                {p.n}
+                <Text style={styles.unit}>{p.u}</Text>
+              </Text>
+            ))}
           </Text>
-          {under ? (
-            <Text style={styles.whatSub} maxFontSizeMultiplier={1.3}>
-              {under}
-            </Text>
-          ) : null}
+          <Text style={styles.midSub} maxFontSizeMultiplier={1.2} numberOfLines={2}>
+            {dial.sub}
+          </Text>
         </View>
       </View>
+      <View style={styles.key}>
+        <KeyChip color={orb.acc} label="Open" />
+        {dial.names.length > 0 && <KeyChip color={orb.warn} label={`Locked: ${dial.names.join(', ')}`} />}
+        <KeyChip color={orb.ink} label="Now" />
+      </View>
+      <Text style={styles.dialLine} maxFontSizeMultiplier={1.3}>
+        {dial.line}
+      </Text>
+    </View>
+  );
+}
+
+/** One entry of the dial's key: a coloured dot and what it means. */
+function KeyChip({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={styles.chip}>
+      <View style={[styles.chipDot, { backgroundColor: color }]} />
+      <Text style={styles.chipText} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -293,12 +332,16 @@ export const living = StyleSheet.create({
 
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderColor: orb.line2, backgroundColor: 'rgba(10,16,24,0.42)', borderRadius: 28, padding: CARD_PAD },
-  numRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 14, marginTop: -4, maxWidth: '100%' },
-  big: { fontFamily: geist.extraLight, fontSize: 76, lineHeight: 80, letterSpacing: -3, color: orb.ink, flexShrink: 1, fontVariant: ['tabular-nums'] },
-  unit: { fontFamily: geist.light, fontSize: 30, letterSpacing: -1 },
-  what: { paddingBottom: 10, maxWidth: 150 },
-  whatMain: { fontFamily: geist.medium, fontSize: 15, color: orb.ink },
-  whatSub: { fontFamily: geist.regular, fontSize: 14, lineHeight: 19, color: orb.muted },
+  mid: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  big: { fontFamily: geist.extraLight, fontSize: 60, lineHeight: 66, letterSpacing: -2, color: orb.ink, fontVariant: ['tabular-nums'], maxWidth: '100%' },
+  unit: { fontFamily: geist.light, fontSize: 22, letterSpacing: -0.5 },
+  midSub: { fontFamily: geist.regular, fontSize: 14, lineHeight: 18, color: orb.ink2, textAlign: 'center', marginTop: 2 },
+  hour: { position: 'absolute', width: 28, textAlign: 'center', fontFamily: geist.medium, fontSize: 11, lineHeight: 16, color: orb.muted, fontVariant: ['tabular-nums'] },
+  key: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: space.md },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 30, paddingHorizontal: 11, borderRadius: 15, borderWidth: 1, borderColor: orb.line, backgroundColor: orb.surf, maxWidth: '100%' },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  chipText: { fontFamily: geist.regular, fontSize: 13, color: orb.ink2, flexShrink: 1 },
+  dialLine: { fontFamily: geist.regular, fontSize: 14, lineHeight: 20, color: orb.muted, textAlign: 'center', marginTop: space.sm, maxWidth: 320 },
   toast: {
     position: 'absolute',
     alignSelf: 'center',

@@ -9,6 +9,7 @@ import { Body, Strong } from '@/ui/primitives';
 import { font, space, themeName, type } from '@/ui/theme';
 import type { SharedValue } from 'react-native-reanimated';
 import { ClockHero } from '@/features/living/LivingHome';
+import { dayDial } from './dayDial';
 
 type Guard = (fn: () => void) => () => void;
 
@@ -16,8 +17,8 @@ const TICKS = 45;
 
 /**
  * The top of Today: time left as one huge number with what it means beside it, and the day's
- * minutes as a barcode strip (used, free, earned). In Living light, a dotted clock of the same
- * minutes with the number under it (`burst` is its earn moment). Not set up: an invitation. Access lost: a
+ * minutes as a barcode strip (used, free, earned). In Living light, a 24-hour dial of the day
+ * with lock times on it and the minutes left in the middle (`burst` is its earn moment). Not set up: an invitation. Access lost: a
  * warning, since nothing is blocked until it's fixed. Null where the phone can't block apps.
  */
 export function TodayHero({ guard, burst }: { guard: Guard; burst?: SharedValue<number> }) {
@@ -103,7 +104,7 @@ export function TodayHero({ guard, burst }: { guard: Guard; burst?: SharedValue<
         )}
       </View>
       {themeName === 'living' && burst && budget && budget.total > 0 ? (
-        <ClockHero budget={budget} side={side} under={under} burst={burst} />
+        <ClockHero budget={budget} dial={dayDial(deviceZone, st.rules, d, budget, now)} burst={burst} />
       ) : (
         <>
           <View style={styles.numberRow}>

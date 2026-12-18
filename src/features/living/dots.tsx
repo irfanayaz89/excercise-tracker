@@ -285,108 +285,103 @@ export function stillPicture(key: string, draw: (canvas: SkCanvas) => void): SkP
   return pic;
 }
 
-/** The clock's still parts (60 ticks, every fifth longer, and a fine ring of dots outside them), made once per size. */
-function clockFace(size: number) {
+/** The dial's still parts (a tick per hour, every sixth longer), made once per size. */
+function dialFace(size: number) {
   'worklet';
   const k = size / 300;
   const cx = size / 2;
   const cy = size / 2;
-  return stillPicture('face' + size, (canvas) => {
+  return stillPicture('dial' + size, (canvas) => {
     const tick = Skia.Paint();
     tick.setAntiAlias(true);
     tick.setStyle(PaintStyle.Stroke);
-    for (let i = 0; i < 60; i++) {
-      const a = -Math.PI / 2 + (i / 60) * TAU;
-      const big = i % 5 === 0;
-      const r1 = 124 * k;
-      const r2 = (big ? 112 : 117) * k;
-      tick.setColor(rgba(INK, big ? 0.34 : 0.16));
+    tick.setStrokeCap(StrokeCap.Round);
+    for (let h = 0; h < 24; h++) {
+      const a = -Math.PI / 2 + (h / 24) * TAU;
+      const big = h % 6 === 0;
+      const r1 = (big ? 118 : 121) * k;
+      const r2 = (big ? 128 : 125) * k;
+      tick.setColor(rgba(INK, big ? 0.36 : 0.16));
       tick.setStrokeWidth(big ? 1.4 : 1);
       canvas.drawLine(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2, tick);
     }
-    const b: Batch = {};
-    for (let i = 0; i < 120; i++) {
-      const a = (i / 120) * TAU;
-      put(b, INK, 0.18, 1.3, cx + Math.cos(a) * 129 * k, cy + Math.sin(a) * 129 * k);
-    }
-    flush(canvas, b);
   });
 }
 
-const CLOCK_DOTS = 760;
+const DIAL_DOTS = 760;
 const FLYERS = 70;
 
+/** Where the dial's hour labels sit from its centre, for a dial `size` across (pt). */
+export const dialLabelR = (size: number) => 141 * (size / 300);
+
 /**
- * Today's screen time as a ring of dots: grey for time used, teal for free time left, bright for
- * earned time left, with a hand at where the day has got to and the intro clock's ticks around it.
- * `burst` is the seconds since an earn (0 to 2; 2 when idle): dots fly up from below into the ring's end.
+ * Today as a 24-hour dial of dots, midnight at the top: amber where the apps are locked (lock
+ * times, a running focus), teal where they're open, dimmer for the part of the day gone, and a
+ * hand at now. `nowF` and `locks` are fractions of the day. `burst` is the seconds since an earn
+ * (0 to 2; 2 when idle): dots fly up from below into the dial at now.
  */
-function DotClockDots({ size, usedF, freeF, burst }: { size: number; usedF: number; freeF: number; burst: SharedValue<number> }) {
+function DotDialDots({ size, nowF, locks, burst }: { size: number; nowF: number; locks: [number, number][]; burst: SharedValue<number> }) {
   const t = useTime();
   const reduce = useReducedMotion();
-  const used = useGlide(usedF);
-  const free = useGlide(freeF);
+  const now = useGlide(nowF);
   const { dots, fly } = useMemo(() => {
     const R = seeded(7);
     const gauss = () => (R() + R() + R() - 1.5) / 1.5;
     return {
-      // Each dot: where it sits round the ring (0–1), its distance off the ring, its phase and size,
+      // Each dot: where it sits round the day (0–1), its distance off the ring, its phase and size,
       // then the cosine and sine of its angle and of its phase, worked out once instead of every frame.
-      dots: Array.from({ length: CLOCK_DOTS }, (_, i) => {
-        const f = (i + R() * 0.9) / CLOCK_DOTS;
-        const dr = gauss() * 9;
+      dots: Array.from({ length: DIAL_DOTS }, (_, i) => {
+        const f = (i + R() * 0.9) / DIAL_DOTS;
+        const dr = gauss() * 7;
         const ph = R() * TAU;
         const s = 0.7 + R() * 0.9;
         const a = -Math.PI / 2 + f * TAU;
         return [f, dr, ph, s, Math.cos(a), Math.sin(a), Math.cos(ph), Math.sin(ph)];
       }),
-      fly: Array.from({ length: FLYERS }, (_, i) => [i * 0.012, (R() - 0.5) * 160, 200 + R() * 80, 0.86 + R() * 0.14, gauss() * 8]),
+      fly: Array.from({ length: FLYERS }, (_, i) => [i * 0.012, (R() - 0.5) * 160, 200 + R() * 80, (R() - 0.5) * 0.05, gauss() * 8]),
     };
   }, []);
+  // Which dots fall in a locked stretch: worked out when the locks change, not every frame.
+  const locked = useMemo(() => dots.map((d) => (locks.some(([a, b]) => d[0] >= a && d[0] < b) ? 1 : 0)), [dots, locks]);
 
   const picture = useDerivedValue(() => {
     const time = t.value;
     const k = size / 300;
     const cx = size / 2;
     const cy = size / 2;
-    const R0 = 96 * k;
-    const uF = used.value;
-    const fF = Math.max(uF, free.value);
+    const R0 = 100 * k;
+    const nF = now.value;
     return createPicture((canvas) => {
       const b: Batch = {};
-      // The ticks and the fine outer ring never move: drawn once into a picture and replayed.
-      canvas.drawPicture(clockFace(size));
+      // The hour ticks never move: drawn once into a picture and replayed.
+      canvas.drawPicture(dialFace(size));
       // Each dot breathes on sin(time·w + phase), worked out from the frame's sin and cos of time·w
       // and the dot's own (kept) sin and cos of its phase, so a frame needs no trig per dot.
       const s1 = Math.sin(time * 0.9);
       const c1 = Math.cos(time * 0.9);
-      const s2 = Math.sin(time);
-      const c2 = Math.cos(time);
       const s3 = Math.sin(time * 1.6);
       const c3 = Math.cos(time * 1.6);
-      const s4 = Math.sin(time * 2.2);
-      const c4 = Math.cos(time * 2.2);
       for (let i = 0; i < dots.length; i++) {
         const d = dots[i];
-        const f = d[0];
         const cp = d[6];
         const sp = d[7];
-        const r = R0 + d[1] * k + (reduce ? 0 : (s1 * cp + c1 * sp) * 2.2);
+        const r = R0 + d[1] * k + (reduce ? 0 : (s1 * cp + c1 * sp) * 1.8);
         const x = cx + d[4] * r;
         const y = cy + d[5] * r;
-        if (f < uF) put(b, GREY, 0.13 + 0.05 * (s2 * cp + c2 * sp), 2.1 * d[3], x, y);
-        else if (f < fF) put(b, TEAL, 0.55 + 0.4 * (0.5 + 0.5 * (s3 * cp + c3 * sp)), 2.1 * d[3], x, y);
-        else put(b, PALE, 0.7 + 0.3 * (s4 * cp + c4 * sp), 2.8 * d[3], x, y);
+        const br = 0.5 + 0.5 * (s3 * cp + c3 * sp);
+        const past = d[0] < nF;
+        if (locked[i]) put(b, AMBER, (past ? 0.16 : 0.42) + 0.18 * br, 1.9 * d[3], x, y);
+        else put(b, TEAL, past ? 0.16 + 0.1 * br : 0.5 + 0.35 * br, 2.1 * d[3], x, y);
       }
-      // Earned dots flying in from the Start tile below.
+      // Earned dots flying in from the Start tile below, to now on the dial.
       const since = burst.value;
       if (since >= 0 && since < 2) {
         for (let i = 0; i < fly.length; i++) {
-          const [d0, x0, y0, f, j] = fly[i];
+          const [d0, x0, y0, df, j] = fly[i];
           const kk = Math.min(1, (since - d0) / 0.95);
           if (kk <= 0) continue;
           const e = 1 - Math.pow(1 - kk, 3);
-          const a = -Math.PI / 2 + f * TAU;
+          const a = -Math.PI / 2 + (nF + df) * TAU;
           const tx = cx + Math.cos(a) * (R0 + j * k);
           const ty = cy + Math.sin(a) * (R0 + j * k);
           const sx = cx + x0 * k;
@@ -398,25 +393,30 @@ function DotClockDots({ size, usedF, freeF, burst }: { size: number; usedF: numb
         }
       }
       flush(canvas, b);
-      // The hand, with a soft glow, from the centre to where the day has got to.
-      const ha = -Math.PI / 2 + uF * TAU;
+      // The hand at now: a short stroke across the ring, with a soft glow, and a bright bead on it.
+      const ha = -Math.PI / 2 + nF * TAU;
+      const ca = Math.cos(ha);
+      const sa = Math.sin(ha);
       const hand = Skia.Paint();
       hand.setAntiAlias(true);
       hand.setStyle(PaintStyle.Stroke);
       hand.setStrokeCap(StrokeCap.Round);
-      hand.setColor(rgba(TEAL, 0.55));
+      hand.setColor(rgba(WHITE, 0.35));
       hand.setStrokeWidth(4);
       hand.setMaskFilter(blurOf(5));
-      canvas.drawLine(cx, cy, cx + Math.cos(ha) * 80 * k, cy + Math.sin(ha) * 80 * k, hand);
+      canvas.drawLine(cx + ca * 84 * k, cy + sa * 84 * k, cx + ca * 118 * k, cy + sa * 118 * k, hand);
       hand.setMaskFilter(null);
-      hand.setColor(rgba(MINT, 1));
+      hand.setColor(rgba(WHITE, 0.9));
       hand.setStrokeWidth(1.6);
-      canvas.drawLine(cx, cy, cx + Math.cos(ha) * 80 * k, cy + Math.sin(ha) * 80 * k, hand);
-      canvas.drawCircle(cx, cy, 4, hand);
+      canvas.drawLine(cx + ca * 84 * k, cy + sa * 84 * k, cx + ca * 118 * k, cy + sa * 118 * k, hand);
       const tip = Skia.Paint();
       tip.setAntiAlias(true);
+      tip.setColor(rgba(WHITE, 0.22));
+      tip.setMaskFilter(blurOf(4));
+      canvas.drawCircle(cx + ca * R0, cy + sa * R0, 8, tip);
+      tip.setMaskFilter(null);
       tip.setColor(rgba(WHITE, 1));
-      canvas.drawCircle(cx + Math.cos(ha) * R0, cy + Math.sin(ha) * R0, 3.4, tip);
+      canvas.drawCircle(cx + ca * R0, cy + sa * R0, 3.6, tip);
     });
   });
 
@@ -682,7 +682,7 @@ function GridMarkDots({ on, size = 52 }: { on: number; size?: number }) {
 }
 
 // Each picture moves only while it is on screen.
-export const DotClock = onScreen(DotClockDots);
+export const DotDial = onScreen(DotDialDots);
 export const DotWeek = onScreen(DotWeekDots);
 export const DotMatrix = onScreen(DotMatrixDots);
 export const DotFlow = onScreen(DotFlowDots);
