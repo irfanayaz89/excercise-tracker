@@ -22,10 +22,13 @@ import {
   skipNext,
   startStrict,
   STRICT_EARLY_TEXT,
+  strictOffPe,
   STRICT_OFF_PUSHUPS,
   STRICT_WAIT_MS,
   strictActive,
+  turnOnRules,
 } from '../rules';
+import { formatDate } from '../summary';
 import type { RulesCore, ScreenTimeRules } from '../types';
 import { HOUR, lock, london, MIN, rules, show, T } from './helpers';
 
@@ -433,7 +436,7 @@ it('one minute is one minute', () => expect(MIN).toBe(60_000));
 
 describe('telling people how Strict ends', () => {
   it('names both ways out, matching the real rule', () => {
-    expect(STRICT_EARLY_TEXT).toContain(`${STRICT_OFF_PUSHUPS} verified push-ups`);
+    expect(STRICT_EARLY_TEXT).toContain(`worth ${STRICT_OFF_PUSHUPS} push-ups (any exercise counts)`);
     expect(STRICT_WAIT_MS).toBe(24 * HOUR);
     expect(STRICT_EARLY_TEXT).toContain('24-hour wait');
   });
@@ -451,5 +454,59 @@ describe('telling people how Strict ends', () => {
     expect(asked.result).toBe('scheduled');
     const later = applyPending(asked.rules, NOW + HOUR + STRICT_WAIT_MS);
     expect(effectiveStrictness(later, NOW + HOUR + STRICT_WAIT_MS)).not.toBe('strict');
+  });
+});
+
+describe('turning on from setup', () => {
+  it('starts Strict for 7 days only after a yes on the confirm sheet', () => {
+    const r = turnOnRules(rules({ strictness: 'strict' }), NOW, true);
+    expect(strictActive(r, NOW)).toBe(true);
+    expect(r.strictUntil).toBe(NOW + 7 * DAY);
+  });
+
+  it('a 3-day try ends after 3 days', () => {
+    expect(turnOnRules(rules({ strictness: 'strict' }), NOW, true, 3).strictUntil).toBe(NOW + 3 * DAY);
+  });
+
+  it('without Strict keeps the plan but steps down to Standard', () => {
+    const plan = rules({ strictness: 'strict', dailyLimitMin: 30 });
+    const r = turnOnRules(plan, NOW, false);
+    expect(r.strictness).toBe('standard');
+    expect(r.strictUntil).toBeNull();
+    expect(strictActive(r, NOW)).toBe(false);
+    expect(r.dailyLimitMin).toBe(30);
+    expect(r.blocked).toEqual(plan.blocked);
+  });
+
+  it('leaves Nudge and Standard as they are, whatever the answer', () => {
+    for (const s of ['nudge', 'standard'] as const) {
+      expect(turnOnRules(rules({ strictness: s }), NOW, true).strictness).toBe(s);
+      expect(turnOnRules(rules({ strictness: s }), NOW, false).strictness).toBe(s);
+    }
+  });
+
+  it('names the end day the sheet shows', () => {
+    const r = turnOnRules(rules({ strictness: 'strict' }), NOW, true);
+    expect(formatDate(london, r.strictUntil!)).toBe('Wed 25 Nov');
+    expect(formatDate(london, T(london, '2026-12-24 09:00'))).toBe('Thu 24 Dec');
+  });
+});
+
+describe('ending Strict early with any exercise', () => {
+  const set = (exercise: Parameters<typeof strictOffPe>[0][number]['exercise'], cleanReps: number, holdMs = 0) => ({ exercise, cleanReps, holdMs });
+
+  it('counts clean reps and good-form seconds at the standard rates', () => {
+    expect(strictOffPe([set('pushup', 40)])).toBe(40);
+    // 50 squats are 30 push-ups, 10 pull-ups 25, a 1-minute plank 10.
+    expect(strictOffPe([set('squat', 50), set('pullup', 10), set('plank', 0, 60_000)])).toBe(65);
+    expect(strictOffPe([set('sidePlank', 0, 30_000), set('crunch', 25)])).toBe(15);
+  });
+
+  it('a wrist-friendly route reaches 100: squats and a plank', () => {
+    expect(strictOffPe([set('squat', 100), set('plank', 0, 4 * 60_000)])).toBeGreaterThanOrEqual(STRICT_OFF_PUSHUPS);
+  });
+
+  it('backflips and nonsense count for nothing', () => {
+    expect(strictOffPe([set('backflip', 20), set('pushup', -5), set('plank', 0, -1000)])).toBe(0);
   });
 });

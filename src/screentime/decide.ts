@@ -52,6 +52,36 @@ function activeLocks(zone: Zone, rules: ScreenTimeRules, now: number): ActiveLoc
   return out;
 }
 
+/** A lock time that earned time can't open (Sleep, Work) is on: what's earned now waits for it. */
+export interface EarnWait {
+  /** The lock's name, "Sleep". */
+  name: string;
+  /** When earned time could first open the apps again (the lock's end, or the end of one it runs into). */
+  until: number;
+  /** Earned time ends at midnight: false when the lock lasts past it, so a set now opens nothing. */
+  today: boolean;
+}
+
+/**
+ * Whether time earned right now can open the main apps: null when it can (or nothing's locked),
+ * otherwise which lock is in the way and until when. Ignores unlocks: they end, the lock doesn't.
+ */
+export function earnWait(zone: Zone, rules: ScreenTimeRules, now: number): EarnWait | null {
+  if (!rules.earning.enabled) return null;
+  const hard = (t: number) =>
+    activeLocks(zone, rules, t).filter((a) => (a.lock.apps === 'main' || a.lock.apps === 'all') && !earnableHere(a.lock));
+  const first = hard(now);
+  if (!first.length) return null;
+  const name = first.reduce((a, b) => (b.end > a.end ? b : a)).lock.name;
+  // Follow the locks it runs straight into (Sleep ends 07:00, a lock from 07:00 on): a few at most.
+  let until = now;
+  for (let i = 0, on = first; on.length && i < 8; i++) {
+    until = Math.max(...on.map((a) => a.end));
+    on = hard(until);
+  }
+  return { name, until, today: until < nextMidnight(zone, now) };
+}
+
 /**
  * What should happen right now (plan §5). Pure: the platform applies it and calls again at `nextChange`.
  * A running workout focus blocks the main apps whatever else applies; earned time doesn't open them

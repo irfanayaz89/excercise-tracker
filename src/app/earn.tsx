@@ -7,7 +7,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { EXERCISES, offeredExercises } from '@/engine/exercises';
 import { currentLadder, useScreenTimeTick } from '@/screentime/store';
 import { maxSteps, priceAt } from '@/screentime/earn';
-import { formatMin, workText } from '@/screentime/summary';
+import { earnWaitText, formatClock, formatMin, workText } from '@/screentime/summary';
+import { earnWait } from '@/screentime/decide';
+import { deviceZone } from '@/screentime/time';
 import { useSettings } from '@/storage/settings';
 import { ExerciseGlyph } from '@/ui/Diagrams';
 import { Body, Button, Display, Label, LinkText, Mono, Stat, Strong } from '@/ui/primitives';
@@ -38,6 +40,8 @@ export default function EarnScreen() {
   const offered = offeredExercises(settings.backflip);
   const order = [...settings.focus.filter((x) => offered.includes(x)), ...offered.filter((x) => !settings.focus.includes(x))];
   const off = !st.meta.setUp || !e.enabled;
+  // In a lock earned time can't open (Sleep, Work): say so before anyone does a set for nothing.
+  const wait = off || ladder.full ? null : earnWait(deviceZone, st.rules, st.now);
   // The price the blocked screen showed, in the same exercise: one tap to pay it.
   const pay = payExercise(settings);
   const start = (x: Exercise) => {
@@ -58,13 +62,25 @@ export default function EarnScreen() {
       }
     >
       <View style={{ gap: space.sm }}>
-        <Display size={type.pageHero}>{off ? 'Earning is off' : ladder.full ? 'Done for today' : 'Move to unlock'}</Display>
+        <Display size={type.pageHero}>
+          {off
+            ? 'Earning is off'
+            : ladder.full
+              ? 'Done for today'
+              : wait
+                ? wait.today
+                  ? 'Earn for later'
+                  : `Locked until ${formatClock(deviceZone, wait.until, st.now)}`
+                : 'Move to unlock'}
+        </Display>
         <Body tone="muted">
           {off
             ? 'Turn on earning in Screen time to get minutes for your sets.'
             : ladder.full
               ? `You've earned today's ${formatMin(e.dailyCapMin)}. Sets still count for your history.`
-              : `Exercise opens ${formatMin(e.stepMin)} at a time, and each ${hour} takes twice the work of the one before. Work carries over from set to set. Earned time ends at midnight.`}
+              : wait
+                ? earnWaitText(deviceZone, wait, st.now)
+                : `Exercise opens ${formatMin(e.stepMin)} at a time, and each ${hour} takes twice the work of the one before. Work carries over from set to set. Earned time ends at midnight.`}
         </Body>
       </View>
 

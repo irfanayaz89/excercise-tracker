@@ -1,5 +1,6 @@
 import { addDays, occurrences, type Zone } from './time';
 import type { DayLog, ScreenTimeRules } from './types';
+import type { EarnWait } from './decide';
 
 /** "45 min", "1 h", "1 h 30 min". */
 export function formatMin(min: number): string {
@@ -19,6 +20,36 @@ export function formatClock(zone: Zone, at: number, now: number): string {
   const t = addDays(n.y, n.m, n.d, 1);
   if (a.y === t.y && a.m === t.m && a.d === t.d) return `tomorrow ${hhmm}`;
   return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][a.dow]} ${hhmm}`;
+}
+
+/** "Sleep lock", but "Gym lock" for a lock named "Gym" and "Night lock" for one named "Night lock". */
+const lockName = (name: string) => (/\block$/i.test(name) ? name : `${name} lock`);
+
+/**
+ * What a set does during a lock earned time can't open, for Earn and Today: "Work lock until
+ * 17:00. What you earn now opens your apps after it, until midnight."
+ */
+export function earnWaitText(zone: Zone, w: EarnWait, now: number): string {
+  const head = `${lockName(w.name)} until ${formatClock(zone, w.until, now)}.`;
+  return w.today
+    ? `${head} What you earn now opens your apps after it, until midnight.`
+    : `${head} Earned time can't open apps during it and ends at midnight, so a set now won't unlock anything. It still counts for your history.`;
+}
+
+/** The same after a set that earned minutes: "Added to today's screen time, for after the Work lock (17:00)." */
+export function earnedWaitText(zone: Zone, w: EarnWait, now: number): string {
+  const at = formatClock(zone, w.until, now);
+  return w.today
+    ? `Added to today's screen time, for after the ${lockName(w.name)} (${at}).`
+    : `Saved, but the ${lockName(w.name)} lasts until ${at} and earned time ends at midnight, so it can't open apps today.`;
+}
+
+/** "Thu 24 Dec": a day further off than formatClock's "Tue 07:00" can name. */
+export function formatDate(zone: Zone, at: number): string {
+  const a = zone.local(at);
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][a.dow];
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][a.m - 1];
+  return `${day} ${a.d} ${month}`;
 }
 
 export interface Window {

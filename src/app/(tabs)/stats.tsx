@@ -15,7 +15,7 @@ import { Card, Pill } from '@/ui/kit';
 import { change, dayRange, periodRange, periodStats, type DayStat, type Period, type PeriodStats } from '@/features/stats/stats';
 import { FixedHeader, Glass, Glow, MenuButton, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { formatDuration } from '@/session/copy';
-import { useScreenTimeTick, withToday } from '@/screentime/store';
+import { useScreenTimeTick } from '@/screentime/store';
 import { hoursBack, localKey } from '@/features/progress/weekly';
 import { formatMin } from '@/screentime/summary';
 import { listSessionsSince, sameRows, type SessionRow } from '@/storage/history';
@@ -87,9 +87,10 @@ export default function StatsScreen() {
   const back =
     st.meta.setUp && st.availability !== 'unsupported' && profile?.phoneHours != null
       ? hoursBack(
-          withToday(st.days, st.today),
+          st.days,
           profile.phoneHours,
-          range.days.map((d) => localKey(d)),
+          // Finished days only: today isn't over, so it can't say what came back yet.
+          range.days.map((d) => localKey(d)).filter((k) => k !== localKey(new Date(now))),
         )
       : null;
   const before = useMemo(() => periodRange(period, offset + 1, now), [period, offset, now]);
@@ -280,7 +281,7 @@ export default function StatsScreen() {
                     <Tile
                       label="Hours back"
                       value={back.backMin >= 120 ? `${Math.round(back.backMin / 60)} h` : formatMin(Math.round(back.backMin))}
-                      note={`vs ${profile?.phoneHours} h a day before`}
+                      note={`estimate, vs ${profile?.phoneHours} h a day before`}
                     />
                   ) : (
                     <Tile label="Best run" value={String(stats.bestRun)} note={stats.bestRun === 1 ? 'day in a row' : 'days in a row'} />

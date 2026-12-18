@@ -13,7 +13,7 @@ let last: {
    * hour of the ladder still takes in this set's exercise ("12 push-ups"; null when none is left).
    */
   /** `note`: a line of its own (the backflip badge or daily limit); `noteOnly`: nothing else to say (a screen test earns nothing). */
-  earned?: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
+  earned?: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean; wait?: string | null; step?: string } | null;
   /** A challenge card played with this set: cards it unlocked and bingo lines it finished. */
   card?: { unlocked: string[]; newLines: number } | null;
   /** Skills this set unlocked (ids, in tree order). */

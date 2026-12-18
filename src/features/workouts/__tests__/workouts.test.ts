@@ -3,8 +3,9 @@
  * Workouts (a few sets with rests between) and programs (a goal in stages): which set is next and
  * at what target, when a workout is over, and when a program stage passes, repeats or ends it.
  */
-import { judgeStage, programById, PROGRAMS, stageText } from '../programs';
-import { getPrograms, leaveProgram, normalizePrograms, rejudgeStage, settleStage, startProgram } from '../programStore';
+import type { SessionSummary } from '@/engine/session';
+import { judgeStage, programById, PROGRAMS, stageProof, stageText } from '../programs';
+import { getPrograms, leaveProgram, normalizePrograms, settleStage, startProgram } from '../programStore';
 import {
   activeWorkout,
   beginWorkout,
@@ -109,7 +110,7 @@ describe('program progress', () => {
     expect(getPrograms()['pushup-50']).toMatchObject({ stage: 1, lastAt: 300 });
   });
 
-  it('a count fixed by hand counts for the workout, and can pass a stage judged short', () => {
+  it('a count fixed by hand shows in the workout, but a stage goes by what the camera saw', () => {
     startProgram('pushup-50', 0);
     const w = stageWorkout(0, [3, 2, 3]);
     expect(settleStage(w, 100)).toMatchObject({ kind: 'repeat', short: 1 });
@@ -118,12 +119,27 @@ describe('program progress', () => {
     expect(fixWorkoutSet(w, '1', 4)).toBe(true);
     expect(w.sets.map((x) => x.value)).toEqual([3, 4, 3]);
     expect(workoutTotals(w).total).toBe(10);
-    expect(rejudgeStage(w, 200)).toEqual({ kind: 'passed', next: 1 });
-    expect(getPrograms()['pushup-50']).toMatchObject({ stage: 1, lastAt: 200 });
-    // A stage that moved on isn't taken back by a lower count.
-    fixWorkoutSet(w, '0', 1);
-    expect(rejudgeStage(w, 300)).toEqual({ kind: 'passed', next: 1 });
-    expect(getPrograms()['pushup-50'].stage).toBe(1);
+    expect(w.result).toMatchObject({ kind: 'repeat' });
+    expect(getPrograms()['pushup-50'].stage).toBe(0);
+  });
+
+  it('a stage is judged on proof: flagged, Easy or knee reps reach the number but not the stage', () => {
+    startProgram('pushup-50', 0);
+    const w = stageWorkout(0, [3, 3, 3]);
+    w.sets = w.sets.map((x, i) => ({ ...x, proof: i === 1 ? 2 : 3 }));
+    expect(settleStage(w, 100)).toMatchObject({ kind: 'repeat', short: 1 });
+    expect(getPrograms()['pushup-50'].stage).toBe(0);
+  });
+
+  it('stage proof: clean camera reps at a real level, good-form seconds for holds', () => {
+    const base = { exercise: 'pushup', totalReps: 10, cleanReps: 8, difficulty: 'medium' } as unknown as SessionSummary;
+    expect(stageProof(base)).toBe(8);
+    expect(stageProof({ ...base, difficulty: 'easy' })).toBe(0);
+    expect(stageProof({ ...base, kneesAllowed: true })).toBe(0);
+    expect(stageProof({ ...base, screenTest: true })).toBe(0);
+    // Fixed by hand to 12 clean: the camera's 6 stand.
+    expect(stageProof({ ...base, cleanReps: 12, counted: { total: 8, clean: 6 } })).toBe(6);
+    expect(stageProof({ ...base, exercise: 'plank', hold: { goodMs: 45_500 } } as unknown as SessionSummary)).toBe(45);
   });
 
   it('an old stage done again does not move the program; the last stage completes it', () => {

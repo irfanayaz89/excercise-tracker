@@ -4,7 +4,7 @@ import type { SessionSummary } from '@/engine/session';
 import { ladderFor, setPe } from '../earn';
 import { DEFAULT_RULES, DEFAULT_RATES } from '../rules';
 import { budgetDots, dayBudget, formatShort, ladderText, stepWord } from '../summary';
-import { applyTier, earnExerciseFor, hoursBackPerWeek, stepWork, tierDetail, tierLocks, wakingDaysPerYear } from '../tiers';
+import { applyTier, earnExerciseFor, hoursBackPerWeek, hoursBackRange, rangeText, TIER_PLANS, stepWork, tierDetail, tierLocks, wakingDaysPerYear } from '../tiers';
 
 const pushups = (clean: number): SessionSummary => ({
   exercise: 'pushup',
@@ -132,6 +132,17 @@ describe('tiers', () => {
     expect(hoursBackPerWeek(4, 60)).toBe(21);
     // Already under the allowance: nothing back, never negative.
     expect(hoursBackPerWeek(1, 90)).toBe(0);
+  });
+
+  test('hours back is a range: earning the day’s most every day is the low end', () => {
+    // 4 h a day on Steady: 3 h over the free hour, less up to 1 h 30 min earned back.
+    expect(hoursBackRange(4, TIER_PLANS.steady)).toEqual({ low: 11, high: 21 });
+    expect(rangeText(11, 21)).toBe('11–21');
+    // Committed: 30 min free, up to 1 h earned.
+    expect(hoursBackRange(4, TIER_PLANS.committed)).toEqual({ low: 18, high: 25 });
+    // Earning could cover it all: the low end is 0, never negative.
+    expect(hoursBackRange(2, TIER_PLANS.gentle)).toEqual({ low: 0, high: 4 });
+    expect(rangeText(5, 5)).toBe('5');
   });
 });
 

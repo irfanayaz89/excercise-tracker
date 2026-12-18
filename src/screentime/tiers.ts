@@ -137,7 +137,20 @@ export function wakingDaysPerYear(hoursPerDay: number): number {
   return Math.round((hoursPerDay * 365) / WAKING_H);
 }
 
-/** Hours a week the plan gives back: phone time over the free allowance. Earned time isn't counted against it. */
+/** Hours a week the plan gives back at most: phone time over the free allowance, earning nothing. */
 export function hoursBackPerWeek(hoursPerDay: number, dailyLimitMin: number): number {
   return Math.max(0, Math.round(((hoursPerDay * 60 - dailyLimitMin) * 7) / 60));
 }
+
+/**
+ * Hours a week the plan gives back, as a range: `high` if no time is earned back, `low` if the
+ * day's most is earned every day. "10–21 h" for 4 h a day on Steady, never the best case alone.
+ */
+export function hoursBackRange(hoursPerDay: number, plan: Pick<TierPlan, 'dailyLimitMin' | 'dailyCapMin'>): { low: number; high: number } {
+  const high = hoursBackPerWeek(hoursPerDay, plan.dailyLimitMin);
+  const low = Math.min(high, hoursBackPerWeek(hoursPerDay, plan.dailyLimitMin + plan.dailyCapMin));
+  return { low, high };
+}
+
+/** "10–21", or "21" when both ends are the same. */
+export const rangeText = (low: number, high: number) => (low < high ? `${low}–${high}` : String(high));

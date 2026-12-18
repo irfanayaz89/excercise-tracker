@@ -126,10 +126,10 @@ describe('crunch history', () => {
       asked.push([sql, ...args]);
       return { best: 22 };
     }) as unknown as typeof mockDb.getFirstSync;
-    expect(bestFor('crunch')).toBe(22);
-    expect(asked[0][0]).toMatch(/MAX\(total_reps\).*WHERE exercise = \?/);
-    expect(asked[0][1]).toBe('crunch');
-    bestFor('plank');
+    expect(bestFor('crunch', 'medium')).toBe(22);
+    expect(asked[0][0]).toMatch(/MAX\(MIN\(total_reps, .*counted\.total.*WHERE exercise = \?/);
+    expect(asked[0].slice(1)).toEqual(['crunch', 'medium']);
+    bestFor('plank', 'medium');
     expect(asked[1][0]).toMatch(/MAX\(hold_ms\)/);
     mockDb.getFirstSync = first;
   });

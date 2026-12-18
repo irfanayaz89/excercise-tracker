@@ -37,6 +37,7 @@ import {
   skipNext,
   startStrict,
   STRICT_OFF_PUSHUPS,
+  strictOffPe,
   STRICT_WAIT_MS,
   phoneOffSwitch,
   STRICT_EARLY_TEXT,
@@ -279,7 +280,13 @@ function ScreenTimeScreenBody() {
           </FeatureCard>
           )}
           {rules.earning.enabled && (
-            <Button label="Earn time" onPress={guard(() => router.push('/earn'))} disabled={today.earnedMin >= rules.earning.dailyCapMin} />
+            <Button
+              label={
+                today.earnedMin >= rules.earning.dailyCapMin ? `Today's ${formatMin(rules.earning.dailyCapMin)} is earned` : 'Earn time'
+              }
+              onPress={guard(() => router.push('/earn'))}
+              disabled={today.earnedMin >= rules.earning.dailyCapMin}
+            />
           )}
           <ThisWeek st={st} change={change} />
           {(d.blocked || d.ownLocks.length > 0 || d.limitBlocks.length > 0) && (d.emergency.available || d.oneMore.available) && (
@@ -815,10 +822,10 @@ function StrictnessSection({
   const r = st.rules;
   const [strictDays, setStrictDays] = useState(7);
   const strictOn = strictActive(r, now);
-  // Ending Strict early: 100 verified push-ups since the request (or wait 24 hours).
+  // Ending Strict early: 100 push-ups' worth of verified exercise since the request (or wait 24 hours).
   const askedAt = r.pending?.next.strictness === 'standard' && strictOn ? r.pending.effectiveAt - STRICT_WAIT_MS : null;
   const pushups = useMemo(
-    () => (askedAt === null ? 0 : listSessionsSince(askedAt).reduce((n, s) => n + (s.exercise === 'pushup' ? s.cleanReps : 0), 0)),
+    () => (askedAt === null ? 0 : strictOffPe(listSessionsSince(askedAt))),
     // Recounted as time passes and on return to this screen (sets are done on another one).
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [askedAt, now],
@@ -829,7 +836,7 @@ function StrictnessSection({
     const days = `${strictDays} day${strictDays === 1 ? '' : 's'}`;
     Alert.alert(
       `Turn on Strict for ${days}?`,
-      `Until then you can't take apps off the list, shorten a running lock time, use unlocks or turn screen time off. Ending it early takes ${STRICT_OFF_PUSHUPS} verified push-ups or a 24-hour wait.` +
+      `Until then you can't take apps off the list, shorten a running lock time, use unlocks or turn screen time off. Ending it early takes verified exercise worth ${STRICT_OFF_PUSHUPS} push-ups, in any exercise, or a 24-hour wait.` +
         `\n\n${phoneOffSwitch(Platform.OS)}` +
         (Platform.OS === 'ios' ? ' To make that harder, ask a friend to set a Screen Time passcode on this iPhone.' : ''),
       [
@@ -886,7 +893,7 @@ function StrictnessSection({
             ) : (
               <>
                 <Body tone="muted" size={type.caption}>
-                  {`Strict ends 24 hours after you asked, or now if you do ${STRICT_OFF_PUSHUPS} verified push-ups first: ${Math.min(pushups, STRICT_OFF_PUSHUPS)} / ${STRICT_OFF_PUSHUPS}.`}
+                  {`Strict ends 24 hours after you asked, or now once you've done verified exercise worth ${STRICT_OFF_PUSHUPS} push-ups (any exercise counts): ${Math.min(pushups, STRICT_OFF_PUSHUPS)} / ${STRICT_OFF_PUSHUPS}.`}
                 </Body>
                 {pushups >= STRICT_OFF_PUSHUPS && (
                   <Button

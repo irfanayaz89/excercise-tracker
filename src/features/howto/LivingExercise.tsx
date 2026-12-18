@@ -23,6 +23,7 @@ import { kcalText } from '@/fitness/format';
 import { setsKcal } from '@/fitness/goal';
 import { useScreenTime } from '@/screentime/store';
 import { difficultyCopy, formatDuration, PLACEMENT } from '@/session/copy';
+import type { Difficulty } from '@/engine/difficulty';
 import { bestFor, dailyTotals, listSessionsFor, listSessionsSince, type SessionRow } from '@/storage/history';
 import { HOLD_TARGETS, repTargets, REST_CHOICES, SET_CHOICES, targetFor, useSettings } from '@/storage/settings';
 import { Body, Button, Chip, LinkText, Stat, Strong } from '@/ui/primitives';
@@ -92,12 +93,12 @@ export function LivingExercise({ exercise }: { exercise: Exercise }) {
   useFocusEffect(
     useCallback(() => {
       setRows(listSessionsFor(exercise));
-      setBest(bestFor(exercise));
+      setBest(bestFor(exercise, settings.difficulty));
       const from = new Date();
       from.setHours(0, 0, 0, 0);
       from.setDate(from.getDate() - 6);
       setWeekRows(listSessionsSince(from.getTime()));
-    }, [exercise]),
+    }, [exercise, settings.difficulty]),
   );
 
   const view = viewFor(exercise, settings.views);
@@ -304,7 +305,7 @@ export function LivingExercise({ exercise }: { exercise: Exercise }) {
         <OptionsBody exercise={exercise} onDemo={fromSheet(() => start(true)())} />
       </Sheet>
       <Sheet open={sheet === 'history'} title={`${info.label}, so far`} onClose={close}>
-        <HistoryBody exercise={exercise} rows={rows} weekRows={weekRows} best={best} guard={fromSheet} />
+        <HistoryBody exercise={exercise} rows={rows} weekRows={weekRows} best={best} level={settings.difficulty} guard={fromSheet} />
       </Sheet>
       <Sheet open={sheet === 'form'} title="How to do it right" onClose={close}>
         <FormBody exercise={exercise} />
@@ -397,12 +398,15 @@ function HistoryBody({
   rows,
   weekRows,
   best,
+  level,
   guard,
 }: {
   exercise: Exercise;
   rows: SessionRow[];
   weekRows: SessionRow[];
   best: number | null;
+  /** The level the best is at: bests are kept per level. */
+  level: Difficulty;
   guard: ReturnType<typeof useStartSet>['guard'];
 }) {
   const info = EXERCISES[exercise];
@@ -425,7 +429,7 @@ function HistoryBody({
         <View style={styles.stats}>
           <Stat size="lg" label="Today" value={show(today)} />
           <Stat size="lg" label="Last 7 days" value={show(weekTotal)} />
-          <Stat size="lg" label={timed ? 'Best hold' : 'Best set'} value={best === null ? '—' : show(best)} />
+          <Stat size="lg" label={`${timed ? 'Best hold' : 'Best set'}, ${level}`} value={best === null ? '—' : show(best)} />
         </View>
         <WeekBars days={week.map((d) => d.day)} values={values} label={`${show(weekTotal)} ${info.unit} in the last 7 days`} height={56} />
         {body ? (
