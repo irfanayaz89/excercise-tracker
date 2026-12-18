@@ -31,7 +31,6 @@ import { proofBlock } from '@/features/proof/proof';
 import { deletePhoto } from '@/features/proof/photoStore';
 import { NextStepCard } from '@/features/progress/NextStepCard';
 import { WorkoutCard } from '@/features/workouts/WorkoutCard';
-import { rejudgeStage } from '@/features/workouts/programStore';
 import { activeWorkout, clearWorkout, fixWorkoutSet, isFinished, nextTarget } from '@/features/workouts/workout';
 
 /**
@@ -43,7 +42,7 @@ function EarnedNote({
   earned,
   focus,
 }: {
-  earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null;
+  earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean; wait?: string | null; step?: string } | null;
   focus?: { heldMin: number; continuesUntil: number | null } | null;
 }) {
   const got = earned !== null && earned.minutes > 0;
@@ -59,15 +58,17 @@ function EarnedNote({
   }, [got]);
   if (!earned && !focus) return null;
   const notes: string[] = [];
+  // "The next 15 min takes…": older saved summaries have no step, and earned an hour at a time.
+  const step = earned?.step ?? 'hour';
   // A note of its own (the backflip badge or daily limit, or a screen test that earns nothing) leads.
   if (earned?.note) notes.push(earned.note);
   if (earned && !earned.noteOnly)
     notes.push(
       got
-        ? `Added to today's screen time.${earned.capped ? ' That reaches today’s earning limit.' : earned.next ? ` The next hour takes ${earned.next}.` : ''}`
+        ? `${earned.wait ?? "Added to today's screen time."}${earned.capped ? ' That reaches today’s earning limit.' : earned.next ? ` The next ${step} takes ${earned.next}.` : ''}`
         : earned.capped || !earned.next
           ? 'Today’s earning limit is reached: this set earned no screen time.'
-          : `Next hour: ${earned.next} to go. This set’s work carries over until midnight.`,
+          : `Next ${step}: ${earned.next} to go. This set’s work carries over until midnight.`,
     );
   if (focus?.continuesUntil)
     notes.push(`Focus continues until ${new Date(focus.continuesUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
@@ -433,8 +434,8 @@ export default function SummaryScreen() {
                   deletePhoto(savedId!);
                   router.dismissTo('/');
                 } else if (res === 'saved') {
-                  // A workout's set: the workout (and a program stage) goes by the fixed count too.
-                  if (workout && fixWorkoutSet(workout, savedId!, n) && isFinished(workout)) rejudgeStage(workout);
+                  // The workout shows the fixed count; a program stage stays judged on what the camera saw.
+                  if (workout) fixWorkoutSet(workout, savedId!, n);
                   setFixed(n);
                 }
               }}

@@ -21,6 +21,12 @@ export interface WorkoutSet {
   savedId: string | null;
   /** Reps, or whole seconds held in good form. */
   value: number;
+  /**
+   * What counts towards a program stage, the same proof skills ask for: clean reps the camera saw,
+   * or good-form seconds, and none on Easy, with knees, or from a screen test. Fixing the count by
+   * hand changes `value`, never this. Missing on sets from before it was kept: `value` stands in.
+   */
+  proof?: number;
 }
 
 export interface Workout {

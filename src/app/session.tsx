@@ -9,7 +9,9 @@ import { canRace, ghostNote, type GhostTrack } from '@/features/ghost/ghost';
 import { getGhost, offerGhost } from '@/features/ghost/store';
 import { GhostCountLine, GhostRace } from '@/features/ghost/GhostRace';
 import { canPhoto } from '@/features/proof/photoPick';
-import { workText } from '@/screentime/summary';
+import { earnedWaitText, formatMin, workText } from '@/screentime/summary';
+import { earnWait } from '@/screentime/decide';
+import { deviceZone } from '@/screentime/time';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
@@ -31,6 +33,7 @@ import { saveSession } from '@/storage/history';
 import { targetFor, useSettings, type Settings } from '@/storage/settings';
 import { factsOf } from '@/features/progress/nextStep';
 import { settleStage } from '@/features/workouts/programStore';
+import { stageProof } from '@/features/workouts/programs';
 import { syncReminders } from '@/features/reminders/reminders';
 import { isFinished, nextTarget, recordWorkoutSet, workoutFor } from '@/features/workouts/workout';
 import { PlankGhost } from '@/ui/Diagrams';
@@ -318,14 +321,14 @@ function LiveSession({
       }
       try {
         if (workout) {
-          recordWorkoutSet(workout, { savedId: id, value: factsOf(summary).value });
+          recordWorkoutSet(workout, { savedId: id, value: factsOf(summary).value, proof: stageProof(summary) });
           if (isFinished(workout)) settleStage(workout);
         }
       } catch {
         // A workout must never get in the way of saving a set.
       }
       // Only a saved, real set earns screen time (and only once: the id is its key).
-      let earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean } | null = null;
+      let earned: { minutes: number; capped: boolean; next?: string | null; note?: string | null; noteOnly?: boolean; wait?: string | null; step?: string } | null = null;
       // Skills unlocked before this set make it earn a little more; the ones it unlocks count from
       // the next set.
       let boost = 1;
@@ -342,7 +345,11 @@ function LiveSession({
           // What the next hour takes, at the boost the next set will have.
           const rate = boostedRate(getScreenTime().rules.earning.rates[ex], ex);
           const next = res.ladder.full ? null : workText(rate, Math.max(0, res.ladder.pricePe - res.ladder.donePe), EXERCISES[ex].unit);
-          earned = { minutes: res.minutes, capped: res.capped, next };
+          // During a lock earned time can't open (Sleep, Work), say when the minutes become usable.
+          const st = getScreenTime();
+          const w = res.minutes > 0 ? earnWait(deviceZone, st.rules, st.now) : null;
+          const wait = w ? earnedWaitText(deviceZone, w, st.now) : null;
+          earned = { minutes: res.minutes, capped: res.capped, next, wait, step: formatMin(st.rules.earning.stepMin) };
         }
         // Backflips earn for only so many flips a day: say so when this set went past it.
         if (res?.flipLimited) {

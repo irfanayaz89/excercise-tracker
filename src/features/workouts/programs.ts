@@ -1,4 +1,6 @@
 import { isTimed } from '@/engine/exercises';
+import type { SessionSummary } from '@/engine/session';
+import { countsForSkills } from '@/features/skills/skills';
 import type { Exercise } from '@/engine/types';
 import { formatDuration } from '@/session/copy';
 
@@ -129,6 +131,13 @@ export function stageText(exercise: Exercise, targets: number[]): string {
 
 /** What a finished stage means: the next stage, the same again, or the goal reached. */
 export type StageResult = { kind: 'passed'; next: number } | { kind: 'repeat'; short: number } | { kind: 'complete' };
+
+/** A set's proof towards a stage (`WorkoutSet.proof`): clean reps or good-form seconds, at a real level. */
+export function stageProof(s: SessionSummary): number {
+  if (!countsForSkills(s)) return 0;
+  if (isTimed(s.exercise ?? 'pushup')) return Math.floor((s.hold?.goodMs ?? 0) / 1000);
+  return Math.max(0, Math.min(s.cleanReps, s.counted?.clean ?? Infinity));
+}
 
 /**
  * Judge a stage from what each set came to (in order). Every set at its target passes it; a set

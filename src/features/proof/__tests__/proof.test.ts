@@ -89,3 +89,11 @@ describe('what the card says', () => {
     expect(proofOf(s).verified).toBe(true);
   });
 });
+
+describe('the real-person check on Android', () => {
+  it('says it is a motion test with no depth', () => {
+    const s = { exercise: 'pushup', totalReps: 10, cleanReps: 10, difficulty: 'medium', realCheck: true } as unknown as Parameters<typeof proofOf>[0];
+    expect(proofOf(s, 'android').facts.map((f) => f.text)).toContain('Real-person check on: motion test (no depth)');
+    expect(proofOf(s, 'ios').facts.map((f) => f.text)).toContain('Real-person check on');
+  });
+});

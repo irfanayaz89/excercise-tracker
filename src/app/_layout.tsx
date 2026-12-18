@@ -197,6 +197,7 @@ function AppShell({ intro, endIntro }: { intro: boolean; endIntro: () => void })
           <Stack.Screen name="screen-time/setup" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
           <Stack.Screen name="pick-apps" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="earn" options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="vault" options={{ animation: 'fade_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="calories" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="skills" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="cards" options={{ animation: 'slide_from_right' }} />

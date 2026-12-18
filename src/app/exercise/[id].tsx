@@ -70,12 +70,12 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
   useFocusEffect(
     useCallback(() => {
       setRows(listSessionsFor(exercise));
-      setBest(bestFor(exercise));
+      setBest(bestFor(exercise, settings.difficulty));
       const start = new Date();
       start.setHours(0, 0, 0, 0);
       start.setDate(start.getDate() - 6);
       setWeekRows(listSessionsSince(start.getTime()));
-    }, [exercise]),
+    }, [exercise, settings.difficulty]),
   );
 
   const week = useMemo(() => dailyTotals(weekRows, 7), [weekRows]);
@@ -119,7 +119,7 @@ function ExerciseDetail({ exercise }: { exercise: Exercise }) {
             <View style={styles.statsRow}>
               <Stat size="lg" label="Today" value={show(today)} />
               <Stat size="lg" label="Last 7 days" value={show(weekTotal)} />
-              <Stat size="lg" label={timed ? 'Best hold' : 'Best set'} value={best === null ? '—' : show(best)} />
+              <Stat size="lg" label={`${timed ? 'Best hold' : 'Best set'}, ${settings.difficulty}`} value={best === null ? '—' : show(best)} />
             </View>
             <WeekBars
               days={week.map((d) => d.day)}

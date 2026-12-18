@@ -37,7 +37,8 @@ export interface Proof {
 
 const LEVEL: Record<string, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
-export function proofOf(s: SessionSummary): Proof {
+/** `os`: the phone the set was done on (proof cards never leave it), for what its check could see. */
+export function proofOf(s: SessionSummary, os = 'ios'): Proof {
   const ex = s.exercise ?? 'pushup';
   const timed = isTimed(ex);
   const facts: ProofFact[] = [];
@@ -55,7 +56,9 @@ export function proofOf(s: SessionSummary): Proof {
 
   const flags = s.realityFlags ?? 0;
   if (flags > 0) facts.push({ text: `Paused ${flags === 1 ? 'once' : `${flags} times`}: it looked like a screen`, ok: false });
-  else if (s.realCheck === true) facts.push({ text: 'Real-person check on', ok: true });
+  // Android has no depth reading, so its check is the motion test alone: the card says exactly that.
+  else if (s.realCheck === true)
+    facts.push({ text: os === 'android' ? 'Real-person check on: motion test (no depth)' : 'Real-person check on', ok: true });
   else if (s.realCheck === false) facts.push({ text: 'Real-person check off', ok: false });
 
   const verified = !fixed && countsForSkills(s) && s.realCheck === true && flags === 0;

@@ -1,6 +1,7 @@
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import type { SessionSummary } from '@/engine/session';
 import type { Exercise } from '@/engine/types';
+import type { Difficulty } from '@/engine/difficulty';
 import { normalizeSummary } from './summaryShape';
 import { EXERCISE_IDS, isExercise, isTimed } from '@/engine/exercises';
 import { clearGhosts, forgetGhostOf } from '@/features/ghost/store';
@@ -185,13 +186,29 @@ export function listSessionsFor(exercise: Exercise, limit = 30): SessionRow[] {
   return listSessions(limit, 0, exercise);
 }
 
-/** Personal best: most reps in a set, or the most time in good form. Null before the first set. */
-export function bestFor(exercise: Exercise): number | null {
+/**
+ * What a set counts for as a best, in SQL: reps, never more than the camera saw (a count fixed by
+ * hand keeps the camera's in `counted`), or time held in good form. A screen test never counts.
+ */
+const bestValue = (exercise: Exercise) =>
+  isTimed(exercise) ? 'hold_ms' : "MIN(total_reps, COALESCE(json_extract(summary, '$.counted.total'), total_reps))";
+const REAL = "COALESCE(json_extract(summary, '$.screenTest'), 0) = 0";
+/** Same level as `?`: Easy reps don't beat Medium ones. Sets from before levels match any. */
+const AT_LEVEL = "(json_extract(summary, '$.difficulty') IS NULL OR json_extract(summary, '$.difficulty') = ?)";
+
+/**
+ * Personal best at a level: most reps in a set (as the camera counted them), or the most time in
+ * good form. Null before the first set at that level.
+ */
+export function bestFor(exercise: Exercise, level: Difficulty): number | null {
   const d = getDb();
   if (!d) return null;
   try {
-    const col = isTimed(exercise) ? 'hold_ms' : 'total_reps';
-    const r = d.getFirstSync<{ best: number | null }>(`SELECT MAX(${col}) AS best FROM sessions WHERE exercise = ?`, exercise);
+    const r = d.getFirstSync<{ best: number | null }>(
+      `SELECT MAX(${bestValue(exercise)}) AS best FROM sessions WHERE exercise = ? AND ${REAL} AND ${AT_LEVEL}`,
+      exercise,
+      level,
+    );
     return r?.best ?? null;
   } catch {
     return null;
@@ -282,17 +299,16 @@ export function correctReps(id: string, totalReps: number): 'saved' | 'deleted' 
   }
 }
 
-/** The best set of an exercise before this one (null if this is the first). */
+/** The best set of an exercise before this one, at its level and as the camera counted (null if it's the first). */
 export function bestBefore(exercise: Exercise, id: string): number | null {
   const d = getDb();
   if (!d) return null;
   try {
-    const col = isTimed(exercise) ? 'hold_ms' : 'total_reps';
+    const level = d.getFirstSync<{ level: string | null }>("SELECT json_extract(summary, '$.difficulty') AS level FROM sessions WHERE id = ?", id)?.level ?? null;
     const r = d.getFirstSync<{ best: number | null }>(
-      `SELECT MAX(${col}) AS best FROM sessions WHERE exercise = ? AND id != ? AND started_at <= (SELECT started_at FROM sessions WHERE id = ?)`,
-      exercise,
-      id,
-      id,
+      `SELECT MAX(${bestValue(exercise)}) AS best FROM sessions WHERE exercise = ? AND id != ? AND ${REAL}` +
+        ` AND started_at <= (SELECT started_at FROM sessions WHERE id = ?)${level === null ? '' : ` AND ${AT_LEVEL}`}`,
+      ...(level === null ? [exercise, id, id] : [exercise, id, id, level]),
     );
     return r?.best ?? null;
   } catch {

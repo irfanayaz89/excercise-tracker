@@ -165,6 +165,8 @@ export interface Focus {
   strict: boolean;
   /** Blocks every app except the always-allowed ones, not just the blocked list. */
   blockAll?: boolean;
+  /** Started from the Vault (a timed focus for work, not a workout). */
+  vault?: boolean;
 }
 
 /** A finished focus, for history and the summary. */
@@ -172,6 +174,8 @@ export interface FocusRecord {
   from: number;
   to: number;
   outcome: 'completed' | 'abandoned' | 'expired' | 'ended';
+  /** It was a Vault. */
+  vault?: boolean;
 }
 
 /** A stretch when protection wasn't running: access revoked, or the app was stopped. */
@@ -232,7 +236,7 @@ export interface Decision {
   /** Lock times with their own app selection that are blocking right now. */
   ownLocks: { id: string; name: string; until: number; apps: Selection }[];
   /** A workout focus is running (it blocks the main apps, earned time doesn't open them). */
-  focus: { kind: Focus['kind']; until: number; strict: boolean } | null;
+  focus: { kind: Focus['kind']; until: number; strict: boolean; vault?: boolean } | null;
   /** The block covers every app except the always-allowed ones. */
   blockAll: boolean;
   /** Per-app limits used up today (time or opens). */

@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { EXERCISES, isTimed } from '@/engine/exercises';
 import type { SessionSummary } from '@/engine/session';
@@ -186,7 +186,7 @@ function ProofCard({
   const c = usePalette();
   const ex = s.exercise ?? 'pushup';
   const timed = isTimed(ex);
-  const proof = proofOf(s);
+  const proof = proofOf(s, Platform.OS);
   const frame = track ? keyFrame(track, s.avgRepMs) : null;
   const bounds = frame ? boundsOf([frame], track!.aspect) : null;
   // A photo gets a taller frame than a stick figure: it's the point of the card then.

@@ -1,18 +1,20 @@
 import { goToFocus } from '@/ui/goToFocus';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenTime } from '../../../modules/screen-time/src';
 import { EXERCISE_IDS, EXERCISES } from '@/engine/exercises';
 import type { Exercise } from '@/engine/types';
 import { countLabel, pickApps, selectionProblem } from '@/screentime/edit';
-import { DEFAULT_STRICT_DAYS, describeLock, LOCK_PRESETS, phoneOffSwitch, startStrict, STRICT_EARLY_TEXT } from '@/screentime/rules';
+import { describeLock, LOCK_PRESETS, phoneOffSwitch, STRICT_EARLY_TEXT, turnOnRules } from '@/screentime/rules';
 import { availability, getScreenTime, markSetUp, saveRules, screenTimeNow, syncScreenTime } from '@/screentime/store';
-import { formatMin, ladderText } from '@/screentime/summary';
+import { formatDate, formatMin, ladderText } from '@/screentime/summary';
+import { deviceZone } from '@/screentime/time';
 import { applyTier, FEELS, TIERS, type Feel, type Tier } from '@/screentime/tiers';
 import type { LockTime, ScreenTimeRules, Strictness } from '@/screentime/types';
 import { AccessArt } from '@/features/screentime/AccessArt';
+import { StrictConfirm, type StrictTrial } from '@/features/screentime/StrictConfirm';
 import { FixedHeader, Glass, Glow, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { usePalette } from '@/ui/palette';
 import { Body, Button, Chip, Display, Label, Strong } from '@/ui/primitives';
@@ -75,6 +77,11 @@ export default function ScreenTimeSetup() {
   // The blocked apps were picked in this setup (not kept from before): that replaces an expired list.
   const [pickedBlocked, setPickedBlocked] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  // Turn on with Strict picked asks first (Strict can't be undone with a tap): the day it would end.
+  // The Strict sheet, and how long Strict runs if it's started there (a first week, or a trial of 3 days).
+  const [confirming, setConfirming] = useState(false);
+  const [strictDays, setStrictDays] = useState<StrictTrial>(7);
+  const closeConfirm = useCallback(() => setConfirming(false), []);
   const [batteryOk, setBatteryOk] = useState(() => ScreenTime?.batteryUnrestricted?.() ?? false);
   const [asked, setAsked] = useState(false);
   // Android grants access on two Settings screens, one at a time: see the effect after `next`.
@@ -128,17 +135,22 @@ export default function ScreenTimeSetup() {
     }
   };
 
-  const finish = () => {
+  const turnOn = () => {
     if (finishing) return;
+    if (rules.strictness !== 'strict') return finish(false);
+    setConfirming(true);
+  };
+
+  const finish = (withStrict: boolean) => {
+    if (finishing) return;
+    setConfirming(false);
     setFinishing(true);
     // Turning on sets up iPhone's schedules, which can take a few seconds and holds up the screen:
     // let "Turning on…" show first.
     requestAnimationFrame(() =>
       setTimeout(() => {
         const now = screenTimeNow();
-        saveRules(
-          rules.strictness === 'strict' ? startStrict(rules, now, DEFAULT_STRICT_DAYS) : { ...rules, strictUntil: null, pending: null },
-        );
+        saveRules(turnOnRules(rules, now, withStrict, strictDays));
         markSetUp(pickedBlocked);
         // Screen time is on: the press buzzed when tapped, the win lands once it's set up.
         haptic.success();
@@ -362,7 +374,7 @@ export default function ScreenTimeSetup() {
               <Summary label="Strictness" value={rules.strictness[0].toUpperCase() + rules.strictness.slice(1)} />
             </Glass>
             <Actions>
-              <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={finish} />
+              <Button label={finishing ? 'Turning on…' : 'Turn on'} size="lg" disabled={finishing} onPress={turnOn} />
             </Actions>
           </Block>
         )}
@@ -376,6 +388,15 @@ export default function ScreenTimeSetup() {
           {!reconnect && <ProgressBar value={(STEPS.indexOf(step) + 1) / STEPS.length} />}
         </View>
       </FixedHeader>
+      <StrictConfirm
+        open={confirming}
+        days={strictDays}
+        onDays={setStrictDays}
+        endsFor={(n) => formatDate(deviceZone, turnOnRules(rules, screenTimeNow(), true, n).strictUntil ?? screenTimeNow())}
+        onStart={() => finish(true)}
+        onWithout={() => finish(false)}
+        onClose={closeConfirm}
+      />
     </View>
   );
 }
