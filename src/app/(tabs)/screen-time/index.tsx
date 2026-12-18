@@ -71,6 +71,7 @@ import { LightField } from '@/features/living/LightField';
 import { DotTime } from '@/features/living/dots';
 import { DayLine, EarnNote, LivingCard, living, useEarnMoment, useInnerWidth } from '@/features/living/LivingHome';
 import { DotGauge, DotPhone } from '@/features/living/focusDots';
+import { VaultCard } from '@/features/vault/VaultCard';
 import { geist, orb } from '@/features/onboarding/orb/theme';
 import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, onFeaturePalette, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { ArcGauge, Card, IconCard } from '@/ui/kit';
@@ -169,6 +170,7 @@ function ScreenTimeScreenBody() {
         ) : (
           <Button label="Set up screen time" size="lg" onPress={guard(() => router.push('/screen-time/setup'))} />
         )}
+        {LIVING && <VaultCard locks={false} />}
       </Page>
     );
   }
@@ -237,13 +239,15 @@ function ScreenTimeScreenBody() {
           {d.focus && (
             <View style={styles.note}>
               <Body size={type.note}>
-                {d.focus.strict
-                  ? 'Strict: the workout focus runs until its end.'
-                  : d.focus.kind === 'timed'
-                    ? 'A timed workout focus keeps your apps closed until it ends.'
-                    : 'The workout focus ends when the set ends.'}
+                {d.focus.vault
+                  ? 'A vault is running. Your apps stay closed until it ends.'
+                  : d.focus.strict
+                    ? 'Strict: the workout focus runs until its end.'
+                    : d.focus.kind === 'timed'
+                      ? 'A timed workout focus keeps your apps closed until it ends.'
+                      : 'The workout focus ends when the set ends.'}
               </Body>
-              {!d.focus.strict && (
+              {!d.focus.strict && !d.focus.vault && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -261,6 +265,7 @@ function ScreenTimeScreenBody() {
               )}
             </View>
           )}
+          {LIVING && <VaultCard locks={st.availability !== 'unsupported'} />}
           <EarnedBalance st={st} />
           {LIVING ? (
             <LivingCard>
@@ -628,7 +633,11 @@ function TodayRing({ st, burst }: { st: ScreenTimeState; burst: SharedValue<numb
 
   const status: RingStatus = d.blocked
     ? d.reason === 'focus' && d.focus
-      ? { label: `Workout focus until ${clock(d.focus.until)}`, over: 'Workout focus until', figure: clock(d.focus.until) }
+      ? {
+          label: `${d.focus.vault ? 'Vault' : 'Workout focus'} until ${clock(d.focus.until)}`,
+          over: d.focus.vault ? 'Vault until' : 'Workout focus until',
+          figure: clock(d.focus.until),
+        }
       : d.reason === 'lock' && d.lock
         ? { label: `${d.lock.name} until ${clock(d.lock.until)}`, over: `${d.lock.name} until`, figure: clock(d.lock.until) }
         : { label: 'Time is up for today', icon: 'lock', line: 'Time is up for today' }

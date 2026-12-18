@@ -27,6 +27,9 @@ export type FocusChoice = 'set' | (typeof FOCUS_CHOICES)[number];
  * physical "brick". It still has a safety end the phone knows about.
  */
 export const KEY_LOCK_HOURS = [1, 2, 4, 8] as const;
+
+/** The Vault's lengths, in minutes: one focused block of work with the apps locked. */
+export const VAULT_MINUTES = [25, 50, 90] as const;
 export const KEY_LOCK_MAX_MIN = 8 * 60;
 
 export function focusActive(f: Focus | null, now: number): boolean {
@@ -52,10 +55,28 @@ export function startKeyLock(current: Focus | null, hours: number, now: number, 
   return merge(current, { kind: 'key', startedAt: now, until: now + minutes * MIN_MS, strict: true, blockAll }, now);
 }
 
+/**
+ * Start a Vault: a timed focus for work. It locks the same apps as any focus and keeps the Strict
+ * setting of the moment; a vault already running (or a workout focus) is extended, never shortened.
+ */
+export function startVault(rules: ScreenTimeRules, current: Focus | null, minutes: number, now: number, blockAll = false): Focus {
+  const m = Math.max(1, Math.min(FOCUS_MAX_MIN, Math.round(minutes)));
+  const next: Focus = {
+    kind: 'timed',
+    startedAt: now,
+    until: now + m * MIN_MS,
+    strict: effectiveStrictness(rules, now) === 'strict',
+    blockAll,
+    vault: true,
+  };
+  return merge(current, next, now);
+}
+
 const RANK: Record<Focus['kind'], number> = { set: 0, timed: 1, key: 2 };
 
 function merge(current: Focus | null, next: Focus, now: number): Focus {
   if (!current || !focusActive(current, now)) return next;
+  const vault = current.vault === true || next.vault === true;
   // Running already: keep the later end, the stricter setting, and a timed focus stays timed.
   const kind = RANK[current.kind] >= RANK[next.kind] ? current.kind : next.kind;
   // Never longer, from its start, than its kind allows: a longer one wouldn't survive a restart.
@@ -66,8 +87,17 @@ function merge(current: Focus | null, next: Focus, now: number): Focus {
     until: Math.min(Math.max(current.until, next.until), current.startedAt + cap),
     strict: current.strict || next.strict,
     blockAll: current.blockAll === true || next.blockAll === true,
+    ...(vault && { vault: true }),
   };
 }
+
+/** A record of `f`, keeping the Vault marker. */
+const recordOf = (f: Focus, to: number, outcome: FocusRecord['outcome']): FocusRecord => ({
+  from: f.startedAt,
+  to,
+  outcome,
+  ...(f.vault && { vault: true }),
+});
 
 export type EndReason = 'completed' | 'abandoned' | 'manual' | 'key';
 
@@ -81,13 +111,8 @@ export type EndResult =
  */
 export function endFocus(f: Focus | null, reason: EndReason, now: number): EndResult {
   if (!f) return { ended: false, focus: null, why: 'none' };
-  if (!focusActive(f, now))
-    return { ended: true, focus: null, record: { from: f.startedAt, to: Math.min(now, f.until), outcome: 'expired' } };
-  const record = (outcome: FocusRecord['outcome']): EndResult => ({
-    ended: true,
-    focus: null,
-    record: { from: f.startedAt, to: now, outcome },
-  });
+  if (!focusActive(f, now)) return { ended: true, focus: null, record: recordOf(f, Math.min(now, f.until), 'expired') };
+  const record = (outcome: FocusRecord['outcome']): EndResult => ({ ended: true, focus: null, record: recordOf(f, now, outcome) });
   // Scanning the key ends anything, even in Strict: that's what the key is for.
   if (reason === 'key') return record('ended');
   if (reason === 'completed') return f.kind === 'set' ? record('completed') : { ended: false, focus: f, why: 'timed' };
@@ -100,7 +125,7 @@ export function endFocus(f: Focus | null, reason: EndReason, now: number): EndRe
 /** A focus whose time is up becomes a history record. */
 export function settleFocus(f: Focus | null, now: number): { focus: Focus | null; record: FocusRecord | null } {
   if (!f || now < f.until) return { focus: f, record: null };
-  return { focus: null, record: { from: f.startedAt, to: f.until, outcome: 'expired' } };
+  return { focus: null, record: recordOf(f, f.until, 'expired') };
 }
 
 /** Record a finished focus in the log of the day it ended. */

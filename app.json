@@ -18,7 +18,7 @@
       },
       "infoPlist": {
         "NSCameraUsageDescription": "Trueline uses the camera to see your body position and count your reps and plank time. Video never leaves your phone. With proof photos turned on, one photo of each set is kept on your phone for a day.",
-        "NSMotionUsageDescription": "Trueline uses motion sensors to check your phone is level before a set."
+        "NSMotionUsageDescription": "Trueline uses motion sensors to check your phone is level before a set, and to tell when it is lying face down in the Vault."
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -92,9 +92,17 @@
         }
       ],
       [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ],
+      [
         "expo-sensors",
         {
-          "motionPermission": "Trueline uses motion sensors to check your phone is level before a set."
+          "motionPermission": "Trueline uses motion sensors to check your phone is level before a set, and to tell when it is lying face down in the Vault."
         }
       ],
       [

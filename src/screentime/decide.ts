@@ -184,7 +184,7 @@ export function decide(zone: Zone, rules: ScreenTimeRules, logIn: DayLog, now: n
       left: Math.max(0, ONE_MORE_PER_DAY - oneMoresUsed),
     },
     ownLocks,
-    focus: focus ? { kind: focus.kind, until: focus.until, strict: focus.strict } : null,
+    focus: focus ? { kind: focus.kind, until: focus.until, strict: focus.strict, ...(focus.vault && { vault: true }) } : null,
     blockAll,
     limitBlocks,
     nextChange: Math.min(...candidates),
