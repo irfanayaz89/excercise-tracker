@@ -28,11 +28,14 @@ export const FIRST_STEP_PE = 15;
 export const DEFAULT_DAILY_CAP_MIN = 90;
 /** Strict: a loosening change waits this long. */
 export const STRICT_WAIT_MS = 24 * 60 * 60 * 1000;
-/** Strict: turning it off early costs this many verified push-ups (or the 24 h wait). */
+/**
+ * Strict: turning it off early costs work worth this many verified push-ups, in any exercise (or the
+ * 24 h wait), so a sore wrist or shoulder isn't locked in.
+ */
 export const STRICT_OFF_PUSHUPS = 100;
 export const DEFAULT_STRICT_DAYS = 7;
 /** How Strict ends before its period is over, said wherever Strict is offered. */
-export const STRICT_EARLY_TEXT = `To end it early: ${STRICT_OFF_PUSHUPS} verified push-ups, or a 24-hour wait.`;
+export const STRICT_EARLY_TEXT = `To end it early: verified exercise worth ${STRICT_OFF_PUSHUPS} push-ups (any exercise counts), or a 24-hour wait.`;
 
 /**
  * The phone's own way out, which no setting in Trueline takes away (Strict included): said
@@ -337,6 +340,15 @@ export function startStrict(r: ScreenTimeRules, now: number, days: number): Scre
   return { ...r, strictness: 'strict', strictUntil: Math.max(until, strictActive(r, now) ? r.strictUntil! : 0), pending: null };
 }
 
+/**
+ * What setup's Turn on saves. Strict only starts when the person said yes to it on the confirm
+ * sheet (`withStrict`), for the days picked there; saying no keeps the plan's other rules and steps down to Standard.
+ */
+export function turnOnRules(r: ScreenTimeRules, now: number, withStrict: boolean, days: number = DEFAULT_STRICT_DAYS): ScreenTimeRules {
+  if (r.strictness === 'strict' && withStrict) return startStrict(r, now, days);
+  return { ...r, strictness: r.strictness === 'strict' ? 'standard' : r.strictness, strictUntil: null, pending: null };
+}
+
 // ─── Changes ────────────────────────────────────────────────────────────────
 
 /** Minutes of the week (0 … 10079, Sunday 00:00 = 0) a lock time covers, for comparing two versions. */
@@ -545,8 +557,24 @@ export function cancelPending(r: ScreenTimeRules): ScreenTimeRules {
 }
 
 /**
+ * Work towards ending Strict early, in push-ups: clean reps and good-form seconds of any exercise at
+ * the standard rates (10 squats are 6, a minute of plank is 10). Backflips don't count: they're
+ * opt-in, and their earning is capped for the same reason.
+ */
+export function strictOffPe(sets: { exercise: Exercise; cleanReps: number; holdMs: number }[]): number {
+  let pe = 0;
+  for (const s of sets) {
+    if (s.exercise === 'backflip') continue;
+    const r = DEFAULT_RATES[s.exercise];
+    if (!r) continue;
+    pe += r.per10s !== undefined ? (Math.max(0, s.holdMs) / 10_000) * r.per10s : Math.max(0, s.cleanReps) * (r.perCleanRep ?? 0);
+  }
+  return Math.floor(pe);
+}
+
+/**
  * Turn Strict off before its period ends: allowed after `STRICT_OFF_PUSHUPS`
- * verified push-ups done since asking, or schedules it 24 hours out.
+ * push-ups' worth of verified exercise since asking (`strictOffPe`), or schedules it 24 hours out.
  */
 export function endStrictEarly(r: ScreenTimeRules, now: number, verifiedPushupsSinceAsking: number): ChangeResult {
   if (!strictActive(r, now))

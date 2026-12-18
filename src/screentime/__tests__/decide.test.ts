@@ -3,7 +3,8 @@
  * What's blocked right now (plan §5): lock times, the daily limit, earned
  * time, temporary unlocks and the day rolling over, in every combination.
  */
-import { decide, EMERGENCY_MIN, freshDay, rollDay, takeUnlock } from '../decide';
+import { decide, earnWait, EMERGENCY_MIN, freshDay, rollDay, takeUnlock } from '../decide';
+import { earnedWaitText, earnWaitText } from '../summary';
 import { startStrict } from '../rules';
 import type { DayLog } from '../types';
 import { HOUR, lock, london, MIN, newYork, rules, show, T } from './helpers';
@@ -272,5 +273,36 @@ describe('the day rolling over and the clock', () => {
 
   it('no log yet: a fresh one', () => {
     expect(rollDay(london, null, at('2026-11-18 12:00')).day).toBe('2026-11-18');
+  });
+});
+
+describe('earning during a lock it cannot open', () => {
+  // 2026-11-18 is a Wednesday.
+  const hard = (l: ReturnType<typeof lock>) => ({ ...l, earnable: false });
+  const r = rules({ lockTimes: [hard(sleep), hard(work)] });
+
+  it('Sleep at 23:00: what is earned now ends at midnight, before the lock does', () => {
+    expect(earnWait(london, r, at('2026-11-18 23:00'))).toEqual({ name: 'Sleep', until: at('2026-11-19 07:00'), today: false });
+    expect(earnWaitText(london, earnWait(london, r, at('2026-11-18 23:00'))!, at('2026-11-18 23:00'))).toBe(
+      "Sleep lock until tomorrow 07:00. Earned time can't open apps during it and ends at midnight, so a set now won't unlock anything. It still counts for your history.",
+    );
+  });
+
+  it('Work at 10:00: earned now opens apps after 17:00', () => {
+    const w = earnWait(london, r, at('2026-11-18 10:00'))!;
+    expect(w).toEqual({ name: 'Work', until: at('2026-11-18 17:00'), today: true });
+    expect(earnedWaitText(london, w, at('2026-11-18 10:00'))).toBe("Added to today's screen time, for after the Work lock (17:00).");
+  });
+
+  it('follows a lock into the next one it runs straight into', () => {
+    const gym = hard(lock({ id: 'gym', name: 'Gym', start: '17:00', end: '19:00' }));
+    expect(earnWait(london, rules({ lockTimes: [hard(work), gym] }), at('2026-11-18 16:00'))?.until).toBe(at('2026-11-18 19:00'));
+  });
+
+  it('no wait outside locks, in locks earned time opens, or with earning off', () => {
+    expect(earnWait(london, r, at('2026-11-18 18:00'))).toBeNull();
+    expect(earnWait(london, rules({ lockTimes: [{ ...sleep, earnable: true }] }), at('2026-11-18 23:00'))).toBeNull();
+    const off = rules({ lockTimes: [hard(sleep)] });
+    expect(earnWait(london, { ...off, earning: { ...off.earning, enabled: false } }, at('2026-11-18 23:00'))).toBeNull();
   });
 });

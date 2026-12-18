@@ -37,6 +37,7 @@ import {
   skipNext,
   startStrict,
   STRICT_OFF_PUSHUPS,
+  strictOffPe,
   STRICT_WAIT_MS,
   phoneOffSwitch,
   STRICT_EARLY_TEXT,
@@ -70,6 +71,7 @@ import { LightField } from '@/features/living/LightField';
 import { DotTime } from '@/features/living/dots';
 import { DayLine, EarnNote, LivingCard, living, useEarnMoment, useInnerWidth } from '@/features/living/LivingHome';
 import { DotGauge, DotPhone } from '@/features/living/focusDots';
+import { VaultCard } from '@/features/vault/VaultCard';
 import { geist, orb } from '@/features/onboarding/orb/theme';
 import { FeatureCard, FixedHeader, Glass, Glow, MenuButton, onFeaturePalette, useHeaderSpace, useRaised } from '@/features/today/Surfaces';
 import { ArcGauge, Card, IconCard } from '@/ui/kit';
@@ -168,6 +170,7 @@ function ScreenTimeScreenBody() {
         ) : (
           <Button label="Set up screen time" size="lg" onPress={guard(() => router.push('/screen-time/setup'))} />
         )}
+        {LIVING && <VaultCard locks={false} />}
       </Page>
     );
   }
@@ -236,13 +239,15 @@ function ScreenTimeScreenBody() {
           {d.focus && (
             <View style={styles.note}>
               <Body size={type.note}>
-                {d.focus.strict
-                  ? 'Strict: the workout focus runs until its end.'
-                  : d.focus.kind === 'timed'
-                    ? 'A timed workout focus keeps your apps closed until it ends.'
-                    : 'The workout focus ends when the set ends.'}
+                {d.focus.vault
+                  ? 'A vault is running. Your apps stay closed until it ends.'
+                  : d.focus.strict
+                    ? 'Strict: the workout focus runs until its end.'
+                    : d.focus.kind === 'timed'
+                      ? 'A timed workout focus keeps your apps closed until it ends.'
+                      : 'The workout focus ends when the set ends.'}
               </Body>
-              {!d.focus.strict && (
+              {!d.focus.strict && !d.focus.vault && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -260,6 +265,7 @@ function ScreenTimeScreenBody() {
               )}
             </View>
           )}
+          {LIVING && <VaultCard locks={st.availability !== 'unsupported'} />}
           <EarnedBalance st={st} />
           {LIVING ? (
             <LivingCard>
@@ -279,7 +285,13 @@ function ScreenTimeScreenBody() {
           </FeatureCard>
           )}
           {rules.earning.enabled && (
-            <Button label="Earn time" onPress={guard(() => router.push('/earn'))} disabled={today.earnedMin >= rules.earning.dailyCapMin} />
+            <Button
+              label={
+                today.earnedMin >= rules.earning.dailyCapMin ? `Today's ${formatMin(rules.earning.dailyCapMin)} is earned` : 'Earn time'
+              }
+              onPress={guard(() => router.push('/earn'))}
+              disabled={today.earnedMin >= rules.earning.dailyCapMin}
+            />
           )}
           <ThisWeek st={st} change={change} />
           {(d.blocked || d.ownLocks.length > 0 || d.limitBlocks.length > 0) && (d.emergency.available || d.oneMore.available) && (
@@ -621,7 +633,11 @@ function TodayRing({ st, burst }: { st: ScreenTimeState; burst: SharedValue<numb
 
   const status: RingStatus = d.blocked
     ? d.reason === 'focus' && d.focus
-      ? { label: `Workout focus until ${clock(d.focus.until)}`, over: 'Workout focus until', figure: clock(d.focus.until) }
+      ? {
+          label: `${d.focus.vault ? 'Vault' : 'Workout focus'} until ${clock(d.focus.until)}`,
+          over: d.focus.vault ? 'Vault until' : 'Workout focus until',
+          figure: clock(d.focus.until),
+        }
       : d.reason === 'lock' && d.lock
         ? { label: `${d.lock.name} until ${clock(d.lock.until)}`, over: `${d.lock.name} until`, figure: clock(d.lock.until) }
         : { label: 'Time is up for today', icon: 'lock', line: 'Time is up for today' }
@@ -815,10 +831,10 @@ function StrictnessSection({
   const r = st.rules;
   const [strictDays, setStrictDays] = useState(7);
   const strictOn = strictActive(r, now);
-  // Ending Strict early: 100 verified push-ups since the request (or wait 24 hours).
+  // Ending Strict early: 100 push-ups' worth of verified exercise since the request (or wait 24 hours).
   const askedAt = r.pending?.next.strictness === 'standard' && strictOn ? r.pending.effectiveAt - STRICT_WAIT_MS : null;
   const pushups = useMemo(
-    () => (askedAt === null ? 0 : listSessionsSince(askedAt).reduce((n, s) => n + (s.exercise === 'pushup' ? s.cleanReps : 0), 0)),
+    () => (askedAt === null ? 0 : strictOffPe(listSessionsSince(askedAt))),
     // Recounted as time passes and on return to this screen (sets are done on another one).
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [askedAt, now],
@@ -829,7 +845,7 @@ function StrictnessSection({
     const days = `${strictDays} day${strictDays === 1 ? '' : 's'}`;
     Alert.alert(
       `Turn on Strict for ${days}?`,
-      `Until then you can't take apps off the list, shorten a running lock time, use unlocks or turn screen time off. Ending it early takes ${STRICT_OFF_PUSHUPS} verified push-ups or a 24-hour wait.` +
+      `Until then you can't take apps off the list, shorten a running lock time, use unlocks or turn screen time off. Ending it early takes verified exercise worth ${STRICT_OFF_PUSHUPS} push-ups, in any exercise, or a 24-hour wait.` +
         `\n\n${phoneOffSwitch(Platform.OS)}` +
         (Platform.OS === 'ios' ? ' To make that harder, ask a friend to set a Screen Time passcode on this iPhone.' : ''),
       [
@@ -886,7 +902,7 @@ function StrictnessSection({
             ) : (
               <>
                 <Body tone="muted" size={type.caption}>
-                  {`Strict ends 24 hours after you asked, or now if you do ${STRICT_OFF_PUSHUPS} verified push-ups first: ${Math.min(pushups, STRICT_OFF_PUSHUPS)} / ${STRICT_OFF_PUSHUPS}.`}
+                  {`Strict ends 24 hours after you asked, or now once you've done verified exercise worth ${STRICT_OFF_PUSHUPS} push-ups (any exercise counts): ${Math.min(pushups, STRICT_OFF_PUSHUPS)} / ${STRICT_OFF_PUSHUPS}.`}
                 </Body>
                 {pushups >= STRICT_OFF_PUSHUPS && (
                   <Button

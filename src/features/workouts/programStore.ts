@@ -93,7 +93,7 @@ export function settleStage(w: Workout, now = Date.now()): StageResult | null {
   const result = judgeStage(
     program,
     ref.stage,
-    w.sets.map((s) => s.value),
+    w.sets.map((s) => s.proof ?? s.value),
   );
   // Only the stage that was up next moves the program (an old stage done again changes nothing).
   if (progress.stage === ref.stage && !progress.completedAt) {
@@ -109,14 +109,4 @@ export function settleStage(w: Workout, now = Date.now()): StageResult | null {
   }
   w.result = result;
   return result;
-}
-
-/**
- * A set of a finished program workout had its count fixed: judge the stage again. A stage to repeat
- * can pass now; one that already moved the program on stays as it was.
- */
-export function rejudgeStage(w: Workout, now = Date.now()): StageResult | null {
-  if (w.result?.kind !== 'repeat') return w.result ?? null;
-  w.result = undefined;
-  return settleStage(w, now);
 }

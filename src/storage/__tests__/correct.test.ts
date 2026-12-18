@@ -7,6 +7,7 @@ import type { SessionSummary } from '@/engine/session';
 import {
   activeDays,
   bestBefore,
+  bestFor,
   correctReps,
   countSessions,
   deleteAllSessions,
@@ -97,6 +98,22 @@ describe('personal bests and deleting', () => {
     const b = saveSession(set(15), 20_000)!;
     expect(bestBefore('pushup', a)).toBeNull();
     expect(bestBefore('pushup', b)).toBe(10);
+  });
+
+  test('a best is at the same level, as the camera counted, and never a screen test', () => {
+    deleteAllSessions();
+    const at = (reps: number, difficulty: string, extra: object = {}) => ({ ...set(reps), difficulty, ...extra }) as SessionSummary;
+    saveSession(at(30, 'easy'), 10_000);
+    saveSession(at(40, 'medium', { screenTest: true }), 11_000);
+    const fixed = saveSession(at(12, 'medium'), 12_000)!;
+    // Fixed by hand from 12 to 25: the camera's 12 stay the best.
+    expect(correctReps(fixed, 25)).toBe('saved');
+    const last = saveSession(at(14, 'medium'), 13_000)!;
+    expect(bestFor('pushup', 'medium')).toBe(14);
+    expect(bestFor('pushup', 'easy')).toBe(30);
+    expect(bestFor('pushup', 'hard')).toBeNull();
+    // Easy's 30 doesn't stand in the way of a Medium best.
+    expect(bestBefore('pushup', last)).toBe(12);
   });
 
   test('delete all clears every set', () => {

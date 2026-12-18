@@ -13,6 +13,7 @@ import {
   settleFocus,
   startFocus,
   startKeyLock,
+  startVault,
   type EndReason,
   type EndResult,
   type FocusChoice,
@@ -246,7 +247,7 @@ function parseFocus(raw: unknown): Focus | null {
   // Never trust a stored focus longer than its hard cap (a key lock may run longer than a workout).
   const cap = o.kind === 'key' ? KEY_LOCK_MAX_MIN * 60_000 : 3 * 60 * 60_000;
   if (o.until - o.startedAt > cap || o.until <= o.startedAt) return null;
-  return { kind: o.kind, startedAt: o.startedAt, until: o.until, strict: o.strict === true, blockAll: o.blockAll === true };
+  return { kind: o.kind, startedAt: o.startedAt, until: o.until, strict: o.strict === true, blockAll: o.blockAll === true, ...(o.vault === true && { vault: true }) };
 }
 
 export function loadFocus(): Focus | null {
@@ -443,6 +444,19 @@ export function startFocusNow(choice: FocusChoice, now = screenTimeNow()): Focus
   const s = getScreenTime();
   if (!s.meta.setUp) return null;
   const focus = startFocus(s.rules, s.focus, choice, now, s.meta.focusBlockAll);
+  publish({ ...s, focus });
+  syncScreenTime(now);
+  return focus;
+}
+
+/**
+ * Start a Vault for `minutes` (if screen time is set up). Returns the focus, or null when there's
+ * nothing to block with; the Vault then runs as a timer only.
+ */
+export function startVaultNow(minutes: number, now = screenTimeNow()): Focus | null {
+  const s = getScreenTime();
+  if (!s.meta.setUp) return null;
+  const focus = startVault(s.rules, s.focus, minutes, now, s.meta.focusBlockAll);
   publish({ ...s, focus });
   syncScreenTime(now);
   return focus;

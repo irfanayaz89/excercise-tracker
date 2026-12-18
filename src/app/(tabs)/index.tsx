@@ -18,9 +18,10 @@ import { DayFlow } from '@/features/today/TodayCards';
 import { ZERO_KCAL } from '@/fitness/energy';
 import { daysSinceLastSet, setsKcal, weekStreak } from '@/fitness/goal';
 import { formatDuration } from '@/session/copy';
-import { useScreenTimeTick, currentLadder, withToday } from '@/screentime/store';
+import { useScreenTimeTick, currentLadder } from '@/screentime/store';
 import { dayBudget, formatClock, formatMin, nextLock, windowsToday, workText } from '@/screentime/summary';
 import { deviceZone } from '@/screentime/time';
+import { earnWait } from '@/screentime/decide';
 import {
   activeDays,
   countSessions,
@@ -181,7 +182,8 @@ export default function Today() {
   const screenOn = st.meta.setUp && st.availability !== 'unsupported';
   // Time given back, against the phone time someone started with (asked in onboarding).
   const phoneHours = profile?.phoneHours ?? null;
-  const back = screenOn && phoneHours !== null ? hoursBack(withToday(st.days, st.today), phoneHours, lastDays(7, st.now)) : null;
+  // Finished days only: this morning, nearly the whole of today would count as "back".
+  const back = screenOn && phoneHours !== null ? hoursBack(st.days, phoneHours, lastDays(8, st.now).slice(1)) : null;
   const lastWeekBack =
     screenOn && phoneHours !== null && review
       ? hoursBack(st.days, phoneHours, lastDays(7, review.week + 6 * 86_400_000 + 43_200_000))
@@ -225,9 +227,20 @@ export default function Today() {
   const ladder = currentLadder(st);
   const earnOpen = st.rules.earning.enabled && !ladder.full;
   const last = rows[0];
+  const price = workText(boostedRate(st.rules.earning.rates[ex], ex, skills), ladder.pricePe - ladder.donePe, EXERCISES[ex].unit);
+  // In a lock earned time can't open (Sleep, Work), the tile says so instead of a price that buys nothing.
+  const wait = screenOn && earnOpen ? earnWait(deviceZone, st.rules, st.now) : null;
+  const waitClock = wait ? formatClock(deviceZone, wait.until, st.now) : '';
+  const earnSub = wait
+    ? wait.today
+      ? `${price} for ${formatMin(st.rules.earning.stepMin)}, after ${waitClock}`
+      : `Locked until ${waitClock}`
+    : `${price} for ${formatMin(st.rules.earning.stepMin)}`;
   const earnLabel =
-    screenOn && earnOpen
-      ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${workText(boostedRate(st.rules.earning.rates[ex], ex, skills), ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)}`
+    screenOn && wait
+      ? `Earn time. ${earnSub}`
+      : screenOn && earnOpen
+      ? `Earn ${formatMin(st.rules.earning.stepMin)} with ${price}`
       : screenOn
         ? `Earn time with ${EXERCISES[ex].label}`
         : `Start ${EXERCISES[ex].label}`;
@@ -296,9 +309,7 @@ export default function Today() {
                       label={earnLabel}
                       title={screenOn ? 'Earn time' : 'Start'}
                       sub={
-                        screenOn && earnOpen
-                          ? `${workText(boostedRate(st.rules.earning.rates[ex], ex, skills), ladder.pricePe - ladder.donePe, EXERCISES[ex].unit)} for ${formatMin(st.rules.earning.stepMin)}`
-                          : EXERCISES[ex].label
+                        screenOn && earnOpen ? earnSub : EXERCISES[ex].label
                       }
                     />
                     {screenOn ? (
@@ -327,7 +338,7 @@ export default function Today() {
                       accent
                       onPress={guard(() => router.push({ pathname: '/exercise/[id]', params: { id: ex } }))}
                       label={earnLabel}
-                      badge={screenOn && earnOpen ? `+${formatMin(st.rules.earning.stepMin)}` : undefined}
+                      badge={screenOn && earnOpen && !(wait && !wait.today) ? `+${formatMin(st.rules.earning.stepMin)}` : undefined}
                       icon={<ExerciseGlyph exercise={ex} size={40} />}
                       title={screenOn ? `Earn\ntime` : `Start\n${EXERCISES[ex].label.toLowerCase()}`}
                     />

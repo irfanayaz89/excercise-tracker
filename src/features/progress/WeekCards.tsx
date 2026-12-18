@@ -36,7 +36,7 @@ export function WeekStrip({
   const text = standingText(w);
   const backLine =
     back && back.days > 0 && phoneHours !== null && back.backMin >= 30
-      ? `About ${backText(back.backMin)} back ${back.days >= 7 ? 'in the last 7 days' : `over ${back.days} ${back.days === 1 ? 'day' : 'days'}`}, against the ${phoneHours} h a day you started with.`
+      ? `About ${backText(back.backMin)} back ${back.days >= 7 ? 'in the last 7 days' : `over ${back.days} ${back.days === 1 ? 'day' : 'days'}`}: an estimate, against the ${phoneHours} h a day you said you used.`
       : null;
   const trainedLabel = `Trained on ${w.dayFlags.map((on, i) => (on ? DAY_NAMES[i] : null)).filter(Boolean).join(', ') || 'no days yet'} this week`;
   const Box = themeName === 'living' ? LivingCard : Glass;

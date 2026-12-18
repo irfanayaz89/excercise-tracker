@@ -57,6 +57,8 @@ import {
   earnExerciseFor,
   FEELS,
   hoursBackPerWeek,
+  hoursBackRange,
+  rangeText,
   stepWork,
   tierDetail,
   TIER_PLANS,
@@ -841,9 +843,20 @@ function PlanStep({ p, next, safety, canBlock, dir, bottomInset }: StepProps) {
       burn,
     ];
   } else if (p.aim === 'less-screen' && canBlock && p.phoneHours !== null && hoursBackPerWeek(p.phoneHours, tierPlan.dailyLimitMin) > 0) {
-    const back = hoursBackPerWeek(p.phoneHours, tierPlan.dailyLimitMin);
-    const sub = `a week, compared with ${p.phoneHours} h a day now`;
-    head = <Big feature label="Your plan gives back" value={back} unit="h" sub={sub} a11y={`Your plan gives back ${back} hours ${sub}`} />;
+    // A range, not the best case: the low end is if the day's most is earned back every day.
+    const { low, high } = hoursBackRange(p.phoneHours, tierPlan);
+    const sub = `a week, if your ${p.phoneHours} h a day is mostly in the apps you block. Less the more time you earn.`;
+    head = (
+      <Big
+        feature
+        label="Your plan gives back"
+        value={high}
+        format={(n) => rangeText(Math.round((n * low) / Math.max(1, high)), Math.round(n))}
+        unit="h"
+        sub={sub}
+        a11y={`Your plan gives back ${low < high ? `${low} to ${high}` : high} hours ${sub}`}
+      />
+    );
     rows = [['Workouts', `${p.daysPerWeek} days a week, about 10 minutes`], ['Also count', alsoCount(earnExerciseFor(p.bodyNow, p.bodyTarget))], burn];
   } else if (p.aim === 'less-screen') {
     const t = tierNumbers(p);
